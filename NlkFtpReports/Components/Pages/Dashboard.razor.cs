@@ -350,7 +350,10 @@ public partial class Dashboard : IDisposable
         }
 
         if (_openTabs.Count > 0)
+        {
             _activeTabIndex = 0;
+            _zoomLevel = 0.4;
+        }
     }
 
     private async Task LoadTabContentAsync(OpenTab tab)
