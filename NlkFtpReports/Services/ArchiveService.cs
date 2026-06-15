@@ -65,23 +65,15 @@ public class ArchiveService : IArchiveService
             try
             {
                 var entries = new List<RarEntryInfo>();
-                var psi = new ProcessStartInfo(_unrarPath, $"l -p- \"{filePath}\"")
+                var psi = new ProcessStartInfo(_unrarPath, $"l -p{password} \"{filePath}\"")
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                    RedirectStandardInput = true,
                     RedirectStandardOutput = true,
                     StandardOutputEncoding = Encoding.UTF8
                 };
 
                 using var proc = Process.Start(psi);
-                if (proc == null)
-                {
-                    _logger.LogError("Failed to start UnRAR.exe for {File}", filePath);
-                    return null;
-                }
-                proc.StandardInput.WriteLine(password);
-                proc.StandardInput.Close();
                 var output = proc.StandardOutput.ReadToEnd();
                 proc.WaitForExit();
 
@@ -125,23 +117,15 @@ public class ArchiveService : IArchiveService
         {
             try
             {
-                var psi = new ProcessStartInfo(_unrarPath, $"p -inul -p- \"{filePath}\" \"{entryKey}\"")
+                var psi = new ProcessStartInfo(_unrarPath, $"p -inul -p{password} \"{filePath}\" \"{entryKey}\"")
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                    RedirectStandardInput = true,
                     RedirectStandardOutput = true,
                     StandardOutputEncoding = Encoding.UTF8
                 };
 
                 using var proc = Process.Start(psi);
-                if (proc == null)
-                {
-                    _logger.LogError("Failed to start UnRAR.exe for {File}", filePath);
-                    return null;
-                }
-                proc.StandardInput.WriteLine(password);
-                proc.StandardInput.Close();
                 var text = proc.StandardOutput.ReadToEnd();
                 proc.WaitForExit();
 
