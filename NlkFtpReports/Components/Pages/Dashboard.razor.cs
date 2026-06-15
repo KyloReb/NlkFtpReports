@@ -46,11 +46,13 @@ public partial class Dashboard : IDisposable
     private bool _contentsCollapsed;
     private double _zoomLevel = 1.0;
     private bool _wrapText;
+    private const int MaxTabs = 20;
     private bool _showTabMenu;
 
     // ── Toast state ──
     private readonly List<ToastMessage> _toasts = new();
     private int _toastCounter;
+    private readonly object _toastsLock = new();
 
     // ── Computed properties ──
     private OpenTab? ActiveTab => _openTabs.Count > 0 && _activeTabIndex >= 0 && _activeTabIndex < _openTabs.Count
@@ -198,10 +200,21 @@ public partial class Dashboard : IDisposable
             _filteredPackages = _packages.ToList();
         else
         {
-            var re = Search.BuildPattern(_filterText);
-            _filteredPackages = _packages
-                .Where(p => re.IsMatch(p.FileName) || re.IsMatch(p.RelativeDirectory))
-                .ToList();
+            try
+            {
+                var re = Search.BuildPattern(_filterText);
+                _filteredPackages = _packages
+                    .Where(p => re.IsMatch(p.FileName) || re.IsMatch(p.RelativeDirectory))
+                    .ToList();
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                Logger.LogWarning("Regex timeout in FilterPackages, falling back to simple contains");
+                _filteredPackages = _packages
+                    .Where(p => p.FileName.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
+                             || p.RelativeDirectory.Contains(_filterText, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
         }
         StateHasChanged();
     }
@@ -209,24 +222,48 @@ public partial class Dashboard : IDisposable
     private void FilterEntries()
     {
         if (_expandedEntries == null) return;
-        var query = _expandedEntries.AsEnumerable();
+
         if (!string.IsNullOrWhiteSpace(_entryFilterText))
         {
-            var re = Search.BuildPattern(_entryFilterText);
-            var matches = _expandedEntries.Where(e => re.IsMatch(Path.GetFileName(e.Key))).ToList();
-            _filteredEntries = matches;
-
-            // Auto-expand parent folders of matching entries
-            _expandedEntryFolders.Clear();
-            foreach (var entry in matches)
+            try
             {
-                var dir = Path.GetDirectoryName(entry.Key);
-                while (dir != null)
+                var re = Search.BuildPattern(_entryFilterText);
+                var matches = _expandedEntries.Where(e => re.IsMatch(Path.GetFileName(e.Key))).ToList();
+                _filteredEntries = matches;
+
+                // Auto-expand parent folders of matching entries
+                _expandedEntryFolders.Clear();
+                foreach (var entry in matches)
                 {
-                    _expandedEntryFolders.Add(dir.Replace('\\', '/'));
-                    var parent = Path.GetDirectoryName(dir);
-                    if (parent == dir) break;
-                    dir = parent;
+                    var dir = Path.GetDirectoryName(entry.Key);
+                    while (dir != null)
+                    {
+                        _expandedEntryFolders.Add(dir.Replace('\\', '/'));
+                        var parent = Path.GetDirectoryName(dir);
+                        if (parent == dir) break;
+                        dir = parent;
+                    }
+                }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                Logger.LogWarning("Regex timeout in FilterEntries, falling back to simple contains");
+                var matches = _expandedEntries
+                    .Where(e => Path.GetFileName(e.Key).Contains(_entryFilterText, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                _filteredEntries = matches;
+
+                _expandedEntryFolders.Clear();
+                foreach (var entry in matches)
+                {
+                    var dir = Path.GetDirectoryName(entry.Key);
+                    while (dir != null)
+                    {
+                        _expandedEntryFolders.Add(dir.Replace('\\', '/'));
+                        var parent = Path.GetDirectoryName(dir);
+                        if (parent == dir) break;
+                        dir = parent;
+                    }
                 }
             }
         }
@@ -280,7 +317,7 @@ public partial class Dashboard : IDisposable
 
         try
         {
-            _expandedEntries = await ArchiveService.ListEntriesAsync(_selectedPackage.FullPath, Settings.Value.ArchivePassword);
+            _expandedEntries = await ArchiveService.ListEntriesAsync(_selectedPackage.FullPath);
             _filteredEntries = _expandedEntries;
             if (_expandedEntries == null)
             {
@@ -315,55 +352,34 @@ public partial class Dashboard : IDisposable
     {
         if (_expandedEntries == null) return;
 
+        var patterns = Settings.Value.AutoOpenPatterns;
         var targets = new List<RarEntryInfo>();
 
-        // 1. DATR, DREJ, DUNR from NLK_REPORTS_EMV_*\TXT\
-        var txtFolderFiles = _expandedEntries
-            .Where(e => e.IsTextFile
-                && e.Key.Contains(@"\NLK_REPORTS_EMV", StringComparison.OrdinalIgnoreCase)
-                && e.Key.Contains(@"\TXT\", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        foreach (var prefix in new[] { "DATR", "DREJ", "DUNR" })
+        foreach (var pattern in patterns)
         {
-            var match = txtFolderFiles
-                .Where(e => Path.GetFileName(e.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(e => e.Key)
-                .FirstOrDefault();
-            if (match != null) targets.Add(match);
+            var candidates = _expandedEntries
+                .Where(e => e.IsTextFile
+                    && e.Key.Contains(@"\" + pattern.Folder, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (!string.IsNullOrEmpty(pattern.SubFolder))
+                candidates = candidates
+                    .Where(e => e.Key.Contains(@"\" + pattern.SubFolder + @"\", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+            foreach (var prefix in pattern.Prefixes)
+            {
+                var match = candidates
+                    .Where(e => Path.GetFileName(e.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(e => e.Key)
+                    .FirstOrDefault();
+                if (match != null && !targets.Any(t => t.Key == match.Key))
+                    targets.Add(match);
+            }
         }
 
-        // 2. DATR_GHL and DREJ from SALE_POS
-        var salePosFiles = _expandedEntries
-            .Where(e => e.IsTextFile
-                && e.Key.Contains(@"\SALE_POS\", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        foreach (var prefix in new[] { "DATR_GHL", "DREJ" })
-        {
-            var match = salePosFiles
-                .Where(e => Path.GetFileName(e.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(e => e.Key)
-                .FirstOrDefault();
-            if (match != null && !targets.Any(t => t.Key == match.Key))
-                targets.Add(match);
-        }
-
-        // 3. DATR_WIZAR and DTNS_WIZAR from SALE_DCCCO
-        var saleDcccoFiles = _expandedEntries
-            .Where(e => e.IsTextFile
-                && e.Key.Contains(@"\SALE_DCCCO\", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        foreach (var prefix in new[] { "DATR_WIZAR", "DTNS_WIZAR" })
-        {
-            var match = saleDcccoFiles
-                .Where(e => Path.GetFileName(e.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(e => e.Key)
-                .FirstOrDefault();
-            if (match != null && !targets.Any(t => t.Key == match.Key))
-                targets.Add(match);
-        }
+        // Limit auto-opened tabs to MaxTabs
+        targets = targets.Take(MaxTabs).ToList();
 
         // 4. Fallback: any DATR/DREJ/DUNR anywhere if nothing found above
         if (targets.Count == 0)
@@ -406,10 +422,16 @@ public partial class Dashboard : IDisposable
 
     private async Task LoadTabContentAsync(OpenTab tab)
     {
+        if (_selectedPackage == null)
+        {
+            Logger.LogWarning("LoadTabContentAsync skipped — no package selected");
+            tab.IsLoading = false;
+            return;
+        }
         try
         {
             tab.Content = await ArchiveService.ReadTextEntryAsync(
-                _selectedPackage!.FullPath, tab.Key, Settings.Value.ArchivePassword);
+                _selectedPackage.FullPath, tab.Key);
         }
         catch (Exception ex)
         {
@@ -444,6 +466,16 @@ public partial class Dashboard : IDisposable
         }
         else
         {
+            // Enforce max tabs — close oldest non-active tab if at limit
+            if (_openTabs.Count >= MaxTabs)
+            {
+                var toRemove = _openTabs
+                    .Select((t, i) => i)
+                    .FirstOrDefault(i => i != _activeTabIndex && i != _activeTabIndexRight);
+                if (toRemove > 0) CloseTab(toRemove);
+                else ShowToast("Maximum tabs reached", "warning");
+            }
+
             tab = new OpenTab
             {
                 Key = entry.Key,
@@ -459,7 +491,7 @@ public partial class Dashboard : IDisposable
             try
             {
                 tab.Content = await ArchiveService.ReadTextEntryAsync(
-                    _selectedPackage!.FullPath, entry.Key, Settings.Value.ArchivePassword);
+                    _selectedPackage!.FullPath, entry.Key);
                 if (tab.Content == null)
                     ShowToast("Could not read file content", "warning");
                 _statusText = null;
@@ -648,16 +680,19 @@ public partial class Dashboard : IDisposable
     private void ShowToast(string message, string type = "info")
     {
         var id = ++_toastCounter;
-        _toasts.Add(new ToastMessage { Id = id, Message = message, Type = type });
+        lock (_toastsLock) { _toasts.Add(new ToastMessage { Id = id, Message = message, Type = type }); }
         StateHasChanged();
         _ = Task.Run(async () =>
         {
             await Task.Delay(4000);
-            var toast = _toasts.FirstOrDefault(t => t.Id == id);
-            if (toast != null) toast.IsLeaving = true;
+            lock (_toastsLock)
+            {
+                var toast = _toasts.FirstOrDefault(t => t.Id == id);
+                if (toast != null) toast.IsLeaving = true;
+            }
             await InvokeAsync(StateHasChanged);
             await Task.Delay(300);
-            _toasts.RemoveAll(t => t.Id == id);
+            lock (_toastsLock) { _toasts.RemoveAll(t => t.Id == id); }
             await InvokeAsync(StateHasChanged);
         });
     }

@@ -16,12 +16,24 @@ builder.Services.AddSingleton<SearchService>();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+// ── Health checks ──
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
 }
+
+// ── Security headers ──
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    await next();
+});
 
 app.UseStaticFiles();
 app.UseAntiforgery();
@@ -32,6 +44,9 @@ app.MapRazorComponents<NlkFtpReports.Components.App>()
 // ── Start file watcher ──
 var watcher = app.Services.GetRequiredService<ArchiveWatcherService>();
 watcher.Start();
+
+// ── Health check endpoint ──
+app.MapHealthChecks("/health");
 
 app.Run();
 
@@ -44,6 +59,30 @@ public class NlkFtpSettings
     /// <summary>Path to the folder containing .rar files.</summary>
     public string WatchDirectory { get; set; } = string.Empty;
 
-    /// <summary>Static password used by all daily .rar archives.</summary>
-    public string ArchivePassword { get; set; } = string.Empty;
+    /// <summary>Path to UnRAR.exe. Defaults to Program Files\WinRAR\UnRAR.exe.</summary>
+    public string UnrarPath { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinRAR", "UnRAR.exe");
+
+    /// <summary>
+    /// Patterns for auto-open tabs. Each entry specifies a Folder (substring match),
+    /// optional SubFolder, and Prefixes (filename starts with).
+    /// </summary>
+    public List<AutoOpenPattern> AutoOpenPatterns { get; set; } = new()
+    {
+        new() { Folder = "NLK_REPORTS_EMV", SubFolder = "TXT", Prefixes = new[] { "DATR", "DREJ", "DUNR" } },
+        new() { Folder = "SALE_POS",         Prefixes = new[] { "DATR_GHL", "DREJ" } },
+        new() { Folder = "SALE_DCCCO",       Prefixes = new[] { "DATR_WIZAR", "DTNS_WIZAR" } }
+    };
+}
+
+public class AutoOpenPattern
+{
+    /// <summary>Entry key must contain this folder name (e.g. "NLK_REPORTS_EMV").</summary>
+    public string Folder { get; set; } = "";
+
+    /// <summary>Optional subfolder filter (e.g. "TXT").</summary>
+    public string? SubFolder { get; set; }
+
+    /// <summary>Filenames must start with one of these prefixes.</summary>
+    public string[] Prefixes { get; set; } = Array.Empty<string>();
 }

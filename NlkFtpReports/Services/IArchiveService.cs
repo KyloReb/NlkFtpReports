@@ -39,13 +39,15 @@ public interface IArchiveService
     /// <summary>
     /// Opens the specified .rar file and lists all entries inside it.
     /// Returns null if the password is incorrect or the archive is corrupt.
+    /// Password is read from NLK_ARCHIVE_PASSWORD environment variable.
     /// </summary>
-    Task<List<RarEntryInfo>?> ListEntriesAsync(string filePath, string password);
+    Task<List<RarEntryInfo>?> ListEntriesAsync(string filePath);
 
     /// <summary>
     /// Opens the specified .rar file, locates the entry matching <paramref name="entryKey"/>,
     /// and streams its decompressed content into a string.
     /// Returns null if the entry is not found or cannot be read.
+    /// Password is read from NLK_ARCHIVE_PASSWORD environment variable.
     /// </summary>
-    Task<string?> ReadTextEntryAsync(string filePath, string entryKey, string password);
+    Task<string?> ReadTextEntryAsync(string filePath, string entryKey);
 }

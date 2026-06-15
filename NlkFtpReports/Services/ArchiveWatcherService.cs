@@ -15,6 +15,7 @@ public class ArchiveWatcherService : IDisposable
     private static readonly Regex NamePattern = new(
         @"NLK_Reports_(\d{2})-(\d{2})-(\d{4})\.rar$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private readonly object _lock = new();
 
     public event Action<string>? OnNewArchiveArrived;
 
@@ -33,39 +34,40 @@ public class ArchiveWatcherService : IDisposable
             return;
         }
 
-        ScanMissedDownloads();
+        _ = ScanMissedDownloadsAsync();
 
-        _downloadsWatcher = new FileSystemWatcher(_downloadsPath, "NLK_Reports_*.rar")
-        {
-            EnableRaisingEvents = true
-        };
+        _downloadsWatcher = new FileSystemWatcher(_downloadsPath, "NLK_Reports_*.rar") { EnableRaisingEvents = true };
         _downloadsWatcher.Created += OnDownloadsFileCreated;
 
-        _watchDirWatcher = new FileSystemWatcher(_watchDir, "*.rar")
-        {
-            IncludeSubdirectories = true,
-            EnableRaisingEvents = true
-        };
+        _watchDirWatcher = new FileSystemWatcher(_watchDir, "*.rar") { IncludeSubdirectories = true, EnableRaisingEvents = true };
         _watchDirWatcher.Created += OnWatchDirFileCreated;
 
         _logger.LogInformation("ArchiveWatcher started – Downloads: {Dl}, WatchDir: {Wd}", _downloadsPath, _watchDir);
     }
 
-    private void ScanMissedDownloads()
+    private async Task ScanMissedDownloadsAsync()
     {
         if (!Directory.Exists(_downloadsPath)) return;
+
+        // Build set of existing files for fast lookup
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(_watchDir))
+        {
+            foreach (var f in Directory.EnumerateFiles(_watchDir, "NLK_Reports_*.rar", SearchOption.AllDirectories))
+                existing.Add(Path.GetFileName(f));
+        }
 
         foreach (var file in Directory.EnumerateFiles(_downloadsPath, "NLK_Reports_*.rar"))
         {
             var name = Path.GetFileName(file);
-            if (AlreadyExistsInWatchDir(name)) continue;
+            if (existing.Contains(name)) continue;
 
             var match = NamePattern.Match(name);
             if (!match.Success) continue;
 
             try
             {
-                WaitForFileReady(file);
+                await WaitForFileReadyAsync(file);
                 var folderName = $"{match.Groups[1].Value}{match.Groups[3].Value}";
                 var targetDir = Directory.CreateDirectory(Path.Combine(_watchDir, folderName)).FullName;
                 var targetPath = Path.Combine(targetDir, name);
@@ -83,18 +85,7 @@ public class ArchiveWatcherService : IDisposable
         }
     }
 
-    private bool AlreadyExistsInWatchDir(string fileName)
-    {
-        if (!Directory.Exists(_watchDir)) return false;
-        foreach (var existing in Directory.EnumerateFiles(_watchDir, fileName, SearchOption.AllDirectories))
-        {
-            if (Path.GetFileName(existing).Equals(fileName, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
-
-    private void OnDownloadsFileCreated(object sender, FileSystemEventArgs e)
+    private async void OnDownloadsFileCreated(object sender, FileSystemEventArgs e)
     {
         var name = e.Name;
         var match = NamePattern.Match(name);
@@ -102,7 +93,7 @@ public class ArchiveWatcherService : IDisposable
 
         try
         {
-            WaitForFileReady(e.FullPath);
+            await WaitForFileReadyAsync(e.FullPath);
 
             var folderName = $"{match.Groups[1].Value}{match.Groups[3].Value}";
             var targetDir = Directory.CreateDirectory(Path.Combine(_watchDir, folderName)).FullName;
@@ -110,8 +101,8 @@ public class ArchiveWatcherService : IDisposable
 
             File.Copy(e.FullPath, targetPath, overwrite: false);
 
-            lock (_recentlyProcessed) _recentlyProcessed.Add(targetPath);
-            _ = Task.Delay(DedupWindow).ContinueWith(_ => { lock (_recentlyProcessed) _recentlyProcessed.Remove(targetPath); });
+            lock (_lock) _recentlyProcessed.Add(targetPath);
+            _ = Task.Delay(DedupWindow).ContinueWith(_ => { lock (_lock) _recentlyProcessed.Remove(targetPath); });
 
             _logger.LogInformation("Copied: {Name} → {Folder}", name, folderName);
             OnNewArchiveArrived?.Invoke(targetPath);
@@ -122,17 +113,16 @@ public class ArchiveWatcherService : IDisposable
         }
     }
 
-    private void OnWatchDirFileCreated(object sender, FileSystemEventArgs e)
+    private async void OnWatchDirFileCreated(object sender, FileSystemEventArgs e)
     {
-        lock (_recentlyProcessed)
+        lock (_lock)
         {
-            if (_recentlyProcessed.Contains(e.FullPath))
-                return;
+            if (_recentlyProcessed.Contains(e.FullPath)) return;
         }
 
         try
         {
-            WaitForFileReady(e.FullPath);
+            await WaitForFileReadyAsync(e.FullPath);
             OnNewArchiveArrived?.Invoke(e.FullPath);
         }
         catch (Exception ex)
@@ -141,7 +131,7 @@ public class ArchiveWatcherService : IDisposable
         }
     }
 
-    private static void WaitForFileReady(string path)
+    private static async Task WaitForFileReadyAsync(string path)
     {
         for (int i = 0; i < 20; i++)
         {
@@ -152,7 +142,7 @@ public class ArchiveWatcherService : IDisposable
             }
             catch (IOException)
             {
-                Thread.Sleep(500);
+                await Task.Delay(500);
             }
         }
     }

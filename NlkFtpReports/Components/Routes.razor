@@ -3,4 +3,20 @@
         <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
+    <NotFound>
+        <div class="app-shell">
+            <header class="app-header">
+                <div class="header-brand">
+                    <span class="brand-title">NLK FTP Reports</span>
+                </div>
+            </header>
+            <main class="app-main" style="align-items:center;justify-content:center;">
+                <div class="viewer-empty">
+                    <div class="empty-icon">&#x1F50D;</div>
+                    <div class="empty-title">Page not found</div>
+                    <div class="empty-desc">The page you're looking for doesn't exist.</div>
+                </div>
+            </main>
+        </div>
+    </NotFound>
 </Router>

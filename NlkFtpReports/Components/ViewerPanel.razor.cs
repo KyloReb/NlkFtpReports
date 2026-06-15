@@ -10,6 +10,7 @@ public partial class ViewerPanel : IDisposable
 {
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private SearchService Search { get; set; } = null!;
+    [Inject] private ILogger<ViewerPanel> Logger { get; set; } = null!;
 
     [Parameter] public OpenTab? Tab { get; set; }
     [Parameter] public double ZoomLevel { get; set; }
@@ -148,7 +149,8 @@ public partial class ViewerPanel : IDisposable
 
                 if (_findCount > 0)
                 {
-                    try { await JS.InvokeVoidAsync("fmcFind.goToLine", _findMatchLines[0]); } catch { }
+                    try { await JS.InvokeVoidAsync("fmcFind.goToLine", _findMatchLines[0]); }
+                    catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
                 }
             }
         }
@@ -174,7 +176,8 @@ public partial class ViewerPanel : IDisposable
         {
             var line = _findMatchLines.IndexOf(r.LineNumber);
             if (line >= 0) _findIndex = line;
-            try { await JS.InvokeVoidAsync("fmcFind.goToLine", r.LineNumber); } catch { }
+            try { await JS.InvokeVoidAsync("fmcFind.goToLine", r.LineNumber); }
+            catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
             StateHasChanged();
         }
     }
@@ -203,7 +206,8 @@ public partial class ViewerPanel : IDisposable
         if (_findCount == 0 || _findMatchLines.Count == 0) return;
         _findIndex = (_findIndex + 1) % _findCount;
         var line = _findMatchLines[_findIndex];
-        try { await JS.InvokeVoidAsync("fmcFind.goToLine", line); } catch { }
+        try { await JS.InvokeVoidAsync("fmcFind.goToLine", line); }
+        catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
         StateHasChanged();
     }
 
@@ -212,7 +216,8 @@ public partial class ViewerPanel : IDisposable
         if (_findCount == 0 || _findMatchLines.Count == 0) return;
         _findIndex = (_findIndex - 1 + _findCount) % _findCount;
         var line = _findMatchLines[_findIndex];
-        try { await JS.InvokeVoidAsync("fmcFind.goToLine", line); } catch { }
+        try { await JS.InvokeVoidAsync("fmcFind.goToLine", line); }
+        catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
         StateHasChanged();
     }
 
@@ -295,7 +300,7 @@ public partial class ViewerPanel : IDisposable
                 StateHasChanged();
             }
         }
-        catch { }
+        catch (Exception ex) { Logger.LogWarning(ex, "getScrollPos failed"); }
     }
 
     public class FindResult { public int left { get; set; } public int right { get; set; }
