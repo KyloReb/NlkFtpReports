@@ -83,7 +83,7 @@
                 } catch(e) { return [0, 0]; }
             },
             startDrag: function (filePath, fileName) {
-                var dt = event.dataTransfer;
+                var dt = window.event?.dataTransfer;
                 if (!dt) return;
                 dt.setData('text/plain', fileName);
                 dt.setData('text/uri-list', 'file:///' + filePath.replace(/\\/g, '/'));
@@ -153,6 +153,10 @@
                 }
             }
         });
+
+        // Prevent accidental drops within the page
+        document.addEventListener('dragover', function(e) { e.preventDefault(); });
+        document.addEventListener('drop', function(e) { e.preventDefault(); });
 
         window.NlkTheme = {
             get: function () { return localStorage.getItem('nlk-theme') || 'light'; },
