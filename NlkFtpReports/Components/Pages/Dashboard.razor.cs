@@ -267,6 +267,8 @@ public partial class Dashboard : IDisposable
         _isLoadingEntries = false;
         _statusText = null;
         StateHasChanged();
+
+        await LoadArchiveEntries();
     }
 
     private async Task LoadArchiveEntries()
@@ -291,6 +293,7 @@ public partial class Dashboard : IDisposable
             {
                 _statusText = $"{_expandedEntries.Count} entries";
                 ShowToast($"Loaded {_expandedEntries.Count} entries", "info");
+                AutoOpenKeyReports();
             }
         }
         catch (Exception ex)
@@ -305,6 +308,67 @@ public partial class Dashboard : IDisposable
         {
             _isLoadingEntries = false;
             StateHasChanged();
+        }
+    }
+
+    private void AutoOpenKeyReports()
+    {
+        if (_expandedEntries == null) return;
+
+        var targets = _expandedEntries
+            .Where(e => e.IsTextFile && e.Key.Contains(@"\NLK_REPORTS_EMV\TXT\", StringComparison.OrdinalIgnoreCase))
+            .Where(e => StartsWithAny(Path.GetFileName(e.Key), "DATR", "DREJ", "DUNR"))
+            .OrderBy(e => e.Key)
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            // Fallback: open any text files starting with DATR/DREJ/DUNR anywhere
+            targets = _expandedEntries
+                .Where(e => e.IsTextFile && StartsWithAny(Path.GetFileName(e.Key), "DATR", "DREJ", "DUNR"))
+                .OrderBy(e => e.Key)
+                .Take(3)
+                .ToList();
+        }
+
+        foreach (var target in targets)
+        {
+            var tab = new OpenTab
+            {
+                Key = target.Key,
+                FileName = Path.GetFileName(target.Key),
+                IsTextFile = true,
+                IsLoading = true
+            };
+            _openTabs.Add(tab);
+        }
+
+        // Load content for each tab in background
+        foreach (var tab in _openTabs.ToList())
+        {
+            _ = LoadTabContentAsync(tab);
+        }
+
+        if (_openTabs.Count > 0)
+            _activeTabIndex = 0;
+    }
+
+    private async Task LoadTabContentAsync(OpenTab tab)
+    {
+        try
+        {
+            tab.Content = await ArchiveService.ReadTextEntryAsync(
+                _selectedPackage!.FullPath, tab.Key, Settings.Value.ArchivePassword);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load tab content: {Key}", tab.Key);
+        }
+        finally
+        {
+            tab.IsLoading = false;
+            _renderTick++;
+            await InvokeAsync(StateHasChanged);
         }
     }
 
