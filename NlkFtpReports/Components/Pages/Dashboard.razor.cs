@@ -315,14 +315,15 @@ public partial class Dashboard : IDisposable
     {
         if (_expandedEntries == null) return;
 
-        // Find DATR, DREJ, DUNR files inside NLK_REPORTS_EMV_*\TXT\ (any date)
+        var targets = new List<RarEntryInfo>();
+
+        // 1. DATR, DREJ, DUNR from NLK_REPORTS_EMV_*\TXT\
         var txtFolderFiles = _expandedEntries
             .Where(e => e.IsTextFile
                 && e.Key.Contains(@"\NLK_REPORTS_EMV", StringComparison.OrdinalIgnoreCase)
                 && e.Key.Contains(@"\TXT\", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        var targets = new List<RarEntryInfo>();
         foreach (var prefix in new[] { "DATR", "DREJ", "DUNR" })
         {
             var match = txtFolderFiles
@@ -332,9 +333,25 @@ public partial class Dashboard : IDisposable
             if (match != null) targets.Add(match);
         }
 
+        // 2. DATR_GHL and DREJ from SALE_POS
+        var salePosFiles = _expandedEntries
+            .Where(e => e.IsTextFile
+                && e.Key.Contains(@"\SALE_POS\", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var prefix in new[] { "DATR_GHL", "DREJ" })
+        {
+            var match = salePosFiles
+                .Where(e => Path.GetFileName(e.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.Key)
+                .FirstOrDefault();
+            if (match != null && !targets.Any(t => t.Key == match.Key))
+                targets.Add(match);
+        }
+
+        // 3. Fallback: any DATR/DREJ/DUNR anywhere if nothing found above
         if (targets.Count == 0)
         {
-            // Fallback: find any DATR/DREJ/DUNR anywhere in the archive
             foreach (var prefix in new[] { "DATR", "DREJ", "DUNR" })
             {
                 var match = _expandedEntries
