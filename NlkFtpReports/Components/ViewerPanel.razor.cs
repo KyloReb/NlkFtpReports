@@ -41,6 +41,7 @@ public partial class ViewerPanel : IDisposable
 
     // C# find state
     private List<int> _findMatchLines = new();
+    private HashSet<int> _findMatchSet = new();
     private Regex? _findRegex;
     private int _renderVersion;
 
@@ -96,6 +97,7 @@ public partial class ViewerPanel : IDisposable
             _findCount = 0; _findIndex = 0; _isSearching = false;
             _findRegex = null;
             _findMatchLines.Clear();
+            _findMatchSet.Clear();
             _renderVersion++;
             StateHasChanged();
             return;
@@ -105,6 +107,7 @@ public partial class ViewerPanel : IDisposable
         _findCount = 0; _findIndex = 0;
         _findRegex = Search.BuildPattern(_findText);
         _findMatchLines.Clear();
+        _findMatchSet.Clear();
         StateHasChanged();
 
         try
@@ -140,6 +143,7 @@ public partial class ViewerPanel : IDisposable
                     if (_findRegex.IsMatch(lines[li]))
                     {
                         _findMatchLines.Add(li + 1);
+                        _findMatchSet.Add(li + 1);
                     }
                 }
                 _findCount = _findMatchLines.Count;
@@ -185,6 +189,7 @@ public partial class ViewerPanel : IDisposable
     {
         _findRegex = !string.IsNullOrEmpty(_findText) && Tab?.Content != null ? Search.BuildPattern(_findText) : null;
         _findMatchLines.Clear();
+        _findMatchSet.Clear();
         _findCount = 0;
         _findIndex = 0;
         if (_findRegex == null || Tab?.Content == null) return;
@@ -193,7 +198,10 @@ public partial class ViewerPanel : IDisposable
         for (int li = 0; li < lines.Length; li++)
         {
             if (_findRegex.IsMatch(lines[li]))
-                _findMatchLines.Add(li + 1);
+                {
+                    _findMatchLines.Add(li + 1);
+                    _findMatchSet.Add(li + 1);
+                }
         }
         _findCount = _findMatchLines.Count;
         _findIndex = _findCount > 0 ? 0 : 0;
@@ -229,7 +237,7 @@ public partial class ViewerPanel : IDisposable
         else if (e.Key == "Escape")
         {
             _findText = ""; _findCount = 0; _findIndex = 0;
-            _findRegex = null; _findMatchLines.Clear(); _renderVersion++;
+            _findRegex = null; _findMatchLines.Clear(); _findMatchSet.Clear(); _renderVersion++;
             StateHasChanged();
         }
     }
@@ -239,21 +247,23 @@ public partial class ViewerPanel : IDisposable
         if (_findRegex == null || _findCount == 0)
             return (MarkupString)System.Net.WebUtility.HtmlEncode(lineText);
 
-        var isMatch = _findMatchLines.Contains(lineNumber);
+        var isMatch = _findMatchSet.Contains(lineNumber);
         if (!isMatch)
             return (MarkupString)System.Net.WebUtility.HtmlEncode(lineText);
 
         var escaped = System.Net.WebUtility.HtmlEncode(lineText);
-        var matches = _findRegex.Matches(lineText);
-        if (matches.Count == 0)
+        var isActive = _findIndex >= 0 && _findIndex < _findMatchLines.Count && _findMatchLines[_findIndex] == lineNumber;
+
+        // Fast path: no regex matches to highlight, just wrap the line
+        if (!_findRegex.IsMatch(lineText))
         {
-            var cls = "fmc-line" + (_findMatchLines[_findIndex] == lineNumber ? " fmc-active" : "");
+            var cls = "fmc-line" + (isActive ? " fmc-active" : "");
             return (MarkupString)$"<mark class=\"{cls}\">{escaped}</mark>";
         }
 
         var sb = new System.Text.StringBuilder();
         int lastIdx = 0;
-        foreach (System.Text.RegularExpressions.Match m in matches)
+        foreach (System.Text.RegularExpressions.Match m in _findRegex.Matches(lineText))
         {
             sb.Append(System.Net.WebUtility.HtmlEncode(lineText.Substring(lastIdx, m.Index - lastIdx)));
             sb.Append("<mark class=\"fmc-match\">");
@@ -263,7 +273,7 @@ public partial class ViewerPanel : IDisposable
         }
         sb.Append(System.Net.WebUtility.HtmlEncode(lineText.Substring(lastIdx)));
 
-        var cls2 = "fmc-line" + (_findMatchLines[_findIndex] == lineNumber ? " fmc-active" : "");
+        var cls2 = "fmc-line" + (isActive ? " fmc-active" : "");
         return (MarkupString)$"<mark class=\"{cls2}\">{sb}</mark>";
     }
 
