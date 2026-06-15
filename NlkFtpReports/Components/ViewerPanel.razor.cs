@@ -43,7 +43,6 @@ public partial class ViewerPanel : IDisposable
     private List<int> _findMatchLines = new();
     private Regex? _findRegex;
     private int _renderVersion;
-    private string? _highlightedContent;
 
     protected override void OnInitialized()
     {
