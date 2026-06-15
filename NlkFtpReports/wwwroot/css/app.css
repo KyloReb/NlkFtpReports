@@ -578,6 +578,20 @@ body {
   background: var(--accent-glow);
 }
 
+.entry-item.open {
+  color: var(--accent);
+}
+
+.entry-item.open .entry-open-indicator {
+  font-size: 0.55rem;
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.entry-item.selected .entry-open-indicator {
+  display: none;
+}
+
 .entry-item .entry-icon {
   flex-shrink: 0;
   font-size: 0.75rem;

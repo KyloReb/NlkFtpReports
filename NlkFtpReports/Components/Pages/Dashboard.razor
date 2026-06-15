@@ -195,16 +195,23 @@
                         else
                         {
                             var isSelected = ActiveTab?.Key == node.FullPath;
-                            <div class="entry-item @(isSelected ? "selected" : "")"
+                            var isOpen = _openTabs.Any(t => t.Key == node.FullPath);
+                            <div class="entry-item @(isSelected ? "selected" : "") @(isOpen ? "open" : "")"
                                  @onclick:stopPropagation
                                  @onclick="() => SelectEntryByNode(node, false)"
                                  @onclick:ctrl="() => SelectEntryByNode(node, true)"
+                                 draggable="true"
+                                 @ondragstart="() => OnFileDragStart(node)"
                                  title="@node.FullPath"
                                  style="padding-left:@(12 + depth * 14)px;">
                                 <span class="entry-icon">
                                     @if (node.IsTextFile) { <text>&#x1F4C4;</text> }
                                     else { <text>&#x1F4CE;</text> }
                                 </span>
+                                @if (isOpen)
+                                {
+                                    <span class="entry-open-indicator">&#x2713;</span>
+                                }
                                 @node.Name
                                 <span class="entry-size">@FormatSize(node.Size)</span>
                             </div>

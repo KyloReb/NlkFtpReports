@@ -81,6 +81,13 @@
                 var line = Math.round(scrollTop / lineH) + 1;
                 return [line, pct];
                 } catch(e) { return [0, 0]; }
+            },
+            startDrag: function (filePath, fileName) {
+                var dt = event.dataTransfer;
+                if (!dt) return;
+                dt.setData('text/plain', fileName);
+                dt.setData('text/uri-list', 'file:///' + filePath.replace(/\\/g, '/'));
+                dt.effectAllowed = 'copy';
             }
         };
         document.addEventListener('keydown', function(e) {

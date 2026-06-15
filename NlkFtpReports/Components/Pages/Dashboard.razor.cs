@@ -517,6 +517,16 @@ public partial class Dashboard : IDisposable
         if (entry != null) await SelectEntry(entry, rightPanel);
     }
 
+    private async Task OnFileDragStart(TreeNode node)
+    {
+        if (node.IsFolder) return;
+        try
+        {
+            await JS.InvokeVoidAsync("fmcFind.startDrag", node.FullPath, node.Name);
+        }
+        catch { }
+    }
+
     // ── Tab management ──
     private void SwitchTab(int index)
     {
