@@ -315,20 +315,35 @@ public partial class Dashboard : IDisposable
     {
         if (_expandedEntries == null) return;
 
-        var targets = _expandedEntries
-            .Where(e => e.IsTextFile && e.Key.Contains(@"\NLK_REPORTS_EMV\TXT\", StringComparison.OrdinalIgnoreCase))
-            .Where(e => StartsWithAny(Path.GetFileName(e.Key), "DATR", "DREJ", "DUNR"))
-            .OrderBy(e => e.Key)
+        // Find DATR, DREJ, DUNR files inside NLK_REPORTS_EMV_*\TXT\ (any date)
+        var txtFolderFiles = _expandedEntries
+            .Where(e => e.IsTextFile
+                && e.Key.Contains(@"\NLK_REPORTS_EMV", StringComparison.OrdinalIgnoreCase)
+                && e.Key.Contains(@"\TXT\", StringComparison.OrdinalIgnoreCase))
             .ToList();
+
+        var targets = new List<RarEntryInfo>();
+        foreach (var prefix in new[] { "DATR", "DREJ", "DUNR" })
+        {
+            var match = txtFolderFiles
+                .Where(e => Path.GetFileName(e.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.Key)
+                .FirstOrDefault();
+            if (match != null) targets.Add(match);
+        }
 
         if (targets.Count == 0)
         {
-            // Fallback: open any text files starting with DATR/DREJ/DUNR anywhere
-            targets = _expandedEntries
-                .Where(e => e.IsTextFile && StartsWithAny(Path.GetFileName(e.Key), "DATR", "DREJ", "DUNR"))
-                .OrderBy(e => e.Key)
-                .Take(3)
-                .ToList();
+            // Fallback: find any DATR/DREJ/DUNR anywhere in the archive
+            foreach (var prefix in new[] { "DATR", "DREJ", "DUNR" })
+            {
+                var match = _expandedEntries
+                    .Where(e => e.IsTextFile
+                        && Path.GetFileName(e.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(e => e.Key)
+                    .FirstOrDefault();
+                if (match != null) targets.Add(match);
+            }
         }
 
         foreach (var target in targets)
