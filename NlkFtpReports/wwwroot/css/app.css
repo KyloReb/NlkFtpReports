@@ -580,12 +580,17 @@ body {
 
 .entry-item.open {
   color: var(--accent);
+  background: var(--accent-glow);
+  border-left: 2px solid var(--accent);
+  padding-left: 10px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
 .entry-item.open .entry-open-indicator {
   font-size: 0.55rem;
   margin-right: 2px;
   flex-shrink: 0;
+  font-weight: 700;
 }
 
 .entry-item.selected .entry-open-indicator {
