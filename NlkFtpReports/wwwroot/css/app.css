@@ -216,7 +216,8 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: width var(--transition-med), min-width var(--transition-med);
+  transition: width 0.15s ease-out, min-width 0.15s ease-out;
+  will-change: width;
 }
 
 .pane-sidebar.collapsed {
@@ -246,7 +247,8 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: width var(--transition-med), min-width var(--transition-med);
+  transition: width 0.15s ease-out, min-width 0.15s ease-out;
+  will-change: width;
 }
 
 .pane-contents.visible {

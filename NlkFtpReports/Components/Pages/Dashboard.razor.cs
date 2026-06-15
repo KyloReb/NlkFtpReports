@@ -637,14 +637,12 @@ public partial class Dashboard : IDisposable
     private void ToggleSidebar()
     {
         _sidebarCollapsed = !_sidebarCollapsed;
-        ApplyAutoZoom();
         StateHasChanged();
     }
 
     private void ToggleContents()
     {
         _contentsCollapsed = !_contentsCollapsed;
-        ApplyAutoZoom();
         StateHasChanged();
     }
 
