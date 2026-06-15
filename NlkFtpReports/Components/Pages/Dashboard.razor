@@ -195,7 +195,10 @@
                         else
                         {
                             var isSelected = ActiveTab?.Key == node.FullPath;
-                            var isOpen = _openTabs.Any(t => string.Equals(t.Key.Replace('\\', '/'), node.FullPath, StringComparison.OrdinalIgnoreCase));
+                            var isOpen = _openTabs.Any(t => string.Equals(
+                                t.Key.Replace('\\', '/'),
+                                node.FullPath.Replace('\\', '/'),
+                                StringComparison.OrdinalIgnoreCase));
                             <div class="entry-item @(isSelected ? "selected" : "") @(isOpen ? "open" : "")"
                                  @onclick:stopPropagation
                                  @onclick="() => SelectEntryByNode(node, false)"
