@@ -349,7 +349,23 @@ public partial class Dashboard : IDisposable
                 targets.Add(match);
         }
 
-        // 3. Fallback: any DATR/DREJ/DUNR anywhere if nothing found above
+        // 3. DATR_WIZAR and DTNS_WIZAR from SALE_DCCCO
+        var saleDcccoFiles = _expandedEntries
+            .Where(e => e.IsTextFile
+                && e.Key.Contains(@"\SALE_DCCCO\", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var prefix in new[] { "DATR_WIZAR", "DTNS_WIZAR" })
+        {
+            var match = saleDcccoFiles
+                .Where(e => Path.GetFileName(e.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.Key)
+                .FirstOrDefault();
+            if (match != null && !targets.Any(t => t.Key == match.Key))
+                targets.Add(match);
+        }
+
+        // 4. Fallback: any DATR/DREJ/DUNR anywhere if nothing found above
         if (targets.Count == 0)
         {
             foreach (var prefix in new[] { "DATR", "DREJ", "DUNR" })
