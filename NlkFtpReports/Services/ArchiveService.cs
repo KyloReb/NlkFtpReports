@@ -35,7 +35,21 @@ public class ArchiveService : IArchiveService
             ));
         }
 
-        return Task.FromResult(results.OrderByDescending(r => r.LastModified).ToList());
+        return Task.FromResult(results
+            .OrderByDescending(r => ParseFileDate(r.FileName, r.LastModified))
+            .ToList());
+    }
+
+    private static DateTime ParseFileDate(string fileName, DateTime fallback)
+    {
+        // Filename format: NLK_Reports_MM-DD-YYYY.rar
+        var match = System.Text.RegularExpressions.Regex.Match(
+            fileName, @"(\d{2})-(\d{2})-(\d{4})");
+        if (match.Success &&
+            DateTime.TryParse($"{match.Groups[3].Value}-{match.Groups[1].Value}-{match.Groups[2].Value}",
+                out var parsed))
+            return parsed.ToUniversalTime();
+        return fallback;
     }
 
     public async Task<List<RarEntryInfo>?> ListEntriesAsync(string filePath, string password)

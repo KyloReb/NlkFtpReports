@@ -89,7 +89,7 @@
                             </div>
                             @if (isFolderExpanded)
                             {
-                                @foreach (var pkg in folderGroup.OrderByDescending(p => p.LastModified))
+                                @foreach (var pkg in folderGroup.OrderByDescending(p => GetSortDate(p)))
                                 {
                                     var isSelected = _selectedPackage?.FullPath == pkg.FullPath;
                                     <div class="package-item @(isSelected ? "selected" : "")"

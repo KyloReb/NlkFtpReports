@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Microsoft.Extensions.Options;
 using NlkFtpReports.Services;
+using System.Text.RegularExpressions;
 
 namespace NlkFtpReports.Components.Pages;
 
@@ -553,6 +554,18 @@ public partial class Dashboard : IDisposable
         < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
         _ => $"{bytes / (1024.0 * 1024):F1} MB"
     };
+
+    private static DateTime GetSortDate(RarPackageInfo pkg)
+    {
+        var match = Regex.Match(pkg.FileName, @"(\d{2})-(\d{2})-(\d{4})");
+        if (match.Success)
+        {
+            var dateStr = $"{match.Groups[3].Value}-{match.Groups[1].Value}-{match.Groups[2].Value}";
+            if (DateTime.TryParse(dateStr, out var parsed))
+                return parsed;
+        }
+        return pkg.LastModified;
+    }
 
     // ── Nested types ──
     private class ToastMessage
