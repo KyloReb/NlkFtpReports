@@ -195,6 +195,33 @@ body {
   transform: scale(0.95);
 }
 
+.diag-btn {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  line-height: 1;
+  margin-right: 4px;
+  transition: all var(--transition-med);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-decoration: none;
+  color: var(--text-muted);
+}
+
+.diag-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+  transform: scale(1.05);
+  color: var(--accent);
+}
+
 .app-main {
   flex: 1;
   display: flex;
