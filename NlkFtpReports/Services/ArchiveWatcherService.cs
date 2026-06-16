@@ -106,6 +106,7 @@ public class ArchiveWatcherService : IDisposable
     private async void OnDownloadsFileCreated(object sender, FileSystemEventArgs e)
     {
         var name = e.Name;
+        if (string.IsNullOrEmpty(name)) return;
         var match = NamePattern.Match(name);
         if (!match.Success) return;
 

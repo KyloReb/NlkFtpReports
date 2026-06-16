@@ -1,6 +1,4 @@
 @page "/"
-@using Microsoft.Extensions.Options
-@using NlkFtpReports.Services
 @implements IDisposable
 
 <div class="split-pane">
@@ -158,7 +156,7 @@
                         <span style="font-size:0.75rem;">Listing contents...</span>
                     </div>
                 }
-                else if (_expandedEntries.Count == 0)
+                else if (_expandedEntries!.Count == 0)
                 {
                     <div class="empty-directory">
                         <div class="empty-icon">&#x1F4AD;</div>
@@ -176,7 +174,7 @@
                 }
                 else
                 {
-                    var tree = BuildTree(_filteredEntries);
+                    var tree = BuildTree(_filteredEntries!);
                     var flat = FlattenTree(tree, 0);
                     @foreach (var (node, depth) in flat)
                     {

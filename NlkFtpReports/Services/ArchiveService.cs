@@ -89,6 +89,11 @@ public class ArchiveService : IArchiveService
                 };
 
                 using var proc = Process.Start(psi);
+                if (proc == null)
+                {
+                    _logger.LogError("Failed to start UnRAR.exe for {File}", filePath);
+                    return null;
+                }
                 var output = proc.StandardOutput.ReadToEnd();
                 proc.WaitForExit();
 
@@ -141,6 +146,11 @@ public class ArchiveService : IArchiveService
                 };
 
                 using var proc = Process.Start(psi);
+                if (proc == null)
+                {
+                    _logger.LogError("Failed to start UnRAR.exe for {File}", filePath);
+                    return null;
+                }
                 var text = proc.StandardOutput.ReadToEnd();
                 proc.WaitForExit();
 
