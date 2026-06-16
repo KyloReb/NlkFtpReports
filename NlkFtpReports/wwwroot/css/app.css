@@ -195,25 +195,27 @@ body {
   transform: scale(0.95);
 }
 
-.diag-btn {
+.diag-btn,
+.diag-btn:link,
+.diag-btn:visited {
   background: transparent;
   border: none;
   cursor: pointer;
   font-size: 0.7rem;
   font-weight: 500;
-  padding: 0 6px;
+  padding: 0 4px;
   line-height: 1;
-  margin-right: 4px;
   transition: color var(--transition-fast);
-  display: inline;
-  flex-shrink: 0;
-  text-decoration: none;
-  color: var(--text-muted);
+  text-decoration: none !important;
+  color: var(--text-muted) !important;
   font-family: inherit;
+  outline: none;
 }
 
-.diag-btn:hover {
-  color: var(--accent);
+.diag-btn:hover,
+.diag-btn:active {
+  color: var(--accent) !important;
+  text-decoration: none !important;
 }
 
 .app-main {
