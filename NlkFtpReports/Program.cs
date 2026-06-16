@@ -22,16 +22,24 @@ builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
-// ── Request logging (client IP) ──
+// ── Request logging (client IP + duration) ──
 app.Use(async (ctx, next) =>
 {
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    await next();
+    sw.Stop();
+
     var ip = ctx.Connection.RemoteIpAddress;
     if (ip != null && !IPAddress.IsLoopback(ip))
     {
-        var logger = ctx.RequestServices.GetRequiredService<ILogger<Program>>();
-        logger.LogInformation("Request from {IP}: {Method} {Path}", ip, ctx.Request.Method, ctx.Request.Path);
+        var dur = sw.ElapsedMilliseconds;
+        if (dur > 500)
+        {
+            var logger = ctx.RequestServices.GetRequiredService<ILogger<Program>>();
+            logger.LogWarning("SLOW REQUEST ({Duration}ms): {Method} {Path} from {IP}",
+                dur, ctx.Request.Method, ctx.Request.Path, ip);
+        }
     }
-    await next();
 });
 
 if (!app.Environment.IsDevelopment())
@@ -60,6 +68,23 @@ watcher.Start();
 
 // ── Health check endpoint ──
 app.MapHealthChecks("/health");
+
+// ── Diagnostics ──
+app.MapGet("/diagnostics", (ILogger<Program> logger) =>
+{
+    var mem = GC.GetTotalMemory(false);
+    var proc = System.Diagnostics.Process.GetCurrentProcess();
+    return Results.Ok(new
+    {
+        memory = $"{mem / 1024 / 1024} MB",
+        workingSet = $"{proc.WorkingSet64 / 1024 / 1024} MB",
+        cpuTime = $"{proc.TotalProcessorTime.TotalSeconds:F1}s",
+        threads = proc.Threads.Count,
+        started = proc.StartTime,
+        dotnetVersion = Environment.Version.ToString(),
+        os = Environment.OSVersion
+    });
+});
 
 app.Run();
 
