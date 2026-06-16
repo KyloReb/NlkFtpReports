@@ -196,29 +196,23 @@ body {
 }
 
 .diag-btn {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-medium);
-  border-radius: 999px;
+  background: transparent;
+  border: none;
   cursor: pointer;
-  font-size: 0.9rem;
-  width: 28px;
-  height: 28px;
-  padding: 0;
+  font-size: 0.7rem;
+  font-weight: 500;
+  padding: 0 6px;
   line-height: 1;
   margin-right: 4px;
-  transition: all var(--transition-med);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  transition: color var(--transition-fast);
+  display: inline;
   flex-shrink: 0;
   text-decoration: none;
   color: var(--text-muted);
+  font-family: inherit;
 }
 
 .diag-btn:hover {
-  border-color: var(--accent);
-  background: var(--accent-glow);
-  transform: scale(1.05);
   color: var(--accent);
 }
 
