@@ -1,3 +1,4 @@
+using System.Net;
 using NlkFtpReports.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,6 +21,18 @@ builder.Services.AddRazorComponents()
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+// ── Request logging (client IP) ──
+app.Use(async (ctx, next) =>
+{
+    var ip = ctx.Connection.RemoteIpAddress;
+    if (ip != null && !IPAddress.IsLoopback(ip))
+    {
+        var logger = ctx.RequestServices.GetRequiredService<ILogger<Program>>();
+        logger.LogInformation("Request from {IP}: {Method} {Path}", ip, ctx.Request.Method, ctx.Request.Path);
+    }
+    await next();
+});
 
 if (!app.Environment.IsDevelopment())
 {
