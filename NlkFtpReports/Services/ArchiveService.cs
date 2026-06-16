@@ -25,27 +25,42 @@ public class ArchiveService : IArchiveService
         }
         return pw;
     }
-
     public Task<List<RarPackageInfo>> ScanDirectoryAsync(string directoryPath)
     {
         var results = new List<RarPackageInfo>();
-        if (!Directory.Exists(directoryPath))
+
+        // Scan the configured directory
+        if (Directory.Exists(directoryPath))
+            ScanFolder(directoryPath, results);
+
+        // Also scan sibling year-folders: "NLK Reports 2027", "NLK Reports 2028", etc.
+        var parentDir = Path.GetDirectoryName(directoryPath);
+        var thisName = Path.GetFileName(directoryPath);
+        if (parentDir != null && !string.IsNullOrEmpty(thisName))
         {
-            _logger.LogWarning("Watch directory does not exist: {Path}", directoryPath);
-            return Task.FromResult(results);
+            foreach (var dir in Directory.EnumerateDirectories(parentDir, "NLK Reports *"))
+            {
+                if (!string.Equals(dir, directoryPath, StringComparison.OrdinalIgnoreCase))
+                    ScanFolder(dir, results);
+            }
         }
-        foreach (var file in Directory.EnumerateFiles(directoryPath, "*.rar", SearchOption.AllDirectories))
+
+        return Task.FromResult(results
+            .OrderByDescending(r => ParseFileDate(r.FileName, r.LastModified))
+            .ToList());
+    }
+
+    private void ScanFolder(string folderPath, List<RarPackageInfo> results)
+    {
+        foreach (var file in Directory.EnumerateFiles(folderPath, "*.rar", SearchOption.AllDirectories))
         {
             var info = new FileInfo(file);
-            var relDir = Path.GetRelativePath(directoryPath, Path.GetDirectoryName(file)!);
+            var relDir = Path.GetRelativePath(folderPath, Path.GetDirectoryName(file)!);
             results.Add(new RarPackageInfo(
                 info.Name, info.FullName,
                 relDir == "." ? "" : relDir,
                 info.Length, info.LastWriteTimeUtc));
         }
-        return Task.FromResult(results
-            .OrderByDescending(r => ParseFileDate(r.FileName, r.LastModified))
-            .ToList());
     }
 
     private static DateTime ParseFileDate(string fileName, DateTime fallback)

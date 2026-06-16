@@ -26,6 +26,18 @@ public class ArchiveWatcherService : IDisposable
         _logger = logger;
     }
 
+    private string GetYearDir(string fileName)
+    {
+        var match = NamePattern.Match(fileName);
+        if (match.Success)
+        {
+            var year = match.Groups[3].Value;
+            var parent = Path.GetDirectoryName(_watchDir)!;
+            return Path.Combine(parent, $"NLK Reports {year}");
+        }
+        return _watchDir;
+    }
+
     public void Start()
     {
         if (!Directory.Exists(_watchDir))
@@ -49,12 +61,16 @@ public class ArchiveWatcherService : IDisposable
     {
         if (!Directory.Exists(_downloadsPath)) return;
 
-        // Build set of existing files for fast lookup
+        // Build set of existing files across all year folders for fast lookup
         var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (Directory.Exists(_watchDir))
+        var parentDir = Path.GetDirectoryName(_watchDir);
+        if (parentDir != null)
         {
-            foreach (var f in Directory.EnumerateFiles(_watchDir, "NLK_Reports_*.rar", SearchOption.AllDirectories))
-                existing.Add(Path.GetFileName(f));
+            foreach (var yearDir in Directory.EnumerateDirectories(parentDir, "NLK Reports *"))
+            {
+                foreach (var f in Directory.EnumerateFiles(yearDir, "NLK_Reports_*.rar", SearchOption.AllDirectories))
+                    existing.Add(Path.GetFileName(f));
+            }
         }
 
         foreach (var file in Directory.EnumerateFiles(_downloadsPath, "NLK_Reports_*.rar"))
@@ -69,7 +85,9 @@ public class ArchiveWatcherService : IDisposable
             {
                 await WaitForFileReadyAsync(file);
                 var folderName = $"{match.Groups[1].Value}{match.Groups[3].Value}";
-                var targetDir = Directory.CreateDirectory(Path.Combine(_watchDir, folderName)).FullName;
+                var yearDir = GetYearDir(name);
+                Directory.CreateDirectory(yearDir);
+                var targetDir = Directory.CreateDirectory(Path.Combine(yearDir, folderName)).FullName;
                 var targetPath = Path.Combine(targetDir, name);
 
                 if (!File.Exists(targetPath))
@@ -96,7 +114,9 @@ public class ArchiveWatcherService : IDisposable
             await WaitForFileReadyAsync(e.FullPath);
 
             var folderName = $"{match.Groups[1].Value}{match.Groups[3].Value}";
-            var targetDir = Directory.CreateDirectory(Path.Combine(_watchDir, folderName)).FullName;
+            var yearDir = GetYearDir(name);
+            Directory.CreateDirectory(yearDir);
+            var targetDir = Directory.CreateDirectory(Path.Combine(yearDir, folderName)).FullName;
             var targetPath = Path.Combine(targetDir, name);
 
             File.Copy(e.FullPath, targetPath, overwrite: false);
