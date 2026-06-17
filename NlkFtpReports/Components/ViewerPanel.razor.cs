@@ -36,7 +36,7 @@ public partial class ViewerPanel : IDisposable
     private int _scrollLine;
     private int _totalLines;
     private int _scrollPercent;
-    private bool _searchAllTabs;
+    private bool _searchAllTabs = true;
     private List<SearchResult> _searchAllResults = new();
 
     // C# find state
