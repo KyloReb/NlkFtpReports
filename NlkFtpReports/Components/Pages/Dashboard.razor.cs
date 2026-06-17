@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Microsoft.Extensions.Options;
 using NlkFtpReports.Services;
+using NlkFtpReports.Models;
 using System.Text.RegularExpressions;
 
 namespace NlkFtpReports.Components.Pages;

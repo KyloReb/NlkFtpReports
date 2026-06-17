@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using NlkFtpReports.Services;
-using System.Text.RegularExpressions;
+using NlkFtpReports.Models;
 
 namespace NlkFtpReports.Components;
 
@@ -11,6 +11,7 @@ public partial class ViewerPanel : IDisposable
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private SearchService Search { get; set; } = null!;
     [Inject] private ILogger<ViewerPanel> Logger { get; set; } = null!;
+    [Inject] private FindService Find { get; set; } = null!;
 
     [Parameter] public OpenTab? Tab { get; set; }
     [Parameter] public double ZoomLevel { get; set; }
@@ -25,25 +26,11 @@ public partial class ViewerPanel : IDisposable
     [Parameter] public EventCallback OnZoomReset { get; set; }
     [Parameter] public EventCallback OnToggleWrap { get; set; }
 
-    private string _findText = "";
-    private int _findCount;
-    private int _findIndex;
-    private bool _isSearching;
-    private bool _caseSensitive;
-    private bool _wholeWord;
-    private bool _regexMode;
     private string? _previousTabKey;
+    private string? _previousContent;
     private int _scrollLine;
     private int _totalLines;
     private int _scrollPercent;
-    private bool _searchAllTabs = true;
-    private List<SearchResult> _searchAllResults = new();
-
-    // C# find state
-    private List<int> _findMatchLines = new();
-    private HashSet<int> _findMatchSet = new();
-    private Regex? _findRegex;
-    private int _renderVersion;
 
     protected override void OnInitialized()
     {
@@ -53,16 +40,20 @@ public partial class ViewerPanel : IDisposable
     protected override void OnParametersSet()
     {
         var newKey = Tab?.Key;
-        if (_previousTabKey != null && _previousTabKey != newKey)
+        var newContent = Tab?.Content;
+        var tabChanged = _previousTabKey != null && _previousTabKey != newKey;
+        var contentLoaded = _previousContent == null && newContent != null;
+
+        if (tabChanged || contentLoaded)
         {
             _scrollLine = 0;
-            _totalLines = Tab?.Content?.Count(c => c == '\n') + 1 ?? 0;
+            _totalLines = newContent?.Count(c => c == '\n') + 1 ?? 0;
             _scrollPercent = 0;
-            _renderVersion++;
-            if (!string.IsNullOrEmpty(_findText))
-                _ = DoFind();
+            if (!string.IsNullOrEmpty(Find.Text))
+                Find.OnTabChanged(newContent);
         }
         _previousTabKey = newKey;
+        _previousContent = newContent;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -81,84 +72,18 @@ public partial class ViewerPanel : IDisposable
 
     private void OnSearchModeChanged()
     {
-        _caseSensitive = Search.CaseSensitive;
-        _wholeWord = Search.WholeWord;
-        _regexMode = Search.RegexMode;
-        if (!string.IsNullOrEmpty(_findText)) _ = DoFind();
+        Find.OnSearchModeChanged(Tab?.Content, OpenTabs);
         StateHasChanged();
     }
 
     private async Task DoFind()
     {
-        _searchAllResults.Clear();
-
-        if (string.IsNullOrEmpty(_findText) || (_searchAllTabs ? (OpenTabs == null || OpenTabs.Count == 0) : (Tab?.Content == null)))
+        Find.DoFind(Tab?.Content, OpenTabs);
+        if (Find.Count > 0 && !Find.SearchAllTabs)
         {
-            _findCount = 0; _findIndex = 0; _isSearching = false;
-            _findRegex = null;
-            _findMatchLines.Clear();
-            _findMatchSet.Clear();
-            _renderVersion++;
-            StateHasChanged();
-            return;
+            try { await JS.InvokeVoidAsync("fmcFind.goToLine", Find.MatchLines[0]); }
+            catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
         }
-
-        _isSearching = true;
-        _findCount = 0; _findIndex = 0;
-        _findRegex = Search.BuildPattern(_findText);
-        _findMatchLines.Clear();
-        _findMatchSet.Clear();
-        StateHasChanged();
-
-        try
-        {
-            if (_searchAllTabs)
-            {
-                var re = Search.BuildPattern(_findText);
-                foreach (var (tab, idx) in OpenTabs!.Select((t, i) => (t, i)))
-                {
-                    if (tab.Content == null) continue;
-                    var lines = tab.Content.Split('\n');
-                    for (int li = 0; li < lines.Length; li++)
-                    {
-                        if (re.IsMatch(lines[li]))
-                        {
-                            var ctx = lines[li].Trim();
-                            if (ctx.Length > 80) ctx = ctx[..77] + "...";
-                            _searchAllResults.Add(new SearchResult
-                            {
-                                TabIndex = idx, FileName = tab.FileName,
-                                LineNumber = li + 1, LineText = ctx
-                            });
-                        }
-                    }
-                }
-                _findCount = _searchAllResults.Count;
-            }
-            else
-            {
-                var lines = Tab!.Content!.Split('\n');
-                for (int li = 0; li < lines.Length; li++)
-                {
-                    if (_findRegex.IsMatch(lines[li]))
-                    {
-                        _findMatchLines.Add(li + 1);
-                        _findMatchSet.Add(li + 1);
-                    }
-                }
-                _findCount = _findMatchLines.Count;
-                _findIndex = _findCount > 0 ? 0 : 0;
-                _renderVersion++;
-
-                if (_findCount > 0)
-                {
-                    try { await JS.InvokeVoidAsync("fmcFind.goToLine", _findMatchLines[0]); }
-                    catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
-                }
-            }
-        }
-        catch { _findCount = 0; _findIndex = 0; }
-        _isSearching = false;
         StateHasChanged();
     }
 
@@ -171,60 +96,39 @@ public partial class ViewerPanel : IDisposable
             await OnSelectLeftTab.InvokeAsync(r.TabIndex);
 
         await Task.Delay(100);
-        RunFindOnCurrentTab();
+        Find.RunOnContent(Tab?.Content);
         StateHasChanged();
         await Task.Delay(50);
 
-        if (_findCount > 0)
+        if (Find.Count > 0)
         {
-            var line = _findMatchLines.IndexOf(r.LineNumber);
-            if (line >= 0) _findIndex = line;
+            var line = Find.MatchLines.IndexOf(r.LineNumber);
+            if (line >= 0) Find.Index = line;
             try { await JS.InvokeVoidAsync("fmcFind.goToLine", r.LineNumber); }
             catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
             StateHasChanged();
         }
     }
 
-    private void RunFindOnCurrentTab()
-    {
-        _findRegex = !string.IsNullOrEmpty(_findText) && Tab?.Content != null ? Search.BuildPattern(_findText) : null;
-        _findMatchLines.Clear();
-        _findMatchSet.Clear();
-        _findCount = 0;
-        _findIndex = 0;
-        if (_findRegex == null || Tab?.Content == null) return;
-
-        var lines = Tab.Content.Split('\n');
-        for (int li = 0; li < lines.Length; li++)
-        {
-            if (_findRegex.IsMatch(lines[li]))
-                {
-                    _findMatchLines.Add(li + 1);
-                    _findMatchSet.Add(li + 1);
-                }
-        }
-        _findCount = _findMatchLines.Count;
-        _findIndex = _findCount > 0 ? 0 : 0;
-        _renderVersion++;
-    }
-
     private async Task FindNext()
     {
-        if (_findCount == 0 || _findMatchLines.Count == 0) return;
-        _findIndex = (_findIndex + 1) % _findCount;
-        var line = _findMatchLines[_findIndex];
-        try { await JS.InvokeVoidAsync("fmcFind.goToLine", line); }
-        catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
+        var line = Find.FindNext();
+        if (line.HasValue)
+        {
+            try { await JS.InvokeVoidAsync("fmcFind.goToLine", line.Value); }
+            catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
+        }
         StateHasChanged();
     }
 
     private async Task FindPrev()
     {
-        if (_findCount == 0 || _findMatchLines.Count == 0) return;
-        _findIndex = (_findIndex - 1 + _findCount) % _findCount;
-        var line = _findMatchLines[_findIndex];
-        try { await JS.InvokeVoidAsync("fmcFind.goToLine", line); }
-        catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
+        var line = Find.FindPrev();
+        if (line.HasValue)
+        {
+            try { await JS.InvokeVoidAsync("fmcFind.goToLine", line.Value); }
+            catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
+        }
         StateHasChanged();
     }
 
@@ -236,26 +140,24 @@ public partial class ViewerPanel : IDisposable
         else if (e.Key == "F3") await FindNext();
         else if (e.Key == "Escape")
         {
-            _findText = ""; _findCount = 0; _findIndex = 0;
-            _findRegex = null; _findMatchLines.Clear(); _findMatchSet.Clear(); _renderVersion++;
+            Find.Clear();
             StateHasChanged();
         }
     }
 
-    private MarkupString HighlightLine(string lineText, int lineNumber)
+    public MarkupString HighlightLine(string lineText, int lineNumber)
     {
-        if (_findRegex == null || _findCount == 0)
+        if (Find.Regex == null || Find.Count == 0)
             return (MarkupString)System.Net.WebUtility.HtmlEncode(lineText);
 
-        var isMatch = _findMatchSet.Contains(lineNumber);
+        var isMatch = Find.MatchSet.Contains(lineNumber);
         if (!isMatch)
             return (MarkupString)System.Net.WebUtility.HtmlEncode(lineText);
 
         var escaped = System.Net.WebUtility.HtmlEncode(lineText);
-        var isActive = _findIndex >= 0 && _findIndex < _findMatchLines.Count && _findMatchLines[_findIndex] == lineNumber;
+        var isActive = Find.Index >= 0 && Find.Index < Find.MatchLines.Count && Find.MatchLines[Find.Index] == lineNumber;
 
-        // Fast path: no regex matches to highlight, just wrap the line
-        if (!_findRegex.IsMatch(lineText))
+        if (!Find.Regex.IsMatch(lineText))
         {
             var cls = "fmc-line" + (isActive ? " fmc-active" : "");
             return (MarkupString)$"<mark class=\"{cls}\">{escaped}</mark>";
@@ -263,7 +165,7 @@ public partial class ViewerPanel : IDisposable
 
         var sb = new System.Text.StringBuilder();
         int lastIdx = 0;
-        foreach (System.Text.RegularExpressions.Match m in _findRegex.Matches(lineText))
+        foreach (System.Text.RegularExpressions.Match m in Find.Regex.Matches(lineText))
         {
             sb.Append(System.Net.WebUtility.HtmlEncode(lineText.Substring(lastIdx, m.Index - lastIdx)));
             sb.Append("<mark class=\"fmc-match\">");
@@ -279,8 +181,7 @@ public partial class ViewerPanel : IDisposable
 
     private void ToggleSearchAll()
     {
-        _searchAllTabs = !_searchAllTabs;
-        if (!string.IsNullOrEmpty(_findText)) _ = DoFind();
+        Find.ToggleSearchAll(Tab?.Content, OpenTabs);
         StateHasChanged();
     }
 
@@ -311,25 +212,4 @@ public partial class ViewerPanel : IDisposable
         }
         catch (Exception ex) { Logger.LogWarning(ex, "getScrollPos failed"); }
     }
-
-    public class FindResult { public int left { get; set; } public int right { get; set; }
-        public FindResult() { }
-        public FindResult(int l, int r) { left = l; right = r; }
-    }
-    public class SearchResult
-    {
-        public int TabIndex { get; set; }
-        public string FileName { get; set; } = "";
-        public int LineNumber { get; set; }
-        public string LineText { get; set; } = "";
-    }
-}
-
-public class OpenTab
-{
-    public string Key { get; set; } = "";
-    public string FileName { get; set; } = "";
-    public bool IsTextFile { get; set; }
-    public bool IsLoading { get; set; }
-    public string? Content { get; set; }
 }
