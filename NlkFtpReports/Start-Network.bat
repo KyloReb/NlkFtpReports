@@ -1,5 +1,5 @@
 @echo off
-title NlkFtpReports ΓÇö Network Mode
+title NlkFtpReports - Network Mode
 cd /d "%~dp0"
 
 REM ── Kill old instance on port 5080 (if any) ──
@@ -15,7 +15,7 @@ timeout /t 3 /nobreak >nul
 
 for /f "tokens=*" %%i in ('powershell -Command "Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1 -ExpandProperty IPAddress"') do set ip=%%i
 echo ============================================
-echo   NlkFTP Reports ΓÇö Network Mode
+echo   NlkFTP Reports - Network Mode
 echo ============================================
 echo.
 echo Your IP: %ip%
