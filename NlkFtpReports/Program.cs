@@ -96,7 +96,8 @@ public class NlkFtpSettings
     {
         new() { Folder = "NLK_REPORTS_EMV", SubFolder = "TXT", Prefixes = new[] { "DATR", "DREJ", "DUNR", "DABN" } },
         new() { Folder = "SALE_POS",         Prefixes = new[] { "DATR_GHL", "DREJ" } },
-        new() { Folder = "SALE_DCCCO",       Prefixes = new[] { "DATR_WIZAR", "DTNS_WIZAR" } }
+        new() { Folder = "SALE_DCCCO",       Prefixes = new[] { "DATR_WIZAR", "DTNS_WIZAR" } },
+        new() { Folder = "CASHOUT_POS",      Prefixes = new[] { "DREJ" } }
     };
 }
 
