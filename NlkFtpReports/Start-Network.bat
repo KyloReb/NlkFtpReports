@@ -8,9 +8,9 @@ for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":5080" ^| findstr LISTENING'
 )
 timeout /t 2 /nobreak >nul
 
-REM ── Start app in background (no window, keeps running after script exits) ──
+REM ── Start app in background (hidden, survives script exit) ──
 set NLK_ARCHIVE_PASSWORD=nlk01
-start /B "" dotnet NlkFtpReports.dll --urls "http://0.0.0.0:5080" >nul 2>&1
+powershell -Command "Start-Process -WindowStyle Hidden -FilePath 'dotnet' -ArgumentList 'NlkFtpReports.dll --urls http://0.0.0.0:5080' -WorkingDirectory '%~dp0'"
 timeout /t 3 /nobreak >nul
 
 for /f "tokens=*" %%i in ('powershell -Command "Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1 -ExpandProperty IPAddress"') do set ip=%%i
