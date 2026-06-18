@@ -609,15 +609,24 @@ body {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
-.entry-item.open .entry-open-indicator {
-  font-size: 0.55rem;
-  margin-right: 2px;
-  flex-shrink: 0;
-  font-weight: 700;
-}
-
-.entry-item.selected .entry-open-indicator {
+.entry-item .entry-close {
   display: none;
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 0.6rem;
+  padding: 0 2px;
+  line-height: 1;
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+.entry-item.open:hover .entry-close {
+  display: inline;
+}
+.entry-item.open:hover .entry-close:hover {
+  opacity: 1;
+  color: var(--danger, #e74c3c);
 }
 
 .entry-item .entry-icon {

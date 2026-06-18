@@ -208,7 +208,7 @@
                                 </span>
                                 @if (isOpen)
                                 {
-                                    <span class="entry-open-indicator">&#x2713;</span>
+                                    <button class="entry-close" @onclick:stopPropagation @onclick="() => CloseTabByKey(node.FullPath)" title="Close tab">&#x2715;</button>
                                 }
                                 @node.Name
                                 <span class="entry-size">@FormatSize(node.Size)</span>

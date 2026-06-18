@@ -570,6 +570,12 @@ public partial class Dashboard : IDisposable
         StateHasChanged();
     }
 
+    private void CloseTabByKey(string key)
+    {
+        var idx = _openTabs.FindIndex(t => t.Key == key);
+        if (idx >= 0) CloseTab(idx);
+    }
+
     private void CloseAllTabs()
     {
         _openTabs.Clear();
