@@ -193,7 +193,7 @@
                         else
                         {
                             var isSelected = ActiveTab?.Key == node.FullPath;
-                            var isOpen = _openTabs.Any(t => t.Key == node.FullPath || Path.GetFileName(t.Key) == node.Name);
+                            var isOpen = _openTabs.Any(t => t.Key == node.FullPath);
                             <div class="entry-item @(isSelected ? "selected" : "") @(isOpen ? "open" : "")"
                                  @onclick:stopPropagation
                                  @onclick="() => SelectEntryByNode(node, false)"
