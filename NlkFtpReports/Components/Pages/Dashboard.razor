@@ -40,7 +40,7 @@
                 </div>
             }
 
-            <div class="package-list">
+            <div class="package-list" @onclick="() => _entryMenuOpen = null">
                 @if (_isScanning)
                 {
                     <div class="section-label">Scanning directories...</div>
@@ -208,7 +208,15 @@
                                 </span>
                                 @if (isOpen)
                                 {
-                                    <button class="entry-close" @onclick:stopPropagation @onclick="() => CloseTabByKey(node.FullPath)" title="Close tab">&#x2715;</button>
+                                    <div class="entry-menu">
+                                        <button class="entry-menu-btn" @onclick:stopPropagation @onclick="() => ToggleEntryMenu(node.FullPath)" title="More">&#x22EE;</button>
+                                        @if (_entryMenuOpen == node.FullPath)
+                                        {
+                                            <div class="entry-menu-dropdown" @onclick:stopPropagation @onclick="() => { _entryMenuOpen = null; CloseTabByKey(node.FullPath); }">
+                                                <span class="entry-menu-item">&#x2715; Close</span>
+                                            </div>
+                                        }
+                                    </div>
                                 }
                                 @node.Name
                                 <span class="entry-size">@FormatSize(node.Size)</span>

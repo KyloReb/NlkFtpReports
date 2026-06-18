@@ -576,6 +576,14 @@ public partial class Dashboard : IDisposable
         if (idx >= 0) CloseTab(idx);
     }
 
+    private string? _entryMenuOpen;
+
+    private void ToggleEntryMenu(string key)
+    {
+        _entryMenuOpen = _entryMenuOpen == key ? null : key;
+        StateHasChanged();
+    }
+
     private void CloseAllTabs()
     {
         _openTabs.Clear();
