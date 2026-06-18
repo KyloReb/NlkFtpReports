@@ -231,6 +231,7 @@
                 {
                     var isActive = idx == _activeTabIndex || (_splitView && idx == _activeTabIndexRight);
                     <div class="tab-item @(isActive ? "active" : "")"
+                         title="@tab.Key"
                          draggable="true"
                          @onclick="() => SwitchTab(idx)"
                          @ondragstart="() => OnDragStart(idx)"
