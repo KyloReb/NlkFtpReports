@@ -57,7 +57,7 @@ public class ArchiveWatcherService : IDisposable
         _logger.LogInformation("ArchiveWatcher started – Downloads: {Dl}, WatchDir: {Wd}", _downloadsPath, _watchDir);
     }
 
-    private async Task ScanMissedDownloadsAsync()
+    public async Task ScanMissedDownloadsAsync()
     {
         if (!Directory.Exists(_downloadsPath)) return;
 

@@ -12,6 +12,7 @@ builder.Services.Configure<NlkFtpSettings>(
 builder.Services.AddScoped<IArchiveService, ArchiveService>();
 builder.Services.AddSingleton<ArchiveWatcherService>();
 builder.Services.AddSingleton<SearchService>();
+builder.Services.AddScoped<FindService>();
 
 // ── Blazor Interactive Server ──
 builder.Services.AddRazorComponents()

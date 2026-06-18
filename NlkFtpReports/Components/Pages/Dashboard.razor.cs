@@ -160,6 +160,9 @@ public partial class Dashboard : IDisposable
 
         try
         {
+            // Scan Downloads for any .rar files that weren't picked up by the watcher
+            await ArchiveWatcher.ScanMissedDownloadsAsync();
+
             var dir = Settings.Value.WatchDirectory;
             if (!Directory.Exists(dir))
             {
