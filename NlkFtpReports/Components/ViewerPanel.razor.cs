@@ -32,6 +32,11 @@ public partial class ViewerPanel : IDisposable
     private int _totalLines;
     private int _scrollPercent;
 
+    // Typing updates the bound text immediately but delays the expensive
+    // search/render until the user pauses; scrolling is throttled separately.
+    private CancellationTokenSource? _findDebounce;
+    private DateTime _lastScrollUpdate;
+
     protected override void OnInitialized()
     {
         Search.OnChanged += OnSearchModeChanged;
@@ -47,7 +52,7 @@ public partial class ViewerPanel : IDisposable
         if (tabChanged || contentLoaded)
         {
             _scrollLine = 0;
-            _totalLines = newContent?.Count(c => c == '\n') + 1 ?? 0;
+            _totalLines = newContent != null ? Find.LinesFor(newContent).Length : 0;
             _scrollPercent = 0;
             if (!string.IsNullOrEmpty(Find.Text))
                 Find.OnTabChanged(newContent);
@@ -60,7 +65,7 @@ public partial class ViewerPanel : IDisposable
     {
         if (firstRender && Tab?.Content != null)
         {
-            _totalLines = Tab.Content.Count(c => c == '\n') + 1;
+            _totalLines = Find.LinesFor(Tab.Content).Length;
             StateHasChanged();
         }
     }
@@ -68,27 +73,64 @@ public partial class ViewerPanel : IDisposable
     public void Dispose()
     {
         Search.OnChanged -= OnSearchModeChanged;
+        CancelFindDebounce();
     }
 
     private void OnSearchModeChanged()
     {
+        CancelFindDebounce();
         Find.OnSearchModeChanged(Tab?.Content, OpenTabs);
         StateHasChanged();
     }
 
-    private async Task DoFind()
+    private void CancelFindDebounce()
+    {
+        if (_findDebounce == null) return;
+        _findDebounce.Cancel();
+        _findDebounce.Dispose();
+        _findDebounce = null;
+    }
+
+    /// <summary>
+    /// Bound to the find input's oninput event. Text updates immediately;
+    /// the actual search is deferred so a burst of typing re-renders once.
+    /// </summary>
+    private async Task OnFindInput()
+    {
+        CancelFindDebounce();
+        var cts = new CancellationTokenSource();
+        _findDebounce = cts;
+        try
+        {
+            await Task.Delay(180, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        _findDebounce = null;
+        RunFind();
+    }
+
+    private void RunFind()
     {
         Find.DoFind(Tab?.Content, OpenTabs);
-        if (Find.Count > 0 && !Find.SearchAllTabs)
-        {
-            try { await JS.InvokeVoidAsync("fmcFind.goToLine", Find.MatchLines[0]); }
-            catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
-        }
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// Applies a pending search immediately before keyboard navigation.
+    /// </summary>
+    private void FlushFind()
+    {
+        if (_findDebounce == null) return;
+        CancelFindDebounce();
+        RunFind();
     }
 
     private async Task GoToSearchResult(SearchResult r)
     {
+        CancelFindDebounce();
         if (r.TabIndex < 0) return;
         if (IsRightPanel)
             await OnSelectRightTab.InvokeAsync(r.TabIndex);
@@ -134,12 +176,13 @@ public partial class ViewerPanel : IDisposable
 
     private async Task OnFindKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter" && e.ShiftKey) await FindPrev();
-        else if (e.Key == "Enter") await FindNext();
-        else if (e.Key == "F3" && e.ShiftKey) await FindPrev();
-        else if (e.Key == "F3") await FindNext();
+        if (e.Key == "Enter" && e.ShiftKey) { FlushFind(); await FindPrev(); }
+        else if (e.Key == "Enter") { FlushFind(); await FindNext(); }
+        else if (e.Key == "F3" && e.ShiftKey) { FlushFind(); await FindPrev(); }
+        else if (e.Key == "F3") { FlushFind(); await FindNext(); }
         else if (e.Key == "Escape")
         {
+            CancelFindDebounce();
             Find.Clear();
             StateHasChanged();
         }
@@ -181,6 +224,7 @@ public partial class ViewerPanel : IDisposable
 
     private void ToggleSearchAll()
     {
+        CancelFindDebounce();
         Find.ToggleSearchAll(Tab?.Content, OpenTabs);
         StateHasChanged();
     }
@@ -199,11 +243,18 @@ public partial class ViewerPanel : IDisposable
 
     private async Task OnScroll(EventArgs e)
     {
+        // Scroll fires at a high rate; the only thing that changes is the
+        // small status readout, so throttle the JS call and re-render.
+        var now = DateTime.UtcNow;
+        if (now - _lastScrollUpdate < TimeSpan.FromMilliseconds(150)) return;
+        _lastScrollUpdate = now;
+
         try
         {
             var idx = IsRightPanel ? 1 : 0;
             var pos = await JS.InvokeAsync<int[]>("fmcFind.getScrollPos", idx);
-            if (pos.Length >= 2)
+            if (pos.Length >= 2 &&
+                (_scrollLine != pos[0] || _scrollPercent != pos[1]))
             {
                 _scrollLine = pos[0];
                 _scrollPercent = pos[1];

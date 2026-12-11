@@ -1,4 +1,5 @@
 using NlkFtpReports.Models;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 namespace NlkFtpReports.Services;
@@ -13,6 +14,10 @@ public class FindService
 {
     private readonly SearchService _search;
     private readonly ILogger<FindService> _logger;
+
+    // Content strings are immutable, so a weak-keyed cache lets every caller
+    // share one split per file without pinning old tab contents in memory.
+    private static readonly ConditionalWeakTable<string, string[]> LineCache = new();
 
     public FindService(SearchService search, ILogger<FindService> logger)
     {
@@ -32,7 +37,42 @@ public class FindService
     public Regex? Regex { get; set; }
     public int RenderVersion { get; set; }
 
+    /// <summary>
+    /// Returns the content split into lines, computing it once per content
+    /// string and reusing it across searches and renders.
+    /// </summary>
+    public string[] LinesFor(string content) =>
+        LineCache.GetValue(content, static c => c.Split('\n'));
+
     // ── Search ──
+
+    /// <summary>
+    /// Builds the regex used by the view panel find bar. Numeric input that
+    /// uses separators (dashes, spaces, underscores) is read as one number:
+    /// separators are dropped from the query and made optional in the pattern,
+    /// so "5049-0491-0087-4378" matches both "5049049100874378" and the
+    /// formatted form in the content. Ordinary text (including hyphenated
+    /// words) and regex-mode patterns are left unchanged.
+    /// </summary>
+    private Regex BuildFindRegex()
+    {
+        const int maxDigits = 64;
+
+        if (!_search.RegexMode && !string.IsNullOrEmpty(Text) &&
+            Text.Any(ch => ch is '-' or '_' || char.IsWhiteSpace(ch)) &&
+            Text.All(ch => char.IsDigit(ch) || ch is '-' or '_' || char.IsWhiteSpace(ch)))
+        {
+            var digits = new string(Text.Where(char.IsDigit).ToArray());
+            if (digits.Length > 0 && digits.Length <= maxDigits)
+            {
+                var pattern = string.Join(@"[\s_-]?", digits);
+                return _search.BuildPattern(pattern, escape: false);
+            }
+        }
+
+        return _search.BuildPattern(Text);
+    }
+
     public void DoFind(string? content, List<OpenTab>? openTabs)
     {
         AllResults.Clear();
@@ -49,17 +89,17 @@ public class FindService
         }
 
         IsSearching = true;
-        Regex = _search.BuildPattern(Text);
+        var re = Regex = BuildFindRegex();
 
         try
         {
             // Always populate inline highlight state for the current tab's content
             if (content != null)
             {
-                var lines = content.Split('\n');
+                var lines = LinesFor(content);
                 for (int li = 0; li < lines.Length; li++)
                 {
-                    if (Regex.IsMatch(lines[li]))
+                    if (re.IsMatch(lines[li]))
                     {
                         MatchLines.Add(li + 1);
                         MatchSet.Add(li + 1);
@@ -69,11 +109,10 @@ public class FindService
 
             if (SearchAllTabs)
             {
-                var re = _search.BuildPattern(Text);
                 foreach (var (tab, idx) in openTabs!.Select((t, i) => (t, i)))
                 {
                     if (tab.Content == null) continue;
-                    var lines = tab.Content.Split('\n');
+                    var lines = LinesFor(tab.Content);
                     for (int li = 0; li < lines.Length; li++)
                     {
                         if (re.IsMatch(lines[li]))
@@ -110,14 +149,14 @@ public class FindService
     /// </summary>
     public void RunOnContent(string? content)
     {
-        Regex = !string.IsNullOrEmpty(Text) && content != null ? _search.BuildPattern(Text) : null;
+        Regex = !string.IsNullOrEmpty(Text) && content != null ? BuildFindRegex() : null;
         MatchLines.Clear();
         MatchSet.Clear();
         Count = 0;
         Index = 0;
         if (Regex == null || content == null) return;
 
-        var lines = content.Split('\n');
+        var lines = LinesFor(content);
         for (int li = 0; li < lines.Length; li++)
         {
             if (Regex.IsMatch(lines[li]))
@@ -140,13 +179,13 @@ public class FindService
     {
         if (string.IsNullOrEmpty(Text)) return;
 
-        Regex = !string.IsNullOrEmpty(Text) && content != null ? _search.BuildPattern(Text) : null;
+        Regex = !string.IsNullOrEmpty(Text) && content != null ? BuildFindRegex() : null;
         MatchLines.Clear();
         MatchSet.Clear();
 
         if (Regex != null && content != null)
         {
-            var lines = content.Split('\n');
+            var lines = LinesFor(content);
             for (int li = 0; li < lines.Length; li++)
             {
                 if (Regex.IsMatch(lines[li]))

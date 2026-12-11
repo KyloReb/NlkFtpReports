@@ -47,12 +47,12 @@ public class SearchService
 
     /// <summary>
     /// Builds a CLR regex from <paramref name="text"/> respecting the
-    /// current search-mode settings.
+    /// current search-mode settings. Callers that already have a regex
+    /// source (rather than literal text) pass <paramref name="escape"/>: false.
     /// </summary>
-    public Regex BuildPattern(string text)
+    public Regex BuildPattern(string text, bool escape = true)
     {
-        var pattern = text;
-        if (!RegexMode) pattern = Regex.Escape(pattern);
+        var pattern = escape && !RegexMode ? Regex.Escape(text) : text;
         if (WholeWord) pattern = @"\b" + pattern + @"\b";
         var opts = CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase;
         return new Regex(pattern, opts, TimeSpan.FromSeconds(2));

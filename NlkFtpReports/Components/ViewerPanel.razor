@@ -25,7 +25,7 @@
                         <div class="find-bar" style="flex:1;min-width:0;">
                             <span class="find-label">&#x1F50D;</span>
                             <input type="text" placeholder="Find..."
-                                   @bind="Find.Text" @bind:after="DoFind" @bind:event="oninput"
+                                   @bind="Find.Text" @bind:after="OnFindInput" @bind:event="oninput"
                                    @onkeydown="OnFindKeyDown" />
                             <span style="margin-left:auto;display:flex;align-items:center;gap:4px;flex-shrink:0;">
                                 @if (OpenTabs != null && OpenTabs.Count > 1)
@@ -123,7 +123,7 @@
             <pre class="pre-line-numbers" style="font-size:@((ZoomLevel * 100).ToString("F0"))%;white-space:@(WrapText ? "pre-wrap" : "pre");">
                 @{
                     var lineIdx = 0;
-                    foreach (var line in Tab.Content.Split('\n'))
+                    foreach (var line in Find.LinesFor(Tab.Content))
                     {
                         lineIdx++;
                         <span class="ln" data-line="@lineIdx">@HighlightLine(line.TrimEnd('\r'), lineIdx)</span>

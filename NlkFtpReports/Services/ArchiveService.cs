@@ -6,8 +6,15 @@ namespace NlkFtpReports.Services;
 
 public class ArchiveService : IArchiveService
 {
+    private const int MaxCachedEntries = 200;
+
     private readonly ILogger<ArchiveService> _logger;
     private readonly string _unrarPath;
+    private readonly object _cacheLock = new();
+    private readonly Dictionary<(string Archive, string Entry), string> _textCache = new();
+    private readonly Queue<(string Archive, string Entry)> _textOrder = new();
+    private readonly Dictionary<string, (DateTime Stamp, RarEntryInfo[] Entries)> _listingCache = new();
+    private string? _password;
 
     public ArchiveService(ILogger<ArchiveService> logger, IOptions<NlkFtpSettings> settings)
     {
@@ -17,13 +24,34 @@ public class ArchiveService : IArchiveService
 
     private string GetPassword()
     {
+        if (_password != null) return _password;
+
         var pw = Environment.GetEnvironmentVariable("NLK_ARCHIVE_PASSWORD");
         if (string.IsNullOrEmpty(pw))
         {
             pw = "nlk01";
             _logger.LogWarning("NLK_ARCHIVE_PASSWORD not set, using default password");
         }
+        _password = pw;
         return pw;
+    }
+
+    private static DateTime GetStamp(string path)
+    {
+        try { return File.GetLastWriteTimeUtc(path); }
+        catch { return DateTime.MinValue; }
+    }
+
+    private void CacheText((string Archive, string Entry) key, string text)
+    {
+        lock (_cacheLock)
+        {
+            if (_textCache.ContainsKey(key)) return;
+            if (_textCache.Count >= MaxCachedEntries && _textOrder.Count > 0)
+                _textCache.Remove(_textOrder.Dequeue());
+            _textCache[key] = text;
+            _textOrder.Enqueue(key);
+        }
     }
     public Task<List<RarPackageInfo>> ScanDirectoryAsync(string directoryPath)
     {
@@ -74,6 +102,13 @@ public class ArchiveService : IArchiveService
 
     public async Task<List<RarEntryInfo>?> ListEntriesAsync(string filePath)
     {
+        var stamp = GetStamp(filePath);
+        lock (_cacheLock)
+        {
+            if (_listingCache.TryGetValue(filePath, out var cached) && cached.Stamp == stamp)
+                return cached.Entries.ToList();
+        }
+
         var password = GetPassword();
         return await Task.Run(() =>
         {
@@ -118,6 +153,9 @@ public class ArchiveService : IArchiveService
                     entries.Add(new RarEntryInfo(name, size, 0, date, ext == ".txt"));
                 }
 
+                lock (_cacheLock)
+                    _listingCache[filePath] = (stamp, entries.ToArray());
+
                 _logger.LogInformation("UnRAR listed {Count} entries from {File}",
                     entries.Count, Path.GetFileName(filePath));
                 return entries;
@@ -132,6 +170,12 @@ public class ArchiveService : IArchiveService
 
     public async Task<string?> ReadTextEntryAsync(string filePath, string entryKey)
     {
+        var key = (Archive: filePath, Entry: entryKey);
+        lock (_cacheLock)
+        {
+            if (_textCache.TryGetValue(key, out var cached)) return cached;
+        }
+
         var password = GetPassword();
         return await Task.Run(() =>
         {
@@ -159,6 +203,7 @@ public class ArchiveService : IArchiveService
                     _logger.LogWarning("UnRAR returned empty for '{Key}' in {File}", entryKey, filePath);
                     return null;
                 }
+                CacheText(key, text);
                 return text;
             }
             catch (Exception ex)
