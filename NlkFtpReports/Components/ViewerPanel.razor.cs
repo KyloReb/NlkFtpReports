@@ -37,9 +37,24 @@ public partial class ViewerPanel : IDisposable
     private CancellationTokenSource? _findDebounce;
     private DateTime _lastScrollUpdate;
 
+    // @bind:event="oninput" makes Blazor re-render this component on every
+    // keystroke, which would rebuild every line of the <pre>. Suppress that
+    // render and let the debounced search trigger the single real render.
+    private bool _suppressNextRender;
+
     protected override void OnInitialized()
     {
         Search.OnChanged += OnSearchModeChanged;
+    }
+
+    protected override bool ShouldRender()
+    {
+        if (_suppressNextRender)
+        {
+            _suppressNextRender = false;
+            return false;
+        }
+        return base.ShouldRender();
     }
 
     protected override void OnParametersSet()
@@ -92,14 +107,22 @@ public partial class ViewerPanel : IDisposable
     }
 
     /// <summary>
-    /// Bound to the find input's oninput event. Text updates immediately;
-    /// the actual search is deferred so a burst of typing re-renders once.
+    /// Bound to the find input's oninput event. Must stay synchronous: an
+    /// async handler would render once on the sync part and again on await
+    /// completion. The binder's automatic render is suppressed via
+    /// <see cref="ShouldRender"/>, and the delayed search renders once.
     /// </summary>
-    private async Task OnFindInput()
+    private void OnFindInput()
     {
+        _suppressNextRender = true;
         CancelFindDebounce();
         var cts = new CancellationTokenSource();
         _findDebounce = cts;
+        _ = DelayedFindAsync(cts);
+    }
+
+    private async Task DelayedFindAsync(CancellationTokenSource cts)
+    {
         try
         {
             await Task.Delay(180, cts.Token);
@@ -108,6 +131,8 @@ public partial class ViewerPanel : IDisposable
         {
             return;
         }
+
+        if (!ReferenceEquals(_findDebounce, cts)) return;
         _findDebounce = null;
         RunFind();
     }

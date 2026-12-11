@@ -38,6 +38,7 @@ public partial class Dashboard : IDisposable
     private int _activeTabIndexRight = -1;
     private bool _splitView;
     private int _renderTick;
+    private CancellationTokenSource? _loadRenderTimer;
 
     // ── UI state ──
     private string? _errorMessage;
@@ -74,6 +75,50 @@ public partial class Dashboard : IDisposable
     {
         Search.OnChanged -= OnSearchModeChanged;
         ArchiveWatcher.OnNewArchiveArrived -= OnNewArchiveDetected;
+        if (_loadRenderTimer != null)
+        {
+            _loadRenderTimer.Cancel();
+            _loadRenderTimer.Dispose();
+            _loadRenderTimer = null;
+        }
+    }
+
+    /// <summary>
+    /// Coalesces the renders caused by background tab reads. The active tab
+    /// renders immediately; other tab completions collapse into one render.
+    /// </summary>
+    private void RequestLoadRender(bool immediate = false)
+    {
+        if (_loadRenderTimer != null)
+        {
+            _loadRenderTimer.Cancel();
+            _loadRenderTimer.Dispose();
+            _loadRenderTimer = null;
+        }
+        if (immediate)
+        {
+            StateHasChanged();
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _loadRenderTimer = cts;
+        _ = DelayedRenderAsync(cts);
+    }
+
+    private async Task DelayedRenderAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(120, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        if (!ReferenceEquals(_loadRenderTimer, cts)) return;
+        _loadRenderTimer = null;
+        await InvokeAsync(StateHasChanged);
     }
 
     private void OnSearchModeChanged()
@@ -445,7 +490,7 @@ public partial class Dashboard : IDisposable
         {
             tab.IsLoading = false;
             _renderTick++;
-            await InvokeAsync(StateHasChanged);
+            RequestLoadRender(immediate: ReferenceEquals(tab, ActiveTab));
         }
     }
 
@@ -509,7 +554,7 @@ public partial class Dashboard : IDisposable
             {
                 tab.IsLoading = false;
                 ApplyAutoZoom();
-                StateHasChanged();
+                RequestLoadRender(immediate: true);
             }
         }
     }
