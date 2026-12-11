@@ -82,13 +82,17 @@
                     @if (Find.SearchAllTabs && Find.AllResults.Count > 0)
                     {
                         <div class="search-all-results">
-                            @foreach (var r in Find.AllResults)
+                            @foreach (var r in Find.AllResults.Take(MaxResultsShown))
                             {
                                 <div class="sar-item" @onclick="() => GoToSearchResult(r)">
                                     <span class="sar-file">@r.FileName</span>
                                     <span class="sar-line">L:@r.LineNumber</span>
-                                    <span class="sar-text">@r.LineText</span>
+                                    <span class="sar-text">@r.BeforeText<mark class="sar-match" style="background:rgba(240,208,96,0.35);color:inherit;">@r.MatchText</mark>@r.AfterText</span>
                                 </div>
+                            }
+                            @if (Find.AllResults.Count > MaxResultsShown)
+                            {
+                                <div class="sar-more">Showing @MaxResultsShown of @Find.AllResults.Count — refine the search to narrow results</div>
                             }
                         </div>
                     }
@@ -120,20 +124,28 @@
     @if (Tab?.Content != null)
     {
         <div class="viewer-content" @onscroll="OnScroll" style="position:relative;">
-            <pre class="pre-line-numbers" style="font-size:@((ZoomLevel * 100).ToString("F0"))%;white-space:@(WrapText ? "pre-wrap" : "pre");">
-                @{
-                    var lineIdx = 0;
-                    foreach (var line in Find.LinesFor(Tab.Content))
-                    {
-                        lineIdx++;
-                        <span class="ln" data-line="@lineIdx">@HighlightLine(line.TrimEnd('\r'), lineIdx)</span>
+            <div class="viewer-spacer" style="height:@(_totalLines * _lineHeight + 40)px;position:relative;width:100%;">
+                <pre class="pre-line-numbers virtual-lines"
+                     style="position:absolute;left:0;right:0;padding:0 24px;min-height:0;
+                            top:@((_visibleStart - 1) * _lineHeight + 20)px;
+                            font-size:@((ZoomLevel * 100).ToString("F0"))%;
+                            white-space:@(WrapText ? "pre-wrap" : "pre");
+                            counter-reset:line @(_visibleStart - 1);">
+                    @{
+                        var lines = Find.LinesFor(Tab.Content);
+                        var end = Math.Min(lines.Length, _visibleStart + RenderCount - 1);
+                        for (var i = _visibleStart; i <= end; i++)
+                        {
+                            var lineNo = i;
+                            <span class="ln" data-line="@lineNo">@HighlightLine(lines[i - 1].TrimEnd('\r'), lineNo)</span>
+                        }
                     }
-                }
-            </pre>
+                </pre>
+            </div>
         </div>
         <div class="viewer-status">
-            <span class="vs-line">Line @_scrollLine / @_totalLines</span>
-            <span class="vs-scroll">@_scrollPercent%</span>
+            <span class="vs-line" data-role="line">Line @_scrollLine / @_totalLines</span>
+            <span class="vs-scroll" data-role="pct">@_scrollPercent%</span>
         </div>
     }
     else if (Tab?.IsLoading == true)

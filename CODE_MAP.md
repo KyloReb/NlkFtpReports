@@ -1,0 +1,145 @@
+# CODE_MAP.md
+
+Quick lookup index for this repository. Grep this file first when looking for a page, component, service, or flow. For architecture and rationale, see [`README.md`](README.md), which is the design document.
+
+---
+
+## 1. Routes and app shell
+
+| Item | Location | Notes |
+|---|---|---|
+| Only page | `Components/Pages/Dashboard.razor` | `@page "/"` |
+| Render mode | `Components/App.razor` | `Routes @rendermode="RenderMode.InteractiveServer"` |
+| Splash screen | `Components/App.razor` | `#fmc-preloader`, removed after 1.5 s |
+| Global JS | `Components/App.razor` | `window.fmcFind`, `window.NlkTheme`, drag/resize handlers |
+| Header/theme | `Components/Layout/MainLayout.razor` | Calls `NlkTheme.get/set/apply` |
+
+The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive contents tree, and viewer body. `Dashboard.razor` renders up to two `ViewerPanel` components (lines 269 and 282 area) for split view.
+
+---
+
+## 2. Component inventory
+
+| Component | Files | Responsibility |
+|---|---|---|
+| `App` | `Components/App.razor` | HTML shell, splash, global JS helpers, keyboard shortcuts |
+| `MainLayout` | `Components/Layout/MainLayout.razor` | Header, theme toggle |
+| `Dashboard` | `Dashboard.razor`, `Dashboard.razor.cs` | Package/entry lists, tabs, split view, loading, zoom, drag-drop, toasts |
+| `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar, virtualized text preview, highlighting, scroll status |
+
+### Dashboard key members (`Dashboard.razor.cs`)
+
+- `OnInitializedAsync` — subscribes to `SearchService.OnChanged` and `ArchiveWatcher.OnNewArchiveArrived`, scans packages.
+- `FilterPackages`, `FilterEntries` — the sidebar and contents search bars (via `Search.BuildPattern`).
+- `SelectPackage`, `LoadArchiveEntries` — entry listing via `ArchiveService.ListEntriesAsync` plus `BuildTree`/`FlattenTree`.
+- `SelectEntry`, `AutoOpen` — open tabs; `LoadTabContentAsync` reads content and caches it.
+- `RequestLoadRender`, `DelayedRenderAsync` — batch renders from background tab reads; active tab renders immediately.
+- `SwitchTab`, `CloseTab`, `CloseAllTabs`, `SelectLeftTab`, `SelectRightTab`, `OnDrop` — tab management.
+- `ApplyAutoZoom`, `ZoomIn/Out/Reset`, `ToggleWrap` — viewer display state.
+- `OnFileDragStart` — calls `fmcFind.startDrag`.
+
+### ViewerPanel key members (`ViewerPanel.razor.cs`)
+
+- Parameters: `Tab`, `ZoomLevel`, `WrapText`, `IsRightPanel`, `RightMatchCount`, `OpenTabs`, `OnSelectLeftTab`, `OnSelectRightTab`, `OnZoomIn/Out/Reset`, `OnToggleWrap`.
+- `OnFindInput`, `DelayedFindAsync` — 180 ms debounce; `OnFindInput` is synchronous and suppresses the binder's automatic render via `ShouldRender`.
+- `RunFind`, `FlushFind`, `OnFindKeyDown` — run the search / apply a pending search before Enter/F3/Escape.
+- `OnSearchModeChanged`, `ToggleSearchAll` — react to Aa/^w/.* and the "All ▦" scope toggle.
+- `OnParametersSet`, `OnAfterRenderAsync` — reset the line window on tab change and re-measure line height on zoom/wrap changes.
+- `HighlightLine` — builds highlight markup for the currently rendered lines.
+- `OnScroll`, `UpdateWindow` — throttled scroll; JS writes the status text, Blazor renders only when the visible window changes.
+- `GoToSearchResult`, `FindNext`, `FindPrev` — navigation via `fmcFind.goToLine`.
+
+Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsShown = 150`.
+
+---
+
+## 3. Service inventory
+
+| Service | Lifetime | Key members |
+|---|---|---|
+| `SearchService` (`Services/SearchService.cs`) | Singleton | `CaseSensitive`, `WholeWord`, `RegexMode`, `OnChanged`, `ToggleCase/Word/Regex`, `GetJsFlags`, `BuildPattern(text, escape = true)` |
+| `FindService` (`Services/FindService.cs`) | Scoped | `Text`, `Count`, `Index`, `SearchAllTabs`, `AllResults`, `MatchLines`, `MatchSet`, `Regex`, `LinesFor`, `BuildFindRegex`, `DoFind`, `RunOnContent`, `OnTabChanged`, `FindNext/Prev`, `Clear`, `ToggleSearchAll`, `OnSearchModeChanged` |
+| `ArchiveService` (`Services/ArchiveService.cs`) | Scoped | `ScanDirectoryAsync`, `ListEntriesAsync`, `ReadTextEntryAsync`, `GetPassword`, `GetStamp`, `CacheText`; bounded FIFO text cache (200) and per-archive listing cache keyed by last-write time |
+| `ArchiveWatcherService` (`Services/ArchiveWatcherService.cs`) | Singleton | `Start`, `OnNewArchiveArrived`; watches Downloads, copies new `.rar` files into monthly folders |
+| `DiagnosticsEndpoint` (`Services/DiagnosticsEndpoint.cs`) | endpoint | `/diagnostics` HTML page, `/health` health check |
+
+`FindService` is shared by both `ViewerPanel` instances in a circuit, so the find text and results are common to left and right panels. `SearchService` is a singleton shared by all three search bars.
+
+`LinesFor` caches `string.Split('\n')` in a `ConditionalWeakTable<string, string[]>` keyed by the immutable content string. `BuildFindRegex` strips `-`, `_` and whitespace from numeric input and inserts optional `[\s_-]?` between digits.
+
+---
+
+## 4. Models and records
+
+| Type | Location |
+|---|---|
+| `OpenTab` | `Models/OpenTab.cs` |
+| `RarPackageInfo`, `RarEntryInfo`, `IArchiveService` | `Services/IArchiveService.cs` |
+| `TreeNode`, `ToastMessage` | `Components/Pages/Dashboard.razor.cs` |
+| `SearchResult` (`TabIndex`, `FileName`, `LineNumber`, `LineText`, `BeforeText`, `MatchText`, `AfterText`), `FindResult` | `Services/FindService.cs` |
+
+---
+
+## 5. Key flows
+
+### Package list and entry tree
+`Dashboard.OnInitializedAsync` → `RefreshPackages` → `ArchiveService.ScanDirectoryAsync` (configured directory plus sibling `NLK Reports *` folders). Selecting a package → `LoadArchiveEntries` → `ListEntriesAsync` (`unrar l`) → `BuildTree`/`FlattenTree`.
+
+### Tab content load
+`SelectEntry` or auto-open → `LoadTabContentAsync` → `ArchiveService.ReadTextEntryAsync` (`unrar p`) → text cache → `RequestLoadRender`. Reopening a cached tab avoids starting another process.
+
+### Find / search
+Find bar `oninput` → `OnFindInput` (suppress render, restart 180 ms timer) → `DelayedFindAsync` → `RunFind` → `FindService.DoFind` → `BuildFindRegex` → `SearchService.BuildPattern` → match lines via `LinesFor`. All loaded tabs are scanned when `SearchAllTabs` is on. `SearchResult.BeforeText`/`MatchText`/`AfterText` hold a snippet centred on the match so the searched text is visible in the row (with `<mark class="sar-match">`). Results are rendered as at most 150 rows; a "Showing N of M" hint is displayed for larger sets. `RunFindAndJumpAsync` reveals the first hit after the debounced search: it scrolls to the first match in the active tab, or calls `GoToSearchResult` on the first all-tabs result.
+
+### Virtualization and scroll
+`ViewerPanel.razor` renders lines `_visibleStart` … `_visibleStart + RenderCount - 1` inside `.viewer-spacer`, whose height is `totalLines * lineHeight + 40`. `fmcFind.getViewState` reports `scrollTop`, `clientHeight`, `scrollHeight` and the averaged line height; `OnScroll` calls `fmcFind.setScrollStatus` (no render) and `UpdateWindow` (render only when the window changes). Zoom and wrap set `_pendingMeasure` so the line height is re-measured.
+
+### Navigation
+`FindNext`/`FindPrev`/`GoToSearchResult` call `fmcFind.goToLine(line, panelIndex)`, which scrolls to a computed pixel offset because the target line is usually not in the DOM. The scroll event then updates the window.
+
+### Watcher and diagnostics
+`ArchiveWatcherService.OnNewArchiveArrived` → `Dashboard.OnNewArchiveDetected` → toast + `RefreshPackages`. Diagnostics live at `/diagnostics` and `/health`.
+
+---
+
+## 6. JavaScript interop map
+
+All helpers are defined in `Components/App.razor`.
+
+| Function | Purpose | C# call site |
+|---|---|---|
+| `fmcFind.goToLine(line, panelIndex)` | Scroll to computed line offset | `ViewerPanel.GoToSearchResult`, `FindNext`, `FindPrev` |
+| `fmcFind.getViewState(panelIndex)` | `[scrollTop, clientHeight, scrollHeight, avgLineHeight]` | `ViewerPanel.OnScroll`, `OnAfterRenderAsync` |
+| `fmcFind.setScrollStatus(panelIndex, line, pct, total)` | Write Line/% text into `.viewer-status [data-role]` | `ViewerPanel.OnScroll` |
+| `fmcFind.getScrollPos(panelIndex)` | Legacy position helper; no current C# caller | — |
+| `fmcFind.startDrag(filePath, fileName)` | Set drag data for tree nodes | `Dashboard.OnFileDragStart` |
+| `fmcFind._panel`, `fmcFind._lineHeight` | Internal helpers for the above | — |
+| `NlkTheme.get/set/apply` | Persist dark/light theme | `MainLayout` |
+
+Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `fmcFind.clear()`, neither of which exists in the current markup/JS. Escape is handled by `ViewerPanel.OnFindKeyDown` instead.
+
+---
+
+## 7. Landmark CSS classes (`wwwroot/css/app.css`)
+
+- Layout: `.split-pane`, `.pane-sidebar`, `.pane-contents`, `.viewer-body`, `.viewer-panel`.
+- Lists/tree: `.package-list`, `.folder-header`, `.package-item`, `.sidebar-toolbar`, `.search-box`.
+- Find bar: `.find-bar`, `.find-mode`, `.find-count`, `.search-all-results`, `.sar-item`, `.sar-more`.
+- Viewer: `.viewer-content`, `.viewer-spacer`, `pre.virtual-lines`, `.pre-line-numbers span.ln`, `.viewer-status [data-role="line|pct"]`.
+- Highlighting: `mark.fmc-line`, `mark.fmc-active`, `mark.fmc-match`.
+
+---
+
+## 8. Deployment and operations
+
+- Live deployment folder: `C:\NlkFtpReports`; URL `http://172.31.0.152:5080` (also `http://localhost:5080`).
+- `Start-Network.bat` in that folder kills the listener on port 5080 and starts `dotnet NlkFtpReports.dll --urls http://0.0.0.0:5080`. It does **not** build — publish first, with the app stopped.
+- Password: `NLK_ARCHIVE_PASSWORD`, default `nlk01`. WinRAR path: `C:\Program Files\WinRAR\UnRAR.exe`.
+- Publish: `dotnet publish NlkFtpReports/NlkFtpReports.csproj -c Release -o C:\NlkFtpReports`.
+- `App.razor` appends `?v=<app.css timestamp>` to the stylesheet URL so browser caching cannot serve stale CSS after a deploy. Critical virtual-window positioning is also inline in `ViewerPanel.razor` as a fallback.
+
+---
+
+## 9. Maintenance
+
+Update this file when a component, service, JS helper, or major flow changes. Keep `README.md` as the single design document.

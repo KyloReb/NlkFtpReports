@@ -2,6 +2,8 @@
 
 A Blazor Interactive Server application for browsing, searching, and previewing `.txt` files inside password-protected `.rar` archives. Designed for daily report workflows where archives arrive via FTP/SFTP and are organized by month.
 
+This README is the **design document**. For a file/flow lookup index, see [`CODE_MAP.md`](CODE_MAP.md).
+
 ---
 
 ## Architecture
@@ -15,9 +17,10 @@ flowchart TD
     ViewerPanel["ViewerPanel.razor — Reusable preview panel"]
 
     subgraph Services ["Services (DI)"]
-        ArchiveService["ArchiveService<br/>UnRAR.exe wrapper"]
+        ArchiveService["ArchiveService<br/>UnRAR.exe wrapper + text/listing caches"]
         ArchiveWatcher["ArchiveWatcherService<br/>FileSystemWatcher"]
         SearchService["SearchService<br/>Search flags (Aa/^w/.*)"]
+        FindService["FindService<br/>Find state + compiled regex + line cache"]
     end
 
     subgraph Models ["Data models"]
@@ -32,7 +35,8 @@ flowchart TD
     MainLayout --> Dashboard
     Dashboard --> ViewerPanel
     Dashboard --> Services
-    ViewerPanel --> SearchService
+    ViewerPanel --> FindService
+    FindService --> SearchService
     ArchiveWatcher -->|new file event| Dashboard
 ```
 
@@ -77,12 +81,13 @@ flowchart LR
 
 | Feature | Detail |
 |---|---|
-| **Archive listing** | `UnRAR.exe l` — lists 900+ entries in ~0.14s |
-| **Text preview** | `UnRAR.exe p` — streams single file content on demand |
+| **Archive listing** | `UnRAR.exe l` — lists 900+ entries in ~0.14s, cached per archive |
+| **Text preview** | `UnRAR.exe p` — streams a single entry, cached so reopens are instant |
 | **File watcher** | Detects new `.rar` files in Downloads, copies to monthly folder |
 | **Tabs** | Open multiple files side by side |
 | **Split view** | Compare two files simultaneously |
-| **Find in file** | Regex/whole-word/case-sensitive with row highlighting |
+| **Find in file** | Server-side regex with row highlighting; numeric input with dashes, spaces or underscores is read as one number |
+| **Fast search** | 180 ms debounce, cached line splits, virtualized 160-line window, capped all-tabs results |
 | **Auto-Zoom** | Adjusts font size when panels are collapsed (50% / 70% / 100%) |
 | **Theme toggle** | Dark/light mode persisted to localStorage |
 | **NLK_REPORTS_EMV pin** | Priority folder sorted to top of file tree |
@@ -94,25 +99,28 @@ flowchart LR
 ```
 NlkFtpReports/
 ├── Program.cs                        # Entry point, DI registration
-├── appsettings.json                  # WatchDirectory + ArchivePassword
+├── appsettings.json                  # WatchDirectory
 ├── Components/
-│   ├── App.razor                     # Root HTML, splash screen, global JS
+│   ├── App.razor                     # Root HTML, splash screen, global fmcFind JS
 │   ├── _Imports.razor                # Global usings
 │   ├── Layout/
-│   │   ├── MainLayout.razor          # Header + theme toggle
-│   │   └── MainLayout.razor.css      # Scoped styles (mostly unused)
+│   │   └── MainLayout.razor          # Header + theme toggle
 │   ├── Pages/
-│   │   ├── Dashboard.razor           # 3-panel markup (~240 lines)
-│   │   └── Dashboard.razor.cs        # Code-behind (~390 lines)
-│   └── ViewerPanel.razor             # Reusable preview panel (~130 lines)
-│   └── ViewerPanel.razor.cs          # Viewer find logic + OpenTab class
+│   │   ├── Dashboard.razor           # 3-panel markup
+│   │   └── Dashboard.razor.cs        # Package/entry/tab state, loading, zoom
+│   ├── ViewerPanel.razor             # Find bar + virtualized preview markup
+│   └── ViewerPanel.razor.cs          # Debounce, windowing, scroll, highlighting
+├── Models/
+│   └── OpenTab.cs                    # Open tab state (key, content, loading)
 ├── Services/
 │   ├── IArchiveService.cs            # Interface + records
-│   ├── ArchiveService.cs             # UnRAR.exe wrapper
+│   ├── ArchiveService.cs             # UnRAR.exe wrapper + text/listing caches
 │   ├── ArchiveWatcherService.cs      # FileSystemWatcher + Downloads scanner
-│   └── SearchService.cs              # Shared search flags (Aa/^w/.*)
+│   ├── SearchService.cs              # Shared search flags (Aa/^w/.*)
+│   ├── FindService.cs                # Find state, regex, cached lines
+│   └── DiagnosticsEndpoint.cs        # /diagnostics + /health endpoints
 └── wwwroot/
-    ├── css/app.css                   # All global styles (~1400 lines)
+    ├── css/app.css                   # All global styles
     ├── favicon.png
     └── nlkLogo.png
 ```
@@ -150,6 +158,32 @@ sequenceDiagram
     D->>D: RefreshPackages(), ShowToast()
 ```
 
+### Find flow
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant V as ViewerPanel
+    participant F as FindService
+    participant S as SearchService
+    participant J as fmcFind JS
+
+    U->>V: Type in Find bar (oninput)
+    V->>V: Update bound text, suppress render, restart 180ms timer
+    Note over V: Pause → one real render
+    V->>F: DoFind(content, openTabs)
+    F->>S: BuildPattern() with current Aa/^w/.* flags
+    F->>F: Match lines via cached string[] (ConditionalWeakTable)
+    F-->>V: Count, MatchSet, Regex, AllResults (match-centred snippets)
+    V->>V: Render only the 160-line window
+    V->>J: goToLine(first match) — reveal the hit immediately
+    U->>V: Scroll
+    V->>J: getViewState + setScrollStatus (no render)
+    Note over V: Render only when the window changes
+    U->>V: Enter / F3
+    V->>J: goToLine (computed pixel offset)
+```
+
 ---
 
 ## Search across all bars
@@ -160,9 +194,11 @@ Three search bars share the same `SearchService` singleton:
 |---|---|---|
 | Sidebar toolbar | Package list | `FileName` + `RelativeDirectory` |
 | Contents toolbar | File tree | `Path.GetFileName(entry.Key)` |
-| Viewer find bar (per panel) | File content | Full text via JS regex |
+| Viewer find bar (per panel) | File content | Full text via server-side `FindService` regex over cached lines |
 
 Toggling Aa/^w/.* in any bar updates all three simultaneously via `SearchService.OnChanged` event.
+
+Result rows show a short snippet centred on the match with the matched text highlighted, and a completed search jumps straight to the first hit. The viewer find bar accepts separated numeric input: `5049-0491-0087-4378`, `5049 0491 0087 4378` and `5049_0491_0087_4378` are all read as `5049049100874378`, and the generated pattern matches both plain and formatted numbers in the file. The typed text stays visible in the box. Ordinary text searches (including hyphenated words) and regex-mode patterns are unchanged.
 
 ---
 
@@ -178,7 +214,16 @@ The original `Dashboard.razor` was 923 lines. Splitting into `.razor` (markup) +
 The Aa/^w/.* toggles should apply consistently across all search bars. A singleton service with an `OnChanged` event lets all consumers react when a toggle changes, without coupling them to each other.
 
 ### Why not extract everything into small components?
-The app is feature-complete with a single main page. Over-extracting (PaneSidebar, PaneContents, TreeService) would add navigation overhead without tangible benefit. The current structure balances readability with minimal file count: 4 components + 4 services.
+The app is feature-complete with a single main page. Over-extracting (PaneSidebar, PaneContents, TreeService) would add navigation overhead without tangible benefit. The current structure keeps markup and its state together in code-behind files.
+
+### Why virtualize the viewer?
+A single DREJ report can have ~19,000 lines. Rendering every line as a DOM node made a broad search take seconds and scrolling take over a second. Only a 160-line window (plus 40 lines of overscan) is rendered now; a spacer keeps the scrollbar correct, and `goToLine` scrolls to a computed pixel offset rather than looking up a DOM node.
+
+### Why debounce the find input and cache line splits?
+`@bind:event="oninput"` makes Blazor re-render on every keystroke. The automatic render is suppressed and the search is delayed by 180 ms, so a typing burst produces one search and one render. `FindService.LinesFor` caches `Split('\n')` per content string in a `ConditionalWeakTable`, avoiding repeated full parses during search and rendering.
+
+### Why cache archive reads?
+`ReadTextEntryAsync` starts a new `UnRAR.exe` process for each file. Caching extracted text and entry listings means closing and reopening a tab, or re-listing an archive, does not start another process. The listing cache is keyed by the archive's last-write time so the watcher/refresh still sees changes.
 
 ---
 
@@ -187,8 +232,8 @@ The app is feature-complete with a single main page. Over-extracting (PaneSideba
 | Setting | Location | Default |
 |---|---|---|
 | `WatchDirectory` | `appsettings.json:NlkFtpSettings` | `C:\Users\Administrator\Desktop\NLK Reports 2026` |
-| `ArchivePassword` | `appsettings.json:NlkFtpSettings` | `nlk01` |
-| WinRAR path | `ArchiveService.cs:UnrarPath` | `C:\Program Files\WinRAR\UnRAR.exe` |
+| Archive password | `NLK_ARCHIVE_PASSWORD` environment variable | `nlk01` (fallback, warning logged once) |
+| WinRAR path | `NlkFtpSettings.UnrarPath` (code default) | `C:\Program Files\WinRAR\UnRAR.exe` |
 | Downloads path | `ArchiveWatcherService` | `C:\Users\{user}\Downloads` |
 
 ---
@@ -196,9 +241,29 @@ The app is feature-complete with a single main page. Over-extracting (PaneSideba
 ## Development
 
 ```bash
-# Run
-dotnet run --project NlkFtpReports
+# Run (localhost)
+dotnet run --project NlkFtpReports --launch-profile http
 
 # Build
-dotnet build NlkFtpReports
+dotnet build NlkFtpReports.slnx
 ```
+
+## Deployment
+
+The live site is served from `C:\NlkFtpReports`, not from the source tree. `Start-Network.bat` in that folder restarts the app with `dotnet NlkFtpReports.dll --urls http://0.0.0.0:5080`; it does **not** rebuild.
+
+The `app.css` link includes a version query derived from the file's timestamp, so stylesheet changes take effect on a normal reload without a hard refresh.
+
+```powershell
+# Stop the running app first — the DLL is locked while it runs.
+Get-NetTCPConnection -LocalPort 5080 -State Listen |
+    Select-Object -ExpandProperty OwningProcess -Unique |
+    ForEach-Object { Stop-Process -Id $_ -Force }
+
+# Publish the current source into the deployment folder.
+dotnet publish NlkFtpReports/NlkFtpReports.csproj -c Release -o C:\NlkFtpReports
+
+# Then run C:\NlkFtpReports\Start-Network.bat (or start dotnet directly).
+```
+
+Access: `http://localhost:5080` on this machine, `http://172.31.0.152:5080` from other devices, and `/diagnostics` for process metrics.

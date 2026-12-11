@@ -73,6 +73,25 @@ public class FindService
         return _search.BuildPattern(Text);
     }
 
+    /// <summary>
+    /// Builds a short result row centred on the match so the searched text
+    /// stays visible, instead of truncating the line from the left.
+    /// </summary>
+    private static (string Before, string Match, string After) BuildSnippet(
+        string line, Match match)
+    {
+        const int beforeChars = 35, afterChars = 40;
+        var start = Math.Max(0, match.Index - beforeChars);
+        var end = Math.Min(line.Length, match.Index + match.Length + afterChars);
+
+        // Keep the original whitespace so the number doesn't run into
+        // adjacent digits; CSS collapses the runs when rendering.
+        var before = (start > 0 ? "…" : "") + line[start..match.Index];
+        var after = line[(match.Index + match.Length)..end] +
+                    (end < line.Length ? "…" : "");
+        return (before, match.Value, after);
+    }
+
     public void DoFind(string? content, List<OpenTab>? openTabs)
     {
         AllResults.Clear();
@@ -115,14 +134,16 @@ public class FindService
                     var lines = LinesFor(tab.Content);
                     for (int li = 0; li < lines.Length; li++)
                     {
-                        if (re.IsMatch(lines[li]))
+                        var match = re.Match(lines[li]);
+                        if (match.Success)
                         {
-                            var ctx = lines[li].Trim();
-                            if (ctx.Length > 80) ctx = ctx[..77] + "...";
+                            var (before, matched, after) = BuildSnippet(lines[li], match);
                             AllResults.Add(new SearchResult
                             {
                                 TabIndex = idx, FileName = tab.FileName,
-                                LineNumber = li + 1, LineText = ctx
+                                LineNumber = li + 1,
+                                BeforeText = before, MatchText = matched, AfterText = after,
+                                LineText = before + matched + after
                             });
                         }
                     }
@@ -247,6 +268,13 @@ public class SearchResult
     public string FileName { get; set; } = "";
     public int LineNumber { get; set; }
     public string LineText { get; set; } = "";
+
+    /// <summary>Text immediately before the match, with a leading ellipsis if clipped.</summary>
+    public string BeforeText { get; set; } = "";
+    /// <summary>The exact matched substring, e.g. the full searched number.</summary>
+    public string MatchText { get; set; } = "";
+    /// <summary>Text immediately after the match, with a trailing ellipsis if clipped.</summary>
+    public string AfterText { get; set; } = "";
 }
 
 /// <summary>

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="css/app.css?v=@CssVersion" />
     <link rel="stylesheet" href="NlkFtpReports.styles.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <HeadOutlet />
@@ -56,31 +56,62 @@
         }, 1500);
 
         window.fmcFind = {
-            goToLine: function (lineNum) {
+            _panel: function (panelIndex) {
+                var panels = document.querySelectorAll('.viewer-panel .viewer-content');
+                return (panelIndex !== undefined && panels[panelIndex]) ? panels[panelIndex] : panels[0];
+            },
+            _lineHeight: function (content) {
+                // Only a window of lines is in the DOM; their average height
+                // self-corrects for zoom and word-wrap.
+                var spans = content.querySelectorAll('span.ln');
+                var total = 0, n = 0;
+                for (var i = 0; i < spans.length; i++) {
+                    var h = spans[i].getBoundingClientRect().height;
+                    if (h > 0) { total += h; n++; }
+                }
+                return n ? total / n : 16;
+            },
+            goToLine: function (lineNum, panelIndex) {
                 try {
-                var pre = document.querySelector('.viewer-panel .viewer-content pre');
-                if (!pre) return;
-                var target = pre.querySelector('span.ln[data-line="' + lineNum + '"]');
-                if (!target) return;
-                var content = pre.closest('.viewer-content');
-                if (content) content.scrollTop = target.offsetTop - content.clientHeight / 3;
+                var content = window.fmcFind._panel(panelIndex);
+                if (!content) return;
+                var lineH = window.fmcFind._lineHeight(content);
+                var target = 20 + (lineNum - 1) * lineH;
+                content.scrollTop = Math.max(0, target - content.clientHeight / 3);
                 } catch(e) {}
             },
             getScrollPos: function (panelIndex) {
                 try {
-                var pres = document.querySelectorAll('.viewer-panel .viewer-content');
-                var content = panelIndex !== undefined && pres[panelIndex] ? pres[panelIndex] : pres[0];
+                var content = window.fmcFind._panel(panelIndex);
                 if (!content) return [0, 0];
                 var scrollTop = content.scrollTop;
                 var scrollH = content.scrollHeight - content.clientHeight;
                 if (scrollH <= 0) return [0, 0];
                 var pct = Math.round((scrollTop / scrollH) * 100);
-                var ln = content.querySelector('span.ln');
-                if (!ln) return [0, pct];
-                var lineH = ln.offsetHeight || 16;
-                var line = Math.round(scrollTop / lineH) + 1;
-                return [line, pct];
+                var lineH = window.fmcFind._lineHeight(content);
+                return [Math.max(1, Math.round((scrollTop - 20) / lineH) + 1), pct];
                 } catch(e) { return [0, 0]; }
+            },
+            getViewState: function (panelIndex) {
+                // [scrollTop, clientHeight, scrollHeight, averageLineHeight]
+                try {
+                var content = window.fmcFind._panel(panelIndex);
+                if (!content) return [0, 0, 0, 16];
+                return [content.scrollTop, content.clientHeight,
+                        content.scrollHeight, window.fmcFind._lineHeight(content)];
+                } catch(e) { return [0, 0, 0, 16]; }
+            },
+            setScrollStatus: function (panelIndex, line, pct, total) {
+                // Update the small status readout without a Blazor re-render.
+                try {
+                var panels = document.querySelectorAll('.viewer-panel');
+                var panel = (panelIndex !== undefined && panels[panelIndex]) ? panels[panelIndex] : panels[0];
+                if (!panel) return;
+                var l = panel.querySelector('.viewer-status [data-role="line"]');
+                var p = panel.querySelector('.viewer-status [data-role="pct"]');
+                if (l) l.textContent = 'Line ' + line + ' / ' + total;
+                if (p) p.textContent = pct + '%';
+                } catch(e) {}
             },
             startDrag: function (filePath, fileName) {
                 var dt = window.event?.dataTransfer;
@@ -166,3 +197,22 @@
     </script>
 </body>
 </html>
+
+@code {
+    // Browsers cache static CSS aggressively. Including the file's timestamp
+    // in the URL makes every changed app.css load fresh after a deploy.
+    private static readonly string CssVersion = GetCssVersion();
+
+    private static string GetCssVersion()
+    {
+        var paths = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "wwwroot", "css", "app.css"),
+            Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "css", "app.css")
+        };
+        foreach (var path in paths)
+            if (File.Exists(path))
+                return File.GetLastWriteTimeUtc(path).Ticks.ToString("x");
+        return "1";
+    }
+}

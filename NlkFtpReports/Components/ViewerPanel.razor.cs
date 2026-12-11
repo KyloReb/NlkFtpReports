@@ -26,11 +26,26 @@ public partial class ViewerPanel : IDisposable
     [Parameter] public EventCallback OnZoomReset { get; set; }
     [Parameter] public EventCallback OnToggleWrap { get; set; }
 
+    // Only a window of lines is rendered so large files stay cheap to search
+    // and scroll. Overscan covers the scroll-to-window mapping and wrapping.
+    private const int Overscan = 40;
+    private const int RenderCount = 160;
+    private const double TopPadding = 20;
+
+    // The all-tabs result list only shows a few rows at a time; rendering
+    // thousands of them would dominate a broad search's render cost.
+    private const int MaxResultsShown = 150;
+
     private string? _previousTabKey;
     private string? _previousContent;
     private int _scrollLine;
     private int _totalLines;
     private int _scrollPercent;
+    private int _visibleStart = 1;
+    private double _lineHeight = 16;
+    private bool _pendingMeasure;
+    private double _previousZoom;
+    private bool _previousWrap;
 
     // Typing updates the bound text immediately but delays the expensive
     // search/render until the user pauses; scrolling is throttled separately.
@@ -69,20 +84,41 @@ public partial class ViewerPanel : IDisposable
             _scrollLine = 0;
             _totalLines = newContent != null ? Find.LinesFor(newContent).Length : 0;
             _scrollPercent = 0;
+            _visibleStart = 1;
+            _pendingMeasure = true;
             if (!string.IsNullOrEmpty(Find.Text))
                 Find.OnTabChanged(newContent);
         }
+        if (_previousZoom != ZoomLevel || _previousWrap != WrapText)
+            _pendingMeasure = true;
+        _previousZoom = ZoomLevel;
+        _previousWrap = WrapText;
+
         _previousTabKey = newKey;
         _previousContent = newContent;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && Tab?.Content != null)
+        if (Tab?.Content == null) return;
+        if (!firstRender && !_pendingMeasure) return;
+        _pendingMeasure = false;
+
+        _totalLines = Find.LinesFor(Tab.Content).Length;
+        try
         {
-            _totalLines = Find.LinesFor(Tab.Content).Length;
-            StateHasChanged();
+            var v = await JS.InvokeAsync<double[]>("fmcFind.getViewState", IsRightPanel ? 1 : 0);
+            if (v != null && v.Length >= 4 && v[3] > 0 && Math.Abs(v[3] - _lineHeight) > 0.5)
+            {
+                _lineHeight = v[3];
+                StateHasChanged();
+            }
+            else if (firstRender)
+            {
+                StateHasChanged();
+            }
         }
+        catch (Exception ex) { Logger.LogWarning(ex, "getViewState failed"); }
     }
 
     public void Dispose()
@@ -134,13 +170,35 @@ public partial class ViewerPanel : IDisposable
 
         if (!ReferenceEquals(_findDebounce, cts)) return;
         _findDebounce = null;
-        RunFind();
+        await RunFindAndJumpAsync();
     }
 
     private void RunFind()
     {
         Find.DoFind(Tab?.Content, OpenTabs);
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// Runs the debounced search and immediately reveals the first hit —
+    /// either in the active tab or by switching to the first file with one.
+    /// </summary>
+    private async Task RunFindAndJumpAsync()
+    {
+        RunFind();
+        if (Find.Count == 0) return;
+
+        if (Find.MatchLines.Count > 0)
+        {
+            Find.Index = 0;
+            try { await JS.InvokeVoidAsync("fmcFind.goToLine", Find.MatchLines[0], IsRightPanel ? 1 : 0); }
+            catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
+            StateHasChanged();
+        }
+        else if (Find.AllResults.Count > 0)
+        {
+            await GoToSearchResult(Find.AllResults[0]);
+        }
     }
 
     /// <summary>
@@ -171,7 +229,7 @@ public partial class ViewerPanel : IDisposable
         {
             var line = Find.MatchLines.IndexOf(r.LineNumber);
             if (line >= 0) Find.Index = line;
-            try { await JS.InvokeVoidAsync("fmcFind.goToLine", r.LineNumber); }
+            try { await JS.InvokeVoidAsync("fmcFind.goToLine", r.LineNumber, IsRightPanel ? 1 : 0); }
             catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
             StateHasChanged();
         }
@@ -182,7 +240,7 @@ public partial class ViewerPanel : IDisposable
         var line = Find.FindNext();
         if (line.HasValue)
         {
-            try { await JS.InvokeVoidAsync("fmcFind.goToLine", line.Value); }
+            try { await JS.InvokeVoidAsync("fmcFind.goToLine", line.Value, IsRightPanel ? 1 : 0); }
             catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
         }
         StateHasChanged();
@@ -193,7 +251,7 @@ public partial class ViewerPanel : IDisposable
         var line = Find.FindPrev();
         if (line.HasValue)
         {
-            try { await JS.InvokeVoidAsync("fmcFind.goToLine", line.Value); }
+            try { await JS.InvokeVoidAsync("fmcFind.goToLine", line.Value, IsRightPanel ? 1 : 0); }
             catch (Exception ex) { Logger.LogWarning(ex, "goToLine failed"); }
         }
         StateHasChanged();
@@ -268,24 +326,47 @@ public partial class ViewerPanel : IDisposable
 
     private async Task OnScroll(EventArgs e)
     {
-        // Scroll fires at a high rate; the only thing that changes is the
-        // small status readout, so throttle the JS call and re-render.
+        // Scroll fires at a high rate. The status readout is written straight
+        // into the DOM by JS; a render only happens when the visible line
+        // window actually changes.
         var now = DateTime.UtcNow;
-        if (now - _lastScrollUpdate < TimeSpan.FromMilliseconds(150)) return;
+        if (now - _lastScrollUpdate < TimeSpan.FromMilliseconds(100)) return;
         _lastScrollUpdate = now;
 
         try
         {
             var idx = IsRightPanel ? 1 : 0;
-            var pos = await JS.InvokeAsync<int[]>("fmcFind.getScrollPos", idx);
-            if (pos.Length >= 2 &&
-                (_scrollLine != pos[0] || _scrollPercent != pos[1]))
-            {
-                _scrollLine = pos[0];
-                _scrollPercent = pos[1];
-                StateHasChanged();
-            }
+            var v = await JS.InvokeAsync<double[]>("fmcFind.getViewState", idx);
+            if (v == null || v.Length < 4) return;
+
+            var scrollTop = v[0];
+            var scrollRange = v[2] - v[1];
+            var pct = scrollRange > 0 ? (int)Math.Round(scrollTop / scrollRange * 100) : 0;
+            var lineH = v[3] > 0 ? v[3] : 16;
+            var line = Math.Max(1, (int)Math.Round((scrollTop - TopPadding) / lineH) + 1);
+
+            await JS.InvokeVoidAsync("fmcFind.setScrollStatus", idx, line, pct, _totalLines);
+            UpdateWindow(scrollTop, lineH);
         }
-        catch (Exception ex) { Logger.LogWarning(ex, "getScrollPos failed"); }
+        catch (Exception ex) { Logger.LogWarning(ex, "getViewState failed"); }
+    }
+
+    private void UpdateWindow(double scrollTop, double lineHeight)
+    {
+        var start = Math.Max(1,
+            (int)Math.Floor((scrollTop - TopPadding) / Math.Max(1, lineHeight)) - Overscan + 1);
+
+        var changed = false;
+        if (Math.Abs(lineHeight - _lineHeight) > 0.5)
+        {
+            _lineHeight = lineHeight;
+            changed = true;
+        }
+        if (start != _visibleStart)
+        {
+            _visibleStart = start;
+            changed = true;
+        }
+        if (changed) StateHasChanged();
     }
 }
