@@ -15,9 +15,6 @@
                     <input type="text" placeholder="Filter packages..."
                            @bind="_filterText" @bind:after="FilterPackages" @bind:event="oninput" />
                 </div>
-                <button class="find-mode @(Search.CaseSensitive ? "active" : "")" @onclick="Search.ToggleCase" title="Case sensitive">Aa</button>
-                <button class="find-mode @(Search.WholeWord ? "active" : "")" @onclick="Search.ToggleWord" title="Whole word">^w</button>
-                <button class="find-mode @(Search.RegexMode ? "active" : "")" @onclick="Search.ToggleRegex" title="Regex">.*</button>
                 <button class="btn-icon" @onclick="RefreshPackages"
                         title="Refresh archives" disabled="@_isScanning">
                     @if (_isScanning)
@@ -30,6 +27,21 @@
                     }
                 </button>
             </div>
+            <div class="date-filter">
+                <input type="date" aria-label="From date" title="From date"
+                       @bind="_dateFrom" @bind:after="FilterPackages" />
+                <span class="date-sep">&#x2192;</span>
+                <input type="date" aria-label="To date" title="To date"
+                       @bind="_dateTo" @bind:after="FilterPackages" />
+                @if (_dateFrom.HasValue || _dateTo.HasValue)
+                {
+                    <button class="btn-icon date-clear" @onclick="ClearDateFilter" title="Clear date filter">&#x2715;</button>
+                }
+            </div>
+            @if (_dateRangeError != null)
+            {
+                <div class="date-error">@_dateRangeError</div>
+            }
 
             @if (_errorMessage != null)
             {
@@ -66,7 +78,16 @@
                     <div class="empty-directory">
                         <div class="empty-icon">&#x1F50D;</div>
                         <div class="empty-title">No matches</div>
-                        <div class="empty-desc">No packages match "<strong>@_filterText</strong>"</div>
+                        <div class="empty-desc">
+                            @if (_dateFrom.HasValue || _dateTo.HasValue)
+                            {
+                                <text>No packages match in the selected date range.</text>
+                            }
+                            else
+                            {
+                                <text>No packages match "<strong>@_filterText</strong>"</text>
+                            }
+                        </div>
                     </div>
                 }
                 else
@@ -132,9 +153,6 @@
                     <input type="text" placeholder="Filter files..."
                            @bind="_entryFilterText" @bind:after="FilterEntries" @bind:event="oninput" />
                 </div>
-                <button class="find-mode @(Search.CaseSensitive ? "active" : "")" @onclick="Search.ToggleCase" title="Case sensitive">Aa</button>
-                <button class="find-mode @(Search.WholeWord ? "active" : "")" @onclick="Search.ToggleWord" title="Whole word">^w</button>
-                <button class="find-mode @(Search.RegexMode ? "active" : "")" @onclick="Search.ToggleRegex" title="Regex">.*</button>
                 <span style="font-size:0.68rem;color:var(--text-muted);white-space:nowrap;">
                     @(_filteredEntries?.Count ?? 0)/@(_expandedEntries?.Count ?? 0)
                 </span>

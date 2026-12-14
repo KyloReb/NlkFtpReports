@@ -15,7 +15,6 @@ public partial class Dashboard : IDisposable
     [Inject] private ILogger<Dashboard> Logger { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private ArchiveWatcherService ArchiveWatcher { get; set; } = null!;
-    [Inject] private SearchService Search { get; set; } = null!;
 
     // ── Package list state ──
     private List<RarPackageInfo> _packages = new();
@@ -23,6 +22,9 @@ public partial class Dashboard : IDisposable
     private RarPackageInfo? _selectedPackage;
     private bool _isScanning;
     private string _filterText = "";
+    private DateTime? _dateFrom;
+    private DateTime? _dateTo;
+    private string? _dateRangeError;
     private readonly HashSet<string> _expandedFolders = new();
 
     // ── Archive contents state ──
@@ -46,7 +48,8 @@ public partial class Dashboard : IDisposable
     private string? _statusText;
     private bool _sidebarCollapsed;
     private bool _contentsCollapsed;
-    private double _zoomLevel = 1.0;
+    private double _zoomLevel = 0.7;
+    private bool _zoomManuallySet;
     private bool _wrapText;
     private const int MaxTabs = 20;
     private bool _showTabMenu;
@@ -66,14 +69,12 @@ public partial class Dashboard : IDisposable
     // ── Lifecycle ──
     protected override async Task OnInitializedAsync()
     {
-        Search.OnChanged += OnSearchModeChanged;
         ArchiveWatcher.OnNewArchiveArrived += OnNewArchiveDetected;
         await RefreshPackages();
     }
 
     public void Dispose()
     {
-        Search.OnChanged -= OnSearchModeChanged;
         ArchiveWatcher.OnNewArchiveArrived -= OnNewArchiveDetected;
         if (_loadRenderTimer != null)
         {
@@ -119,12 +120,6 @@ public partial class Dashboard : IDisposable
         if (!ReferenceEquals(_loadRenderTimer, cts)) return;
         _loadRenderTimer = null;
         await InvokeAsync(StateHasChanged);
-    }
-
-    private void OnSearchModeChanged()
-    {
-        FilterPackages();
-        FilterEntries();
     }
 
     private void OnNewArchiveDetected(string filePath)
@@ -245,27 +240,40 @@ public partial class Dashboard : IDisposable
 
     private void FilterPackages()
     {
-        if (string.IsNullOrWhiteSpace(_filterText))
-            _filteredPackages = _packages.ToList();
+        var hasText = !string.IsNullOrWhiteSpace(_filterText);
+        var hasDate = _dateFrom.HasValue || _dateTo.HasValue;
+        _dateRangeError = _dateFrom.HasValue && _dateTo.HasValue && _dateFrom > _dateTo
+            ? "From date must be before To date"
+            : null;
+
+        if (_dateRangeError != null)
+        {
+            _filteredPackages = new List<RarPackageInfo>();
+        }
         else
         {
-            try
+            _filteredPackages = _packages.Where(p =>
             {
-                var re = Search.BuildPattern(_filterText);
-                _filteredPackages = _packages
-                    .Where(p => re.IsMatch(p.FileName) || re.IsMatch(p.RelativeDirectory))
-                    .ToList();
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                Logger.LogWarning("Regex timeout in FilterPackages, falling back to simple contains");
-                _filteredPackages = _packages
-                    .Where(p => p.FileName.Contains(_filterText, StringComparison.OrdinalIgnoreCase)
-                             || p.RelativeDirectory.Contains(_filterText, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-            }
+                if (hasText &&
+                    p.FileName.IndexOf(_filterText, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    p.RelativeDirectory.IndexOf(_filterText, StringComparison.OrdinalIgnoreCase) < 0)
+                    return false;
+
+                if (!hasDate) return true;
+                var date = GetSortDate(p).Date;
+                if (_dateFrom.HasValue && date < _dateFrom.Value.Date) return false;
+                if (_dateTo.HasValue && date > _dateTo.Value.Date) return false;
+                return true;
+            }).ToList();
         }
         StateHasChanged();
+    }
+
+    private void ClearDateFilter()
+    {
+        _dateFrom = null;
+        _dateTo = null;
+        FilterPackages();
     }
 
     private void FilterEntries()
@@ -274,45 +282,23 @@ public partial class Dashboard : IDisposable
 
         if (!string.IsNullOrWhiteSpace(_entryFilterText))
         {
-            try
-            {
-                var re = Search.BuildPattern(_entryFilterText);
-                var matches = _expandedEntries.Where(e => re.IsMatch(Path.GetFileName(e.Key))).ToList();
-                _filteredEntries = matches;
+            var matches = _expandedEntries
+                .Where(e => Path.GetFileName(e.Key)
+                    .IndexOf(_entryFilterText, StringComparison.OrdinalIgnoreCase) >= 0)
+                .ToList();
+            _filteredEntries = matches;
 
-                // Auto-expand parent folders of matching entries
-                _expandedEntryFolders.Clear();
-                foreach (var entry in matches)
-                {
-                    var dir = Path.GetDirectoryName(entry.Key);
-                    while (dir != null)
-                    {
-                        _expandedEntryFolders.Add(dir.Replace('\\', '/'));
-                        var parent = Path.GetDirectoryName(dir);
-                        if (parent == dir) break;
-                        dir = parent;
-                    }
-                }
-            }
-            catch (RegexMatchTimeoutException)
+            // Auto-expand parent folders of matching entries
+            _expandedEntryFolders.Clear();
+            foreach (var entry in matches)
             {
-                Logger.LogWarning("Regex timeout in FilterEntries, falling back to simple contains");
-                var matches = _expandedEntries
-                    .Where(e => Path.GetFileName(e.Key).Contains(_entryFilterText, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-                _filteredEntries = matches;
-
-                _expandedEntryFolders.Clear();
-                foreach (var entry in matches)
+                var dir = Path.GetDirectoryName(entry.Key);
+                while (dir != null)
                 {
-                    var dir = Path.GetDirectoryName(entry.Key);
-                    while (dir != null)
-                    {
-                        _expandedEntryFolders.Add(dir.Replace('\\', '/'));
-                        var parent = Path.GetDirectoryName(dir);
-                        if (parent == dir) break;
-                        dir = parent;
-                    }
+                    _expandedEntryFolders.Add(dir.Replace('\\', '/'));
+                    var parent = Path.GetDirectoryName(dir);
+                    if (parent == dir) break;
+                    dir = parent;
                 }
             }
         }
@@ -465,7 +451,7 @@ public partial class Dashboard : IDisposable
         if (_openTabs.Count > 0)
         {
             _activeTabIndex = 0;
-            _zoomLevel = 0.4;
+            ApplyAutoZoom();
         }
     }
 
@@ -688,6 +674,7 @@ public partial class Dashboard : IDisposable
         if (!_splitView) _activeTabIndexRight = -1;
         else if (_openTabs.Count > 1 && _activeTabIndexRight < 0)
             _activeTabIndexRight = _activeTabIndex == 0 ? 1 : 0;
+        _zoomManuallySet = false;
         ApplyAutoZoom();
         StateHasChanged();
     }
@@ -727,16 +714,17 @@ public partial class Dashboard : IDisposable
     // ── Zoom / wrap ──
     private void ApplyAutoZoom()
     {
+        if (_zoomManuallySet) return;
         int panelsOpen = (_sidebarCollapsed ? 0 : 1) + (_contentsCollapsed ? 0 : 1);
         if (_splitView)
             _zoomLevel = panelsOpen switch { 0 => 0.5, 1 => 0.5, _ => 0.4 };
         else
-            _zoomLevel = panelsOpen switch { 0 => 1.0, 1 => 0.7, _ => 0.5 };
+            _zoomLevel = 0.7;
     }
 
-    private void ZoomIn() { _zoomLevel = Math.Min(3.0, _zoomLevel + 0.1); StateHasChanged(); }
-    private void ZoomOut() { _zoomLevel = Math.Max(0.3, _zoomLevel - 0.1); StateHasChanged(); }
-    private void ZoomReset() { _zoomLevel = 1.0; StateHasChanged(); }
+    private void ZoomIn() { _zoomLevel = Math.Min(3.0, _zoomLevel + 0.1); _zoomManuallySet = true; StateHasChanged(); }
+    private void ZoomOut() { _zoomLevel = Math.Max(0.3, _zoomLevel - 0.1); _zoomManuallySet = true; StateHasChanged(); }
+    private void ZoomReset() { _zoomLevel = _splitView ? 1.0 : 0.7; _zoomManuallySet = true; StateHasChanged(); }
     private void ToggleWrap() { _wrapText = !_wrapText; StateHasChanged(); }
 
     // ── Toast ──

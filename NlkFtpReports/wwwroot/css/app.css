@@ -384,6 +384,57 @@ body {
   pointer-events: none;
 }
 
+.date-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.date-filter input[type="date"] {
+  flex: 1;
+  min-width: 110px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  outline: none;
+  color-scheme: dark;
+  transition: border var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+[data-theme="light"] .date-filter input[type="date"] {
+  color-scheme: light;
+}
+
+.date-filter input[type="date"]:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.date-sep {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.date-filter .date-clear {
+  width: 26px;
+  height: 26px;
+  font-size: 0.7rem;
+}
+
+.date-error {
+  padding: 0 16px 8px;
+  font-size: 0.65rem;
+  color: var(--error);
+}
+
 .btn-icon {
   display: inline-flex;
   align-items: center;

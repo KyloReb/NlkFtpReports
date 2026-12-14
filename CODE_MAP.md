@@ -29,13 +29,13 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 
 ### Dashboard key members (`Dashboard.razor.cs`)
 
-- `OnInitializedAsync` — subscribes to `SearchService.OnChanged` and `ArchiveWatcher.OnNewArchiveArrived`, scans packages.
-- `FilterPackages`, `FilterEntries` — the sidebar and contents search bars (via `Search.BuildPattern`).
+- `OnInitializedAsync` — subscribes to `ArchiveWatcher.OnNewArchiveArrived`, scans packages.
+- `FilterPackages`, `FilterEntries` — the sidebar and contents search bars (literal, case-insensitive). `FilterPackages` also applies the From/To date range via `GetSortDate`; `ClearDateFilter` resets it.
 - `SelectPackage`, `LoadArchiveEntries` — entry listing via `ArchiveService.ListEntriesAsync` plus `BuildTree`/`FlattenTree`.
 - `SelectEntry`, `AutoOpen` — open tabs; `LoadTabContentAsync` reads content and caches it.
 - `RequestLoadRender`, `DelayedRenderAsync` — batch renders from background tab reads; active tab renders immediately.
 - `SwitchTab`, `CloseTab`, `CloseAllTabs`, `SelectLeftTab`, `SelectRightTab`, `OnDrop` — tab management.
-- `ApplyAutoZoom`, `ZoomIn/Out/Reset`, `ToggleWrap` — viewer display state.
+- `ApplyAutoZoom`, `ZoomIn/Out/Reset`, `ToggleWrap` — viewer display state. Non-split zoom defaults to 70%; manual +/- sets `_zoomManuallySet` so auto-zoom leaves it alone until split view is toggled.
 - `OnFileDragStart` — calls `fmcFind.startDrag`.
 
 ### ViewerPanel key members (`ViewerPanel.razor.cs`)
@@ -63,7 +63,7 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 | `ArchiveWatcherService` (`Services/ArchiveWatcherService.cs`) | Singleton | `Start`, `OnNewArchiveArrived`; watches Downloads, copies new `.rar` files into monthly folders |
 | `DiagnosticsEndpoint` (`Services/DiagnosticsEndpoint.cs`) | endpoint | `/diagnostics` HTML page, `/health` health check |
 
-`FindService` is shared by both `ViewerPanel` instances in a circuit, so the find text and results are common to left and right panels. `SearchService` is a singleton shared by all three search bars.
+`FindService` is shared by both `ViewerPanel` instances in a circuit, so the find text and results are common to left and right panels. `SearchService` is a singleton shared by the two viewer find bars only; the sidebar filters are independent literal searches.
 
 `LinesFor` caches `string.Split('\n')` in a `ConditionalWeakTable<string, string[]>` keyed by the immutable content string. `BuildFindRegex` strips `-`, `_` and whitespace from numeric input and inserts optional `[\s_-]?` between digits.
 
@@ -83,7 +83,7 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 ## 5. Key flows
 
 ### Package list and entry tree
-`Dashboard.OnInitializedAsync` → `RefreshPackages` → `ArchiveService.ScanDirectoryAsync` (configured directory plus sibling `NLK Reports *` folders). Selecting a package → `LoadArchiveEntries` → `ListEntriesAsync` (`unrar l`) → `BuildTree`/`FlattenTree`.
+`Dashboard.OnInitializedAsync` → `RefreshPackages` → `ArchiveService.ScanDirectoryAsync` (configured directory plus sibling `NLK Reports *` folders). The package list can be narrowed by the text box and an inclusive From/To date range, matched against `GetSortDate` (the `dd-MM-yyyy` date in the filename, falling back to `LastModified`). Selecting a package → `LoadArchiveEntries` → `ListEntriesAsync` (`unrar l`) → `BuildTree`/`FlattenTree`.
 
 ### Tab content load
 `SelectEntry` or auto-open → `LoadTabContentAsync` → `ArchiveService.ReadTextEntryAsync` (`unrar p`) → text cache → `RequestLoadRender`. Reopening a cached tab avoids starting another process.
@@ -123,7 +123,7 @@ Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `f
 ## 7. Landmark CSS classes (`wwwroot/css/app.css`)
 
 - Layout: `.split-pane`, `.pane-sidebar`, `.pane-contents`, `.viewer-body`, `.viewer-panel`.
-- Lists/tree: `.package-list`, `.folder-header`, `.package-item`, `.sidebar-toolbar`, `.search-box`.
+- Lists/tree: `.package-list`, `.folder-header`, `.package-item`, `.sidebar-toolbar`, `.search-box`, `.date-filter`, `.date-error`.
 - Find bar: `.find-bar`, `.find-mode`, `.find-count`, `.search-all-results`, `.sar-item`, `.sar-more`.
 - Viewer: `.viewer-content`, `.viewer-spacer`, `pre.virtual-lines`, `.pre-line-numbers span.ln`, `.viewer-status [data-role="line|pct"]`.
 - Highlighting: `mark.fmc-line`, `mark.fmc-active`, `mark.fmc-match`.
@@ -133,10 +133,13 @@ Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `f
 ## 8. Deployment and operations
 
 - Live deployment folder: `C:\NlkFtpReports`; URL `http://172.31.0.152:5080` (also `http://localhost:5080`).
-- `Start-Network.bat` in that folder kills the listener on port 5080 and starts `dotnet NlkFtpReports.dll --urls http://0.0.0.0:5080`. It does **not** build — publish first, with the app stopped.
+- Normal startup: scheduled task `NlkFtpReports`, triggers At Startup + At Logon, S4U principal (no stored password), `IgnoreNew`, restart on failure, no time limit; action `dotnet NlkFtpReports.dll --urls http://0.0.0.0:5080` from `C:\NlkFtpReports`.
+- `Start-Network.bat` in that folder kills the listener on port 5080 and starts the same command. It does **not** build — publish first, with the app stopped. It is now a manual fallback only.
 - Password: `NLK_ARCHIVE_PASSWORD`, default `nlk01`. WinRAR path: `C:\Program Files\WinRAR\UnRAR.exe`.
 - Publish: `dotnet publish NlkFtpReports/NlkFtpReports.csproj -c Release -o C:\NlkFtpReports`.
 - `App.razor` appends `?v=<app.css timestamp>` to the stylesheet URL so browser caching cannot serve stale CSS after a deploy. Critical virtual-window positioning is also inline in `ViewerPanel.razor` as a fallback.
+- Firewall: enabled inbound Allow rule "NlkFtpReports 5080", all profiles, program Any, edge traversal blocked (LAN only, no login).
+- Open items: DHCP address `172.31.0.152` may change (reserve MAC `64-82-14-33-D0-FD`); PC name also resolves to VirtualBox adapter `192.168.56.1`, so it is not a reliable URL; the site is unavailable when this laptop is off/asleep.
 
 ---
 

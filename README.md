@@ -252,6 +252,8 @@ dotnet build NlkFtpReports.slnx
 
 The live site is served from `C:\NlkFtpReports`, not from the source tree. `Start-Network.bat` in that folder restarts the app with `dotnet NlkFtpReports.dll --urls http://0.0.0.0:5080`; it does **not** rebuild.
 
+Normal startup is automatic: a scheduled task named `NlkFtpReports` triggers at boot and at logon, running `dotnet NlkFtpReports.dll --urls http://0.0.0.0:5080` from `C:\NlkFtpReports` under the current user with the `S4U` logon type (no stored password, local resources only). It uses `IgnoreNew` for multiple instances, restarts on failure, and has no execution time limit. `Start-Network.bat` is now only a manual fallback.
+
 The `app.css` link includes a version query derived from the file's timestamp, so stylesheet changes take effect on a normal reload without a hard refresh.
 
 ```powershell
@@ -266,4 +268,8 @@ dotnet publish NlkFtpReports/NlkFtpReports.csproj -c Release -o C:\NlkFtpReports
 # Then run C:\NlkFtpReports\Start-Network.bat (or start dotnet directly).
 ```
 
-Access: `http://localhost:5080` on this machine, `http://172.31.0.152:5080` from other devices, and `/diagnostics` for process metrics.
+Access: `http://localhost:5080` on this machine, `http://172.31.0.152:5080` from other devices on the same Wi-Fi, and `/diagnostics` for process metrics. The Windows Firewall inbound rule "NlkFtpReports 5080" allows port 5080 on all profiles; the site is LAN-only (edge traversal blocked), with no login.
+
+Open items (pinned, not implemented):
+- `172.31.0.152` is DHCP and can change. Prefer a DHCP reservation for MAC `64-82-14-33-D0-FD`. The PC name `DESKTOP-7I5S48F` also resolves to the VirtualBox host-only adapter `192.168.56.1`, so it is not a reliable URL from other devices.
+- The site is unavailable whenever this laptop is powered off, sleeping, or hibernating. Options deferred: keep it awake, host the published folder on an always-on LAN device, Wake-on-LAN, or cloud hosting (least suitable for card data).
