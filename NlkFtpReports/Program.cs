@@ -13,6 +13,7 @@ builder.Services.AddScoped<IArchiveService, ArchiveService>();
 builder.Services.AddSingleton<ArchiveWatcherService>();
 builder.Services.AddSingleton<SearchService>();
 builder.Services.AddScoped<FindService>();
+builder.Services.AddSingleton<BinService>();
 
 // ── Blazor Interactive Server ──
 builder.Services.AddRazorComponents()
@@ -84,9 +85,19 @@ public class NlkFtpSettings
     /// <summary>Path to the folder containing .rar files.</summary>
     public string WatchDirectory { get; set; } = string.Empty;
 
+    /// <summary>Folder watched for newly downloaded archives.</summary>
+    public string DownloadsDirectory { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+
+    /// <summary>Backup copy folder for downloaded archives. Relative to the app folder.</summary>
+    public string BackupDirectory { get; set; } = "Backups";
+
     /// <summary>Path to UnRAR.exe. Defaults to Program Files\WinRAR\UnRAR.exe.</summary>
     public string UnrarPath { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinRAR", "UnRAR.exe");
+
+    /// <summary>Normalized BIN lookup table. Relative to the app folder.</summary>
+    public string BinDataPath { get; set; } = Path.Combine("Data", "bins.csv");
 
     /// <summary>
     /// Patterns for auto-open tabs. Each entry specifies a Folder (substring match),

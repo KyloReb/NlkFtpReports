@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Text;
 using Microsoft.Extensions.Options;
 
@@ -10,6 +11,7 @@ public class ArchiveService : IArchiveService
 
     private readonly ILogger<ArchiveService> _logger;
     private readonly string _unrarPath;
+    private readonly string _backupDir;
     private readonly object _cacheLock = new();
     private readonly Dictionary<(string Archive, string Entry), string> _textCache = new();
     private readonly Queue<(string Archive, string Entry)> _textOrder = new();
@@ -20,6 +22,12 @@ public class ArchiveService : IArchiveService
     {
         _logger = logger;
         _unrarPath = settings.Value.UnrarPath;
+        var backup = string.IsNullOrWhiteSpace(settings.Value.BackupDirectory)
+            ? "Backups"
+            : settings.Value.BackupDirectory;
+        _backupDir = Path.IsPathRooted(backup)
+            ? backup
+            : Path.Combine(AppContext.BaseDirectory, backup);
     }
 
     private string GetPassword()
@@ -73,23 +81,37 @@ public class ArchiveService : IArchiveService
             }
         }
 
-        return Task.FromResult(results
+        // Backup copies are scanned last so dedupe keeps the primary copy.
+        if (!string.Equals(_backupDir, directoryPath, StringComparison.OrdinalIgnoreCase) &&
+            Directory.Exists(_backupDir))
+            ScanFolder(_backupDir, results);
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var unique = results.Where(r => seen.Add(r.FileName)).ToList();
+
+        return Task.FromResult(unique
             .OrderByDescending(r => ParseFileDate(r.FileName, r.LastModified))
             .ToList());
     }
 
     private void ScanFolder(string folderPath, List<RarPackageInfo> results)
     {
-        foreach (var file in Directory.EnumerateFiles(folderPath, "*.rar", SearchOption.AllDirectories))
+        foreach (var pattern in new[] { "*.rar", "*.zip" })
         {
-            var info = new FileInfo(file);
-            var relDir = Path.GetRelativePath(folderPath, Path.GetDirectoryName(file)!);
-            results.Add(new RarPackageInfo(
-                info.Name, info.FullName,
-                relDir == "." ? "" : relDir,
-                info.Length, info.LastWriteTimeUtc));
+            foreach (var file in Directory.EnumerateFiles(folderPath, pattern, SearchOption.AllDirectories))
+            {
+                var info = new FileInfo(file);
+                var relDir = Path.GetRelativePath(folderPath, Path.GetDirectoryName(file)!);
+                results.Add(new RarPackageInfo(
+                    info.Name, info.FullName,
+                    relDir == "." ? "" : relDir,
+                    info.Length, info.LastWriteTimeUtc));
+            }
         }
     }
+
+    private static bool IsZip(string filePath) =>
+        Path.GetExtension(filePath).Equals(".zip", StringComparison.OrdinalIgnoreCase);
 
     private static DateTime ParseFileDate(string fileName, DateTime fallback)
     {
@@ -107,6 +129,33 @@ public class ArchiveService : IArchiveService
         {
             if (_listingCache.TryGetValue(filePath, out var cached) && cached.Stamp == stamp)
                 return cached.Entries.ToList();
+        }
+
+        if (IsZip(filePath))
+        {
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    var entries = new List<RarEntryInfo>();
+                    using var zip = ZipFile.OpenRead(filePath);
+                    foreach (var entry in zip.Entries)
+                    {
+                        var ext = Path.GetExtension(entry.FullName).ToLowerInvariant();
+                        entries.Add(new RarEntryInfo(entry.FullName, entry.Length, 0,
+                            entry.LastWriteTime.DateTime, ext == ".txt"));
+                    }
+                    lock (_cacheLock) _listingCache[filePath] = (stamp, entries.ToArray());
+                    _logger.LogInformation("Zip listed {Count} entries from {File}",
+                        entries.Count, Path.GetFileName(filePath));
+                    return entries;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to list zip entries for archive: {Path}", filePath);
+                    return null;
+                }
+            });
         }
 
         var password = GetPassword();
@@ -174,6 +223,37 @@ public class ArchiveService : IArchiveService
         lock (_cacheLock)
         {
             if (_textCache.TryGetValue(key, out var cached)) return cached;
+        }
+
+        if (IsZip(filePath))
+        {
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    using var zip = ZipFile.OpenRead(filePath);
+                    var entry = zip.Entries.FirstOrDefault(e =>
+                        string.Equals(e.FullName, entryKey, StringComparison.OrdinalIgnoreCase));
+                    if (entry == null)
+                    {
+                        _logger.LogWarning("Zip entry '{Key}' not found in {File}", entryKey, Path.GetFileName(filePath));
+                        return null;
+                    }
+
+                    using var stream = entry.Open();
+                    using var reader = new StreamReader(stream, Encoding.UTF8,
+                        detectEncodingFromByteOrderMarks: true);
+                    var text = reader.ReadToEnd();
+                    if (string.IsNullOrEmpty(text)) return null;
+                    CacheText(key, text);
+                    return text;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to read zip entry '{Key}' from archive: {Path}", entryKey, filePath);
+                    return null;
+                }
+            });
         }
 
         var password = GetPassword();

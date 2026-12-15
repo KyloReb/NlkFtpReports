@@ -145,7 +145,61 @@
         </div>
         <div class="viewer-status">
             <span class="vs-line" data-role="line">Line @_scrollLine / @_totalLines</span>
-            <span class="vs-scroll" data-role="pct">@_scrollPercent%</span>
+            <span class="vs-right">
+                <span class="vs-scroll" data-role="pct">@_scrollPercent%</span>
+                @if (Find.HasBinQuery)
+                {
+                    <span class="bin-wrap" tabindex="0">
+                        <span class="bin-badge @(Find.BinInfo == null ? "not-found" : "")">
+                            @if (Find.BinInfo == null)
+                            {
+                                <span class="bin-code">BIN not found</span>
+                            }
+                            else
+                            {
+                                <span class="bin-code">BIN @Find.BinInfo.Bin</span>
+                                <span class="bin-text">@string.Join(" — ", new[]
+                                {
+                                    (string.IsNullOrWhiteSpace(Find.BinInfo.Mnemonic) ? Find.BinInfo.Bank : $"[{Find.BinInfo.Mnemonic}] {Find.BinInfo.Bank}"),
+                                    string.Join(" · ", new[] { Find.BinInfo.CardName, Find.BinInfo.CardType }.Where(s => !string.IsNullOrWhiteSpace(s)))
+                                }.Where(s => !string.IsNullOrWhiteSpace(s)))</span>
+                            }
+                        </span>
+                        <span class="bin-tooltip" role="tooltip">
+                            @if (Find.BinInfo == null)
+                            {
+                                <span class="bt-empty">
+                                    <strong>BIN not found</strong>
+                                    No matching issuer in the loaded BIN table.
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="bt-head">
+                                    <span class="bt-bin">BIN @Find.BinInfo.Bin</span>
+                                    @if (!string.IsNullOrWhiteSpace(Find.BinInfo.Mnemonic))
+                                    {
+                                        <span class="bt-mnemonic">@Find.BinInfo.Mnemonic</span>
+                                    }
+                                </span>
+                                <span class="bt-chips">
+                                    <span class="bt-bank-chip">@Find.BinInfo.Bank</span>
+                                </span>
+                                <span class="bt-card-row">
+                                    @if (!string.IsNullOrWhiteSpace(Find.BinInfo.CardName))
+                                    {
+                                        <span class="bt-card">@Find.BinInfo.CardName</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(Find.BinInfo.CardType))
+                                    {
+                                        <span class="bt-type">@Find.BinInfo.CardType</span>
+                                    }
+                                </span>
+                            }
+                        </span>
+                    </span>
+                }
+            </span>
         </div>
     }
     else if (Tab?.IsLoading == true)

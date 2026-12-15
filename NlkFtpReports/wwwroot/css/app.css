@@ -969,7 +969,7 @@ body {
 
 .find-bar input {
   flex: 1;
-  min-width: 60px;
+  min-width: 40px;
   width: auto;
   padding: 2px 6px;
   border: none;
@@ -981,6 +981,189 @@ body {
 
 .find-bar input::placeholder {
   color: var(--text-muted);
+}
+
+/* BIN lookup — compact pill in the find bar with a styled hover/focus card. */
+.bin-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 150px;
+  flex-shrink: 0;
+  outline: none;
+}
+
+.bin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(96, 165, 250, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  font-size: 0.62rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--text-primary);
+}
+
+.bin-badge .bin-code {
+  color: var(--accent);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.bin-badge .bin-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.bin-badge.not-found {
+  background: rgba(248, 113, 113, 0.12);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.bin-badge.not-found .bin-code {
+  color: var(--error);
+}
+
+.bin-tooltip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  left: auto;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: max-content;
+  min-width: 250px;
+  max-width: 320px;
+  padding: 13px 15px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-accent);
+  background: linear-gradient(160deg, var(--bg-elevated), var(--bg-surface));
+  box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--accent-glow);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top left;
+  transition: opacity var(--transition-fast), transform var(--transition-fast),
+              visibility var(--transition-fast);
+  pointer-events: none;
+  white-space: normal;
+  color: var(--text-primary);
+}
+
+.bin-tooltip::before {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  right: 20px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-accent);
+  border-bottom: 1px solid var(--border-accent);
+}
+
+.bin-wrap:hover .bin-tooltip,
+.bin-wrap:focus-within .bin-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.bt-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.bt-bin {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.bt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bt-bank-chip {
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-medium);
+  color: var(--text-secondary);
+}
+
+.bt-mnemonic {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-medium);
+}
+
+.bt-card-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bt-card {
+  font-size: 0.64rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.bt-type {
+  font-size: 0.62rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.bt-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.bt-empty strong {
+  font-size: 0.78rem;
+  color: var(--error);
 }
 
 .find-count {
@@ -1171,14 +1354,23 @@ mark.fmc-line.fmc-active mark.fmc-match {
 }
 
 .vs-line {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.vs-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
 .vs-scroll {
   flex-shrink: 0;
-  margin-left: 8px;
 }
 
 .search-all-results {

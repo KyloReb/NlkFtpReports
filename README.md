@@ -21,6 +21,7 @@ flowchart TD
         ArchiveWatcher["ArchiveWatcherService<br/>FileSystemWatcher"]
         SearchService["SearchService<br/>Search flags (Aa/^w/.*)"]
         FindService["FindService<br/>Find state + compiled regex + line cache"]
+        BinService["BinService<br/>BIN -> issuing bank (local CSV)"]
     end
 
     subgraph Models ["Data models"]
@@ -37,6 +38,7 @@ flowchart TD
     Dashboard --> Services
     ViewerPanel --> FindService
     FindService --> SearchService
+    FindService --> BinService
     ArchiveWatcher -->|new file event| Dashboard
 ```
 
@@ -91,6 +93,7 @@ flowchart LR
 | **Auto-Zoom** | Adjusts font size when panels are collapsed (50% / 70% / 100%) |
 | **Theme toggle** | Dark/light mode persisted to localStorage |
 | **NLK_REPORTS_EMV pin** | Priority folder sorted to top of file tree |
+| **BIN lookup** | A find query with 6+ digits shows the issuing bank, mnemonic and card type in a badge; data is a local CSV generated from the BancNet sheet |
 
 ---
 
@@ -111,14 +114,22 @@ NlkFtpReports/
 │   ├── ViewerPanel.razor             # Find bar + virtualized preview markup
 │   └── ViewerPanel.razor.cs          # Debounce, windowing, scroll, highlighting
 ├── Models/
-│   └── OpenTab.cs                    # Open tab state (key, content, loading)
+│   ├── OpenTab.cs                    # Open tab state (key, content, loading)
+│   └── BinInfo.cs                    # Issuing bank for a BIN prefix
 ├── Services/
 │   ├── IArchiveService.cs            # Interface + records
 │   ├── ArchiveService.cs             # UnRAR.exe wrapper + text/listing caches
 │   ├── ArchiveWatcherService.cs      # FileSystemWatcher + Downloads scanner
 │   ├── SearchService.cs              # Shared search flags (Aa/^w/.*)
-│   ├── FindService.cs                # Find state, regex, cached lines
+│   ├── FindService.cs                # Find state, regex, cached lines, BIN result
+│   ├── BinService.cs                 # BIN -> bank lookup (loads Data/bins.csv)
 │   └── DiagnosticsEndpoint.cs        # /diagnostics + /health endpoints
+├── Data/
+│   ├── BANCNET BIN RANGES.csv         # Raw Google Sheets export (authoring source)
+│   ├── bins.csv                      # Normalized lookup table (shipped with the app)
+│   └── bins.xlsx                     # Excel view with Bin formatted as Text (keeps leading zeros)
+├── tools/
+│   └── build-bins.ps1                # Regenerates bins.csv and bins.xlsx from the raw export
 └── wwwroot/
     ├── css/app.css                   # All global styles
     ├── favicon.png
@@ -166,12 +177,15 @@ sequenceDiagram
     participant V as ViewerPanel
     participant F as FindService
     participant S as SearchService
+    participant B as BinService
     participant J as fmcFind JS
 
     U->>V: Type in Find bar (oninput)
     V->>V: Update bound text, suppress render, restart 180ms timer
     Note over V: Pause → one real render
     V->>F: DoFind(content, openTabs)
+    F->>B: UpdateBin() resolve first 6 digits
+    B-->>F: BinInfo (bank / mnemonic / card)
     F->>S: BuildPattern() with current Aa/^w/.* flags
     F->>F: Match lines via cached string[] (ConditionalWeakTable)
     F-->>V: Count, MatchSet, Regex, AllResults (match-centred snippets)
@@ -200,6 +214,8 @@ Toggling Aa/^w/.* in any bar updates all three simultaneously via `SearchService
 
 Result rows show a short snippet centred on the match with the matched text highlighted, and a completed search jumps straight to the first hit. The viewer find bar accepts separated numeric input: `5049-0491-0087-4378`, `5049 0491 0087 4378` and `5049_0491_0087_4378` are all read as `5049049100874378`, and the generated pattern matches both plain and formatted numbers in the file. The typed text stays visible in the box. Ordinary text searches (including hyphenated words) and regex-mode patterns are unchanged.
 
+When the find text contains at least 6 digits (and regex mode is off), `FindService.UpdateBin` resolves the first 6 digits through `BinService` and a badge appears in the **viewer status bar, bottom right**: `BIN 504904 · [ALL] Allied Bank/PNB — Allied Automated Teller Card · Debit`. Hovering or focusing the badge opens a styled card upward with the BIN and mnemonic chip on one row, the bank chip on the next, then the muted card name and type chip together; no PAN length is shown. Unmatched BINs show "BIN not found" with the same card style.
+
 ---
 
 ## Architecture decisions
@@ -222,6 +238,9 @@ A single DREJ report can have ~19,000 lines. Rendering every line as a DOM node 
 ### Why debounce the find input and cache line splits?
 `@bind:event="oninput"` makes Blazor re-render on every keystroke. The automatic render is suppressed and the search is delayed by 180 ms, so a typing burst produces one search and one render. `FindService.LinesFor` caches `Split('\n')` per content string in a `ConditionalWeakTable`, avoiding repeated full parses during search and rendering.
 
+### Why a local BIN CSV instead of Google Sheets or a database?
+The BIN sheet is a small, rarely changed reference table and this app is LAN-only with a 180 ms debounced find bar. Querying Google Sheets live would add credentials, internet dependency, rate limits and latency on every keystroke; a database would add a dependency and import tooling for a prefix lookup. `tools/build-bins.ps1` flattens the multi-section sheet (merged cells, multi-line cells, ranges) into `Data/bins.csv`; `BinService` loads it once into a dictionary for O(1) lookups. The sheet stays the authoring source — replace the CSV and restart to refresh, no rebuild needed. Use `Data/bins.xlsx` when viewing the data in Excel: its `Bin` column is formatted as Text so leading zeros (`011300`) are preserved; opening `bins.csv` directly in Excel will coerce them away unless the column is imported as Text.
+
 ### Why cache archive reads?
 `ReadTextEntryAsync` starts a new `UnRAR.exe` process for each file. Caching extracted text and entry listings means closing and reopening a tab, or re-listing an archive, does not start another process. The listing cache is keyed by the archive's last-write time so the watcher/refresh still sees changes.
 
@@ -229,12 +248,19 @@ A single DREJ report can have ~19,000 lines. Rendering every line as a DOM node 
 
 ## Configuration
 
+All modifiable settings are in `appsettings.json` under `NlkFtpSettings`; code keeps the same defaults if a key is removed.
+
 | Setting | Location | Default |
 |---|---|---|
 | `WatchDirectory` | `appsettings.json:NlkFtpSettings` | `C:\Users\Administrator\Desktop\NLK Reports 2026` |
+| `DownloadsDirectory` | `appsettings.json:NlkFtpSettings` | `C:\Users\{user}\Downloads` |
+| `BackupDirectory` | `appsettings.json:NlkFtpSettings` | `Backups` relative to the app folder |
+| `UnrarPath` | `appsettings.json:NlkFtpSettings` | `C:\Program Files\WinRAR\UnRAR.exe` |
+| `BinDataPath` | `appsettings.json:NlkFtpSettings` | `Data\bins.csv` relative to the app folder |
+| `AutoOpenPatterns` | `appsettings.json:NlkFtpSettings` | EMV/SALE/CASHOUT report prefixes |
 | Archive password | `NLK_ARCHIVE_PASSWORD` environment variable | `nlk01` (fallback, warning logged once) |
-| WinRAR path | `NlkFtpSettings.UnrarPath` (code default) | `C:\Program Files\WinRAR\UnRAR.exe` |
-| Downloads path | `ArchiveWatcherService` | `C:\Users\{user}\Downloads` |
+
+The watcher copies every downloaded `NLK_Reports_*.rar` / `.zip` into `BackupDirectory` so it survives deletion from Downloads. `.rar` files are also copied into the year/month folders and trigger a refresh; `.zip` files are backed up and appear in the package list from the backup folder. The package list deduplicates by filename, preferring the year-folder copy. `.zip` entries are listed/read with built-in `ZipArchive` (no password support); `.rar` uses `UnRAR.exe`.
 
 ---
 

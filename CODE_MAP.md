@@ -25,7 +25,7 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 | `App` | `Components/App.razor` | HTML shell, splash, global JS helpers, keyboard shortcuts |
 | `MainLayout` | `Components/Layout/MainLayout.razor` | Header, theme toggle |
 | `Dashboard` | `Dashboard.razor`, `Dashboard.razor.cs` | Package/entry lists, tabs, split view, loading, zoom, drag-drop, toasts |
-| `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar, virtualized text preview, highlighting, scroll status |
+| `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar (with BIN badge), virtualized text preview, highlighting, scroll status |
 
 ### Dashboard key members (`Dashboard.razor.cs`)
 
@@ -46,6 +46,7 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 - `OnSearchModeChanged`, `ToggleSearchAll` — react to Aa/^w/.* and the "All ▦" scope toggle.
 - `OnParametersSet`, `OnAfterRenderAsync` — reset the line window on tab change and re-measure line height on zoom/wrap changes.
 - `HighlightLine` — builds highlight markup for the currently rendered lines.
+- The viewer status bar renders a `.bin-wrap` > `.bin-badge` from `Find.BinInfo`/`Find.HasBinQuery` when the query contains 6+ digits: `BIN <digits> · [Mnemonic] Bank — Card · Type`. Hover/focus shows a `.bin-tooltip` card that opens upward with BIN + mnemonic chip on one row, bank chip on the next, then card name + type chip together. No PAN length or source-table pill is shown.
 - `OnScroll`, `UpdateWindow` — throttled scroll; JS writes the status text, Blazor renders only when the visible window changes.
 - `GoToSearchResult`, `FindNext`, `FindPrev` — navigation via `fmcFind.goToLine`.
 
@@ -59,11 +60,14 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 |---|---|---|
 | `SearchService` (`Services/SearchService.cs`) | Singleton | `CaseSensitive`, `WholeWord`, `RegexMode`, `OnChanged`, `ToggleCase/Word/Regex`, `GetJsFlags`, `BuildPattern(text, escape = true)` |
 | `FindService` (`Services/FindService.cs`) | Scoped | `Text`, `Count`, `Index`, `SearchAllTabs`, `AllResults`, `MatchLines`, `MatchSet`, `Regex`, `LinesFor`, `BuildFindRegex`, `DoFind`, `RunOnContent`, `OnTabChanged`, `FindNext/Prev`, `Clear`, `ToggleSearchAll`, `OnSearchModeChanged` |
-| `ArchiveService` (`Services/ArchiveService.cs`) | Scoped | `ScanDirectoryAsync`, `ListEntriesAsync`, `ReadTextEntryAsync`, `GetPassword`, `GetStamp`, `CacheText`; bounded FIFO text cache (200) and per-archive listing cache keyed by last-write time |
-| `ArchiveWatcherService` (`Services/ArchiveWatcherService.cs`) | Singleton | `Start`, `OnNewArchiveArrived`; watches Downloads, copies new `.rar` files into monthly folders |
+| `ArchiveService` (`Services/ArchiveService.cs`) | Scoped | `ScanDirectoryAsync`, `ListEntriesAsync`, `ReadTextEntryAsync`, `GetPassword`, `GetStamp`, `CacheText`; scans watch/year folders plus `BackupDirectory` (dedup by filename, primary copy wins), `.rar` via `UnRAR.exe`, `.zip` via `ZipArchive` |
+| `ArchiveWatcherService` (`Services/ArchiveWatcherService.cs`) | Singleton | `Start`, `OnNewArchiveArrived`, `CopyToBackup`; watches `DownloadsDirectory` for `NLK_Reports_*.rar/.zip`, copies all into `BackupDirectory`, `.rar` also into monthly folders |
+| `BinService` (`Services/BinService.cs`) | Singleton | `Count`, `Lookup(text)`; loads `Data/bins.csv` once, resolves the first 6 digits to an issuing bank; `FindService` calls it from `UpdateBin` |
 | `DiagnosticsEndpoint` (`Services/DiagnosticsEndpoint.cs`) | endpoint | `/diagnostics` HTML page, `/health` health check |
 
-`FindService` is shared by both `ViewerPanel` instances in a circuit, so the find text and results are common to left and right panels. `SearchService` is a singleton shared by the two viewer find bars only; the sidebar filters are independent literal searches.
+`FindService` is shared by both `ViewerPanel` instances in a circuit, so the find text and results are common to left and right panels. `SearchService` is a singleton shared by the two viewer find bars only; the sidebar filters are independent literal searches. `BinService` is a singleton shared app-wide and exposes `BinInfo`/`HasBinQuery` through `FindService`.
+
+BIN data: `Data/bins.csv` (normalized, 3038 prefixes) is loaded by `BinService`; `Data/BANCNET BIN RANGES.csv` is the raw Google Sheets export and `tools/build-bins.ps1` regenerates the normalized file from it. Paths come from `NlkFtpSettings:BinDataPath` (default `<app>/Data/bins.csv`).
 
 `LinesFor` caches `string.Split('\n')` in a `ConditionalWeakTable<string, string[]>` keyed by the immutable content string. `BuildFindRegex` strips `-`, `_` and whitespace from numeric input and inserts optional `[\s_-]?` between digits.
 
@@ -74,6 +78,7 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 | Type | Location |
 |---|---|
 | `OpenTab` | `Models/OpenTab.cs` |
+| `BinInfo` (`Bin`, `Bank`, `Mnemonic`, `CardName`, `CardType`, `Section`) | `Models/BinInfo.cs` |
 | `RarPackageInfo`, `RarEntryInfo`, `IArchiveService` | `Services/IArchiveService.cs` |
 | `TreeNode`, `ToastMessage` | `Components/Pages/Dashboard.razor.cs` |
 | `SearchResult` (`TabIndex`, `FileName`, `LineNumber`, `LineText`, `BeforeText`, `MatchText`, `AfterText`), `FindResult` | `Services/FindService.cs` |
@@ -90,6 +95,8 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 
 ### Find / search
 Find bar `oninput` → `OnFindInput` (suppress render, restart 180 ms timer) → `DelayedFindAsync` → `RunFind` → `FindService.DoFind` → `BuildFindRegex` → `SearchService.BuildPattern` → match lines via `LinesFor`. All loaded tabs are scanned when `SearchAllTabs` is on. `SearchResult.BeforeText`/`MatchText`/`AfterText` hold a snippet centred on the match so the searched text is visible in the row (with `<mark class="sar-match">`). Results are rendered as at most 150 rows; a "Showing N of M" hint is displayed for larger sets. `RunFindAndJumpAsync` reveals the first hit after the debounced search: it scrolls to the first match in the active tab, or calls `GoToSearchResult` on the first all-tabs result.
+
+`DoFind` also calls `UpdateBin`: when the query has 6+ digits (and regex mode is off), `BinService.Lookup` resolves the first 6 digits to a bank and the status bar shows a `.bin-badge` with bank, mnemonic and card name/type; an unmatched BIN shows "BIN not found".
 
 ### Virtualization and scroll
 `ViewerPanel.razor` renders lines `_visibleStart` … `_visibleStart + RenderCount - 1` inside `.viewer-spacer`, whose height is `totalLines * lineHeight + 40`. `fmcFind.getViewState` reports `scrollTop`, `clientHeight`, `scrollHeight` and the averaged line height; `OnScroll` calls `fmcFind.setScrollStatus` (no render) and `UpdateWindow` (render only when the window changes). Zoom and wrap set `_pendingMeasure` so the line height is re-measured.
@@ -146,3 +153,5 @@ Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `f
 ## 9. Maintenance
 
 Update this file when a component, service, JS helper, or major flow changes. Keep `README.md` as the single design document.
+
+To refresh BIN data: replace `Data/BANCNET BIN RANGES.csv` with a fresh Google Sheets CSV export, then run `powershell -ExecutionPolicy Bypass -File tools/build-bins.ps1`. This writes `Data/bins.csv` (app lookup) and `Data/bins.xlsx` (Excel view with the Bin column formatted as Text so leading zeros survive). Copy `Data/bins.csv` to the deployment folder when publishing (the csproj copies it automatically); `bins.xlsx` is not needed at runtime.

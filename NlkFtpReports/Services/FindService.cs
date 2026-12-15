@@ -13,15 +13,17 @@ namespace NlkFtpReports.Services;
 public class FindService
 {
     private readonly SearchService _search;
+    private readonly BinService _bins;
     private readonly ILogger<FindService> _logger;
 
     // Content strings are immutable, so a weak-keyed cache lets every caller
     // share one split per file without pinning old tab contents in memory.
     private static readonly ConditionalWeakTable<string, string[]> LineCache = new();
 
-    public FindService(SearchService search, ILogger<FindService> logger)
+    public FindService(SearchService search, BinService bins, ILogger<FindService> logger)
     {
         _search = search;
+        _bins = bins;
         _logger = logger;
     }
 
@@ -36,6 +38,25 @@ public class FindService
     public HashSet<int> MatchSet { get; } = new();
     public Regex? Regex { get; set; }
     public int RenderVersion { get; set; }
+
+    /// <summary>Issuing bank resolved from the first 6 digits of the find text.</summary>
+    public BinInfo? BinInfo { get; private set; }
+
+    /// <summary>True once at least 6 digits were typed, whether or not a BIN matched.</summary>
+    public bool HasBinQuery { get; private set; }
+
+    private void UpdateBin(string text)
+    {
+        BinInfo = null;
+        HasBinQuery = false;
+        if (_search.RegexMode || string.IsNullOrEmpty(text)) return;
+
+        var digits = new string(text.Where(char.IsDigit).ToArray());
+        if (digits.Length < 6) return;
+
+        HasBinQuery = true;
+        BinInfo = _bins.Lookup(text);
+    }
 
     /// <summary>
     /// Returns the content split into lines, computing it once per content
@@ -94,6 +115,7 @@ public class FindService
 
     public void DoFind(string? content, List<OpenTab>? openTabs)
     {
+        UpdateBin(Text);
         AllResults.Clear();
         MatchLines.Clear();
         MatchSet.Clear();
@@ -244,6 +266,7 @@ public class FindService
     public void Clear()
     {
         Text = ""; Count = 0; Index = 0;
+        BinInfo = null; HasBinQuery = false;
         Regex = null; MatchLines.Clear(); MatchSet.Clear(); AllResults.Clear(); RenderVersion++;
     }
 
