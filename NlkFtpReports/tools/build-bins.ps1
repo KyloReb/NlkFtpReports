@@ -116,7 +116,8 @@ foreach ($r in $rows) {
         $section = 'UnionPay'; $lastBank = ''; $lastMnemonic = ''; continue
     }
     if ($c0 -match '^G\.1\.\d|Table of Bank Codes') { $section = ''; continue }
-    if ($c0 -match '^\s*$' -and [string]$r.c5 -match '^\s*$') { continue }
+    # Rows with a blank bank cell still carry a BIN (Expressnet uses c4, BancNet
+    # uses c5), so don't skip them here — Get-Bins decides below.
 
     $bank = ''
     $mnemonic = ''

@@ -201,6 +201,55 @@
                 }
             </span>
         </div>
+        @if (_linksOpen)
+        {
+            <div class="ql-backdrop" @onclick="CloseQuickLinks"></div>
+        }
+        <span class="ql-wrap">
+            <button class="ql-button @(_linksOpen ? "active" : "")"
+                    @onclick="ToggleQuickLinks" @onkeydown="OnQuickLinksKeyDown"
+                    title="Quick links" aria-label="Quick links" aria-expanded="@_linksOpen">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                </svg>
+            </button>
+            @if (_linksOpen)
+            {
+                <span class="ql-popover" role="menu">
+                    <span class="ql-title">Quick Links</span>
+                    @foreach (var link in QuickLinks)
+                    {
+                        <a class="ql-item" href="@link.Url" target="_blank" rel="noopener noreferrer"
+                           role="menuitem" @onclick="() => _linksOpen = false">
+                            <span class="ql-icon">
+                                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
+                                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M4 4h16v16H4z" /><path d="M4 9h16" /><path d="M9 9v11" />
+                                </svg>
+                            </span>
+                            <span class="ql-text">
+                                <span class="ql-label">@link.Label</span>
+                                @if (!string.IsNullOrWhiteSpace(link.Subtitle))
+                                {
+                                    <span class="ql-subtitle">@link.Subtitle</span>
+                                }
+                            </span>
+                            <svg class="ql-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none"
+                                 stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                 stroke-linejoin="round" aria-hidden="true">
+                                <path d="M7 17 17 7" /><path d="M9 7h8v8" />
+                            </svg>
+                        </a>
+                    }
+                    @if (!QuickLinks.Any())
+                    {
+                        <span class="ql-empty">No links configured</span>
+                    }
+                </span>
+            }
+        </span>
     }
     else if (Tab?.IsLoading == true)
     {

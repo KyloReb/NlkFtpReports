@@ -214,7 +214,7 @@ Toggling Aa/^w/.* in any bar updates all three simultaneously via `SearchService
 
 Result rows show a short snippet centred on the match with the matched text highlighted, and a completed search jumps straight to the first hit. The viewer find bar accepts separated numeric input: `5049-0491-0087-4378`, `5049 0491 0087 4378` and `5049_0491_0087_4378` are all read as `5049049100874378`, and the generated pattern matches both plain and formatted numbers in the file. The typed text stays visible in the box. Ordinary text searches (including hyphenated words) and regex-mode patterns are unchanged.
 
-When the find text contains at least 6 digits (and regex mode is off), `FindService.UpdateBin` resolves the first 6 digits through `BinService` and a badge appears in the **viewer status bar, bottom right**: `BIN 504904 · [ALL] Allied Bank/PNB — Allied Automated Teller Card · Debit`. Hovering or focusing the badge opens a styled card upward with the BIN and mnemonic chip on one row, the bank chip on the next, then the muted card name and type chip together; no PAN length is shown. Unmatched BINs show "BIN not found" with the same card style.
+When the find text contains at least 6 digits (and regex mode is off), `FindService.UpdateBin` resolves the first 6 digits through `BinService` and a badge appears in the **viewer status bar, bottom right**: `BIN 504904 · [ALL] Allied Bank/PNB — Allied Automated Teller Card · Debit`. A floating circular **Links** button at the viewer panel's bottom right opens a popover with the configured `QuickLinks` (POS Complaints and ATM Center Directory), each opening in a new tab; clicking outside closes it. Hovering or focusing the badge opens a styled card upward with the BIN and mnemonic chip on one row, the bank chip on the next, then the muted card name and type chip together; no PAN length is shown. Unmatched BINs show "BIN not found" with the same card style.
 
 ---
 
@@ -258,6 +258,7 @@ All modifiable settings are in `appsettings.json` under `NlkFtpSettings`; code k
 | `UnrarPath` | `appsettings.json:NlkFtpSettings` | `C:\Program Files\WinRAR\UnRAR.exe` |
 | `BinDataPath` | `appsettings.json:NlkFtpSettings` | `Data\bins.csv` relative to the app folder |
 | `AutoOpenPatterns` | `appsettings.json:NlkFtpSettings` | EMV/SALE/CASHOUT report prefixes |
+| `QuickLinks` | `appsettings.json:NlkFtpSettings` | POS Complaints / ATM Center Directory sheets |
 | Archive password | `NLK_ARCHIVE_PASSWORD` environment variable | `nlk01` (fallback, warning logged once) |
 
 The watcher copies every downloaded `NLK_Reports_*.rar` / `.zip` into `BackupDirectory` so it survives deletion from Downloads. `.rar` files are also copied into the year/month folders and trigger a refresh; `.zip` files are backed up and appear in the package list from the backup folder. The package list deduplicates by filename, preferring the year-folder copy. `.zip` entries are listed/read with built-in `ZipArchive` (no password support); `.rar` uses `UnRAR.exe`.

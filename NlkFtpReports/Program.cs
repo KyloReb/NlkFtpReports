@@ -99,6 +99,9 @@ public class NlkFtpSettings
     /// <summary>Normalized BIN lookup table. Relative to the app folder.</summary>
     public string BinDataPath { get; set; } = Path.Combine("Data", "bins.csv");
 
+    /// <summary>Links shown in the viewer status bar quick-links popover.</summary>
+    public List<QuickLink> QuickLinks { get; set; } = new();
+
     /// <summary>
     /// Patterns for auto-open tabs. Each entry specifies a Folder (substring match),
     /// optional SubFolder, and Prefixes (filename starts with).
@@ -110,6 +113,13 @@ public class NlkFtpSettings
         new() { Folder = "SALE_DCCCO",       Prefixes = new[] { "DATR_WIZAR", "DTNS_WIZAR" } },
         new() { Folder = "CASHOUT_POS",      Prefixes = new[] { "DREJ" } }
     };
+}
+
+public class QuickLink
+{
+    public string Label { get; set; } = "";
+    public string Url { get; set; } = "";
+    public string Subtitle { get; set; } = "";
 }
 
 public class AutoOpenPattern

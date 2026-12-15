@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 using NlkFtpReports.Services;
 using NlkFtpReports.Models;
@@ -12,6 +13,21 @@ public partial class ViewerPanel : IDisposable
     [Inject] private SearchService Search { get; set; } = null!;
     [Inject] private ILogger<ViewerPanel> Logger { get; set; } = null!;
     [Inject] private FindService Find { get; set; } = null!;
+    [Inject] private IOptions<NlkFtpSettings> AppSettings { get; set; } = null!;
+
+    private bool _linksOpen;
+
+    private IEnumerable<QuickLink> QuickLinks =>
+        AppSettings.Value.QuickLinks ?? Enumerable.Empty<QuickLink>();
+
+    private void ToggleQuickLinks() => _linksOpen = !_linksOpen;
+
+    private void CloseQuickLinks() => _linksOpen = false;
+
+    private void OnQuickLinksKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _linksOpen = false;
+    }
 
     [Parameter] public OpenTab? Tab { get; set; }
     [Parameter] public double ZoomLevel { get; set; }

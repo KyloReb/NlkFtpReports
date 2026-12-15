@@ -46,6 +46,7 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 - `OnSearchModeChanged`, `ToggleSearchAll` — react to Aa/^w/.* and the "All ▦" scope toggle.
 - `OnParametersSet`, `OnAfterRenderAsync` — reset the line window on tab change and re-measure line height on zoom/wrap changes.
 - `HighlightLine` — builds highlight markup for the currently rendered lines.
+- A floating circular `.ql-wrap` button at the viewer panel's bottom right opens a `.ql-popover` from `NlkFtpSettings.QuickLinks` (toggle via `_linksOpen`; `.ql-backdrop` closes on outside click, Escape also closes).
 - The viewer status bar renders a `.bin-wrap` > `.bin-badge` from `Find.BinInfo`/`Find.HasBinQuery` when the query contains 6+ digits: `BIN <digits> · [Mnemonic] Bank — Card · Type`. Hover/focus shows a `.bin-tooltip` card that opens upward with BIN + mnemonic chip on one row, bank chip on the next, then card name + type chip together. No PAN length or source-table pill is shown.
 - `OnScroll`, `UpdateWindow` — throttled scroll; JS writes the status text, Blazor renders only when the visible window changes.
 - `GoToSearchResult`, `FindNext`, `FindPrev` — navigation via `fmcFind.goToLine`.

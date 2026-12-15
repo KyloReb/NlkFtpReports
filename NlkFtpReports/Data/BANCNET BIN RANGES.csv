@@ -545,7 +545,7 @@ BPI Family,BFB,16,39,02028,4,Debit,,,
 ,,16 & 17,,589561,,Debit,,,
 BanKo (BPI Globe),BGS,16,"18
 Dummy code (15)",590118,4,Debit,,,
-,BPI,,,536347,,,,,
+Bank of the Philippine Islands,BPI,,,536347,,,,,
 ,,,,,,,,,
 HSBC Local BINs as of March 2010,,,,,,,,,
 BANK,CB Code,PAN Length,BIN,PIN Digits,CARD_TYPE,,,,
