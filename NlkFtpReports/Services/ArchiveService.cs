@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
 namespace NlkFtpReports.Services;
@@ -113,14 +114,10 @@ public class ArchiveService : IArchiveService
     private static bool IsZip(string filePath) =>
         Path.GetExtension(filePath).Equals(".zip", StringComparison.OrdinalIgnoreCase);
 
-    private static DateTime ParseFileDate(string fileName, DateTime fallback)
-    {
-        var match = System.Text.RegularExpressions.Regex.Match(fileName, @"(\d{2})-(\d{2})-(\d{4})");
-        if (match.Success &&
-            DateTime.TryParse($"{match.Groups[3].Value}-{match.Groups[1].Value}-{match.Groups[2].Value}", out var parsed))
-            return parsed.ToUniversalTime();
-        return fallback;
-    }
+    private static DateTime ParseFileDate(string fileName, DateTime fallback) =>
+        ArchiveDateParser.TryParseFileNameDate(fileName, out var parsed)
+            ? parsed.ToUniversalTime()
+            : fallback;
 
     public async Task<List<RarEntryInfo>?> ListEntriesAsync(string filePath)
     {
@@ -227,33 +224,18 @@ public class ArchiveService : IArchiveService
 
         if (IsZip(filePath))
         {
-            return await Task.Run(() =>
+            var fileName = Path.GetFileName(entryKey.Replace('\\', '/'));
+            var texts = await ReadZipTextAsync(filePath,
+                name => string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase));
+            if (texts == null ||
+                !texts.TryGetValue(entryKey.Replace('/', '\\'), out var text) ||
+                string.IsNullOrEmpty(text))
             {
-                try
-                {
-                    using var zip = ZipFile.OpenRead(filePath);
-                    var entry = zip.Entries.FirstOrDefault(e =>
-                        string.Equals(e.FullName, entryKey, StringComparison.OrdinalIgnoreCase));
-                    if (entry == null)
-                    {
-                        _logger.LogWarning("Zip entry '{Key}' not found in {File}", entryKey, Path.GetFileName(filePath));
-                        return null;
-                    }
-
-                    using var stream = entry.Open();
-                    using var reader = new StreamReader(stream, Encoding.UTF8,
-                        detectEncodingFromByteOrderMarks: true);
-                    var text = reader.ReadToEnd();
-                    if (string.IsNullOrEmpty(text)) return null;
-                    CacheText(key, text);
-                    return text;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to read zip entry '{Key}' from archive: {Path}", entryKey, filePath);
-                    return null;
-                }
-            });
+                _logger.LogWarning("Zip entry '{Key}' not found in {File}", entryKey, Path.GetFileName(filePath));
+                return null;
+            }
+            CacheText(key, text);
+            return text;
         }
 
         var password = GetPassword();
@@ -292,5 +274,116 @@ public class ArchiveService : IArchiveService
                 return null;
             }
         });
+    }
+
+    public async Task<Dictionary<string, string>?> ReadMatchingTextEntriesAsync(
+        string filePath, IEnumerable<string> nameMasks)
+    {
+        var masks = nameMasks.Where(m => !string.IsNullOrWhiteSpace(m)).ToArray();
+        if (masks.Length == 0) return new Dictionary<string, string>();
+
+        if (IsZip(filePath))
+        {
+            return await ReadZipTextAsync(filePath,
+                name => masks.Any(m => WildcardMatch(name, m)));
+        }
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "nlk-ticket-read",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        var password = GetPassword();
+
+        try
+        {
+            var arguments = "x -inul -y -p" + password + " \"" + filePath + "\" " +
+                string.Join(" ", masks.Select(m => "\"" + m + "\"")) +
+                " \"" + tempRoot + "\\\"";
+
+            var success = await Task.Run(() =>
+            {
+                var psi = new ProcessStartInfo(_unrarPath, arguments)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    StandardOutputEncoding = Encoding.UTF8
+                };
+                using var proc = Process.Start(psi);
+                if (proc == null) return false;
+                var output = proc.StandardOutput.ReadToEnd();
+                proc.WaitForExit();
+                if (proc.ExitCode != 0)
+                {
+                    _logger.LogWarning("Bulk extraction failed ({Code}) for {File}: {Output}",
+                        proc.ExitCode, Path.GetFileName(filePath),
+                        output.Split('\n').LastOrDefault(l => !string.IsNullOrWhiteSpace(l)));
+                    return false;
+                }
+                return true;
+            });
+
+            if (!success) return null;
+
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in Directory.EnumerateFiles(tempRoot, "*", SearchOption.AllDirectories))
+            {
+                if (!Path.GetExtension(file).Equals(".txt", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                using var reader = new StreamReader(file, Encoding.UTF8,
+                    detectEncodingFromByteOrderMarks: true);
+                var text = await reader.ReadToEndAsync();
+                if (string.IsNullOrEmpty(text)) continue;
+
+                var key = Path.GetRelativePath(tempRoot, file).Replace('/', '\\');
+                result[key] = text;
+            }
+
+            _logger.LogInformation("Bulk-read {Count} reports from {File}",
+                result.Count, Path.GetFileName(filePath));
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to bulk-read entries from {Path}", filePath);
+            return null;
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    /// <summary>Shared ZipArchive reader for both single-entry and bulk reads.</summary>
+    private async Task<Dictionary<string, string>?> ReadZipTextAsync(
+        string filePath, Func<string, bool> nameFilter) => await Task.Run(() =>
+    {
+        try
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using var zip = ZipFile.OpenRead(filePath);
+            foreach (var entry in zip.Entries)
+            {
+                if (!nameFilter(entry.Name)) continue;
+                using var stream = entry.Open();
+                using var reader = new StreamReader(stream, Encoding.UTF8,
+                    detectEncodingFromByteOrderMarks: true);
+                var text = reader.ReadToEnd();
+                if (!string.IsNullOrEmpty(text))
+                    dict[entry.FullName.Replace('/', '\\')] = text;
+            }
+            return dict;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to read zip entries from {Path}", filePath);
+            return null;
+        }
+    });
+
+    private static bool WildcardMatch(string value, string mask)
+    {
+        var pattern = "^" + Regex.Escape(mask).Replace("\\*", ".*").Replace("\\?", ".") + "$";
+        return Regex.IsMatch(value, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 }

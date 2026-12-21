@@ -1,0 +1,115 @@
+<div class="tk-backdrop" @onclick="Cancel"></div>
+
+<div class="tk-dialog" role="dialog" aria-modal="true" aria-label="Submit tickets"
+     tabindex="-1" @onkeydown="OnKeyDown">
+    <div class="tk-head">
+        <h2>Submit Tickets</h2>
+        <button class="tk-close" @onclick="Cancel" title="Close" aria-label="Close">&#x2715;</button>
+    </div>
+
+    <p class="tk-intro">
+        Verify transactions against archived reports. Enter a <strong>card number</strong>,
+        or an <strong>account number</strong> if no card is available. Spaces, line breaks and
+        dashes between digits are ignored — just like the viewer search bar.
+    </p>
+
+    <div class="tk-rows">
+        @for (var i = 0; i < _rows.Count; i++)
+        {
+            var index = i;
+            var row = _rows[i];
+            <div class="tk-row">
+                <div class="tk-row-head">
+                    <span class="tk-row-title">Ticket #@(index + 1)</span>
+                    @if (_rows.Count > 1)
+                    {
+                        <button class="tk-remove" @onclick="() => RemoveRow(index)">Remove</button>
+                    }
+                </div>
+                <div class="tk-grid">
+                    <label class="tk-field">
+                        <span class="tk-label">Card number <em>(preferred)</em></span>
+                        <input type="text" @bind="row.CardNumber" @bind:event="oninput"
+                               placeholder="5318 2600 5705 8725  or  ****8725"
+                               spellcheck="false" autocomplete="off" />
+                        <span class="tk-norm">
+                            Reads as: <code>@(IdentifierNormalizer.DigitsOnly(row.CardNumber))</code>
+                            @if (IdentifierNormalizer.Normalize(row.CardNumber).IsMasked)
+                            {
+                                <span class="tk-mask-note">masked — last digits</span>
+                            }
+                        </span>
+                    </label>
+                    <label class="tk-field">
+                        <span class="tk-label">Account no <em>(if no card)</em></span>
+                        <input type="text" @bind="row.AccountNo" @bind:event="oninput"
+                               placeholder="0000000075970257" spellcheck="false" autocomplete="off" />
+                        <span class="tk-norm">
+                            Reads as: <code>@(IdentifierNormalizer.DigitsOnly(row.AccountNo))</code>
+                        </span>
+                    </label>
+                    <label class="tk-field">
+                        <span class="tk-label">Date <em>*</em></span>
+                        <input type="date" @bind="row.Date" @bind:format="yyyy-MM-dd" />
+                    </label>
+                    <label class="tk-field">
+                        <span class="tk-label">Trace no <em>(optional)</em></span>
+                        <input type="text" @bind="row.TraceNo" @bind:event="oninput"
+                               placeholder="127002" spellcheck="false" autocomplete="off" />
+                        <span class="tk-norm">
+                            Reads as: <code>@(IdentifierNormalizer.DigitsOnly(row.TraceNo))</code>
+                        </span>
+                    </label>
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (_error != null)
+    {
+        <div class="tk-error">@_error</div>
+    }
+
+    @if (_submitted)
+    {
+        <div class="tk-results">
+            @foreach (var r in _results)
+            {
+                <div class="tk-result-item tk-@r.Status.ToString().ToLowerInvariant()">
+                    <span class="tk-status">@r.Status</span>
+                    <span class="tk-result-detail">
+                        @if (r.Status == TicketStatus.Verified)
+                        {
+                            <text>Transaction found via @r.MatchBasis.ToString().ToLowerInvariant() · @r.Confidence confidence</text>
+                        }
+                        else if (r.Status == TicketStatus.NeedsReview)
+                        {
+                            <text>@r.ReviewReason — open Processed Tickets to review the evidence</text>
+                        }
+                        else
+                        {
+                            <text>@(r.FailureReason ?? r.ReviewReason)</text>
+                        }
+                    </span>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="tk-foot">
+        <button class="tk-btn ghost" @onclick="AddRow" disabled="@_busy">+ Add another ticket</button>
+        @if (_submitted)
+        {
+            <button class="tk-btn primary" @onclick="Cancel">Done</button>
+        }
+        else
+        {
+            <span class="tk-foot-actions">
+                <button class="tk-btn ghost" @onclick="Cancel" disabled="@_busy">Cancel</button>
+                <button class="tk-btn primary" @onclick="SubmitAsync" disabled="@_busy">
+                    @SubmitLabel
+                </button>
+            </span>
+        }
+    </div>
+</div>

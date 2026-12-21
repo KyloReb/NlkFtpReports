@@ -15,6 +15,11 @@ builder.Services.AddSingleton<SearchService>();
 builder.Services.AddScoped<FindService>();
 builder.Services.AddSingleton<BinService>();
 
+// ── Ticket verification / persistence ──
+builder.Services.AddSingleton<TicketDb>();
+builder.Services.AddScoped<TicketVerificationService>();
+builder.Services.AddScoped<TicketService>();
+
 // ── Blazor Interactive Server ──
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -68,6 +73,11 @@ app.MapRazorComponents<NlkFtpReports.Components.App>()
 var watcher = app.Services.GetRequiredService<ArchiveWatcherService>();
 watcher.Start();
 
+// ── Ticket store (creates/updates schema on startup) ──
+var ticketDb = app.Services.GetRequiredService<TicketDb>();
+app.Services.GetRequiredService<ILogger<Program>>()
+    .LogInformation("Ticket database ready at {Path}", ticketDb.DatabasePath);
+
 // ── Health check endpoint ──
 app.MapHealthChecks("/health");
 
@@ -101,6 +111,16 @@ public class NlkFtpSettings
 
     /// <summary>Links shown in the viewer status bar quick-links popover.</summary>
     public List<QuickLink> QuickLinks { get; set; } = new();
+
+    /// <summary>SQLite database for submitted tickets. Relative to the app folder.</summary>
+    public string TicketDbPath { get; set; } = Path.Combine("Data", "tickets.db");
+
+    /// <summary>Days either side of the ticket date to scan for archives.</summary>
+    public int TicketDateWindowDays { get; set; } = 3;
+
+    /// <summary>Report filename prefixes eligible for transaction verification.</summary>
+    public string[] TicketReportPrefixes { get; set; } =
+        { "DATR", "DREJ", "DUNR", "DABN", "DTNS", "DUNR_WIZAR" };
 
     /// <summary>
     /// Patterns for auto-open tabs. Each entry specifies a Folder (substring match),

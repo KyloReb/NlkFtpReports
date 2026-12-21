@@ -83,7 +83,7 @@ public class FindService
             Text.Any(ch => ch is '-' or '_' || char.IsWhiteSpace(ch)) &&
             Text.All(ch => char.IsDigit(ch) || ch is '-' or '_' || char.IsWhiteSpace(ch)))
         {
-            var digits = new string(Text.Where(char.IsDigit).ToArray());
+            var digits = IdentifierNormalizer.DigitsOnly(Text);
             if (digits.Length > 0 && digits.Length <= maxDigits)
             {
                 var pattern = string.Join(@"[\s_-]?", digits);

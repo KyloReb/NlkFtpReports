@@ -41,6 +41,16 @@ public partial class ViewerPanel : IDisposable
     [Parameter] public EventCallback OnZoomOut { get; set; }
     [Parameter] public EventCallback OnZoomReset { get; set; }
     [Parameter] public EventCallback OnToggleWrap { get; set; }
+    [Parameter] public EventCallback OnSubmitTicket { get; set; }
+
+    /// <summary>
+    /// Hoisted to Dashboard so split view (two ViewerPanels) still shows one dialog.
+    /// </summary>
+    private async Task OpenTicketDialog()
+    {
+        _linksOpen = false;
+        await OnSubmitTicket.InvokeAsync();
+    }
 
     // Only a window of lines is rendered so large files stay cheap to search
     // and scroll. Overscan covers the scroll-to-window mapping and wrapping.

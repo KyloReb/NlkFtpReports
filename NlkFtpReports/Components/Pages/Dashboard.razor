@@ -292,7 +292,8 @@
                          OnZoomIn="@(e => ZoomIn())"
                          OnZoomOut="@(e => ZoomOut())"
                          OnZoomReset="@(e => ZoomReset())"
-                         OnToggleWrap="@(e => ToggleWrap())" />
+                         OnToggleWrap="@(e => ToggleWrap())"
+                          OnSubmitTicket="@(e => OpenTicketDialog())" />
 
             @if (_splitView)
             {
@@ -307,7 +308,8 @@
                              OnZoomIn="@(e => ZoomIn())"
                              OnZoomOut="@(e => ZoomOut())"
                              OnZoomReset="@(e => ZoomReset())"
-                             OnToggleWrap="@(e => ToggleWrap())" />
+                             OnToggleWrap="@(e => ToggleWrap())"
+                          OnSubmitTicket="@(e => OpenTicketDialog())" />
             }
         </div>
     </div>
@@ -322,3 +324,9 @@
         </div>
     }
 </div>
+
+@if (_ticketDialogOpen)
+{
+    <TicketSubmitDialog OnClose="@(() => CloseTicketDialog())"
+                        OnToast="@(message => ShowToast(message, "success"))" />
+}

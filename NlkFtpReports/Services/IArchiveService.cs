@@ -50,4 +50,12 @@ public interface IArchiveService
     /// Password is read from NLK_ARCHIVE_PASSWORD environment variable.
     /// </summary>
     Task<string?> ReadTextEntryAsync(string filePath, string entryKey);
+
+    /// <summary>
+    /// Extracts all text entries whose file name matches one of the supplied
+    /// wildcard masks in a single pass, returning them keyed by entry path.
+    /// Used by ticket verification to avoid spawning one UnRAR process per entry.
+    /// </summary>
+    Task<Dictionary<string, string>?> ReadMatchingTextEntriesAsync(
+        string filePath, IEnumerable<string> nameMasks);
 }

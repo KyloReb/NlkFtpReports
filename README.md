@@ -94,6 +94,13 @@ flowchart LR
 | **Theme toggle** | Dark/light mode persisted to localStorage |
 | **NLK_REPORTS_EMV pin** | Priority folder sorted to top of file tree |
 | **BIN lookup** | A find query with 6+ digits shows the issuing bank, mnemonic and card type in a badge; data is a local CSV generated from the BancNet sheet |
+| **Ticket submission** | Quick Links → Submit Ticket. Enter card (preferred) or account, date picker and optional trace; submit several at once. All non-digit characters in numbers are ignored, exactly like the viewer find bar; masked cards like `****8725` match trailing digits |
+| **Transaction verification** | Card-led lookup across archives near the entered date (±3 days by default, closest first). Account is used only when no card was supplied; a card that fails never silently falls back, but an account candidate is shown for review |
+| **Processed tickets** | `/tickets` — filterable table plus stored evidence: verbatim matched line, report header, ±2 context lines, line number, source archive/entry, SHA-256 hash and verification time. "Open in viewer" jumps to the exact line; **Submit Ticket** reuses the same dialog as the viewer, CSV export and reprocess included |
+
+### Ticket storage and verification notes
+
+Tickets are stored in SQLite at `<app>/Data/tickets.db` (`NlkFtpSettings:TicketDbPath`), created on startup with WAL journaling. Trigger codes are `Verified`, `NeedsReview`, `NotFound` and `Failed`, each with a match basis (Card/Account), confidence and review reason. To keep verification fast, reports are extracted once per archive with a single wildcard `unrar x` pass rather than one process per file, the archive closest to the ticket date is scanned first, and archive/report filenames are filtered by date before parsing rows.
 
 ---
 
@@ -259,6 +266,9 @@ All modifiable settings are in `appsettings.json` under `NlkFtpSettings`; code k
 | `BinDataPath` | `appsettings.json:NlkFtpSettings` | `Data\bins.csv` relative to the app folder |
 | `AutoOpenPatterns` | `appsettings.json:NlkFtpSettings` | EMV/SALE/CASHOUT report prefixes |
 | `QuickLinks` | `appsettings.json:NlkFtpSettings` | POS Complaints / ATM Center Directory sheets |
+| `TicketDbPath` | `appsettings.json:NlkFtpSettings` | `Data\tickets.db` relative to the app folder |
+| `TicketDateWindowDays` | `appsettings.json:NlkFtpSettings` | `3` — archives within ±3 days of the ticket date |
+| `TicketReportPrefixes` | `appsettings.json:NlkFtpSettings` | `DATR`, `DREJ`, `DUNR`, `DABN`, `DTNS` |
 | Archive password | `NLK_ARCHIVE_PASSWORD` environment variable | `nlk01` (fallback, warning logged once) |
 
 The watcher copies every downloaded `NLK_Reports_*.rar` / `.zip` into `BackupDirectory` so it survives deletion from Downloads. `.rar` files are also copied into the year/month folders and trigger a refresh; `.zip` files are backed up and appear in the package list from the backup folder. The package list deduplicates by filename, preferring the year-folder copy. `.zip` entries are listed/read with built-in `ZipArchive` (no password support); `.rar` uses `UnRAR.exe`.

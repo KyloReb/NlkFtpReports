@@ -8,10 +8,11 @@ Quick lookup index for this repository. Grep this file first when looking for a 
 
 | Item | Location | Notes |
 |---|---|---|
-| Only page | `Components/Pages/Dashboard.razor` | `@page "/"` |
+| Main page | `Components/Pages/Dashboard.razor` | `@page "/"` |
+| Processed tickets | `Components/Pages/Tickets.razor` | `@page "/tickets"`; table, filters, evidence, "Open in viewer" deep link |
 | Render mode | `Components/App.razor` | `Routes @rendermode="RenderMode.InteractiveServer"` |
 | Splash screen | `Components/App.razor` | `#fmc-preloader`, removed after 1.5 s |
-| Global JS | `Components/App.razor` | `window.fmcFind`, `window.NlkTheme`, drag/resize handlers |
+| Global JS | `Components/App.razor` | `window.fmcFind`, `window.NlkTheme`, `window.nlkCopy`, `window.nlkDownload`, drag/resize handlers |
 | Header/theme | `Components/Layout/MainLayout.razor` | Calls `NlkTheme.get/set/apply` |
 
 The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive contents tree, and viewer body. `Dashboard.razor` renders up to two `ViewerPanel` components (lines 269 and 282 area) for split view.
@@ -25,7 +26,9 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 | `App` | `Components/App.razor` | HTML shell, splash, global JS helpers, keyboard shortcuts |
 | `MainLayout` | `Components/Layout/MainLayout.razor` | Header, theme toggle |
 | `Dashboard` | `Dashboard.razor`, `Dashboard.razor.cs` | Package/entry lists, tabs, split view, loading, zoom, drag-drop, toasts |
-| `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar (with BIN badge), virtualized text preview, highlighting, scroll status |
+| `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar (with BIN badge), virtualized text preview, highlighting, scroll status, Quick Links + ticket menu items |
+| `TicketSubmitDialog` | `Components/TicketSubmitDialog.razor(.cs)` | Hoisted in `Dashboard`; multiple ticket rows, digit-only normalization feedback, validation, submit progress |
+| `Tickets` | `Components/Pages/Tickets.razor(.cs)` | **Submit Ticket** button (reuses `TicketSubmitDialog`), filterable table, evidence panel (verbatim line/header/context/hash), CSV export, reprocess/delete |
 
 ### Dashboard key members (`Dashboard.razor.cs`)
 
@@ -37,6 +40,8 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 - `SwitchTab`, `CloseTab`, `CloseAllTabs`, `SelectLeftTab`, `SelectRightTab`, `OnDrop` — tab management.
 - `ApplyAutoZoom`, `ZoomIn/Out/Reset`, `ToggleWrap` — viewer display state. Non-split zoom defaults to 70%; manual +/- sets `_zoomManuallySet` so auto-zoom leaves it alone until split view is toggled.
 - `OnFileDragStart` — calls `fmcFind.startDrag`.
+- `OpenTicketDialog`, `CloseTicketDialog` — single dialog hoisted here because split view renders two `ViewerPanel`s.
+- `TryOpenEvidenceLinkAsync`, `OnAfterRenderAsync` — handles `/?archive=…&entry=…&line=…` from the ticket review page and scrolls to the line.
 
 ### ViewerPanel key members (`ViewerPanel.razor.cs`)
 
@@ -46,7 +51,7 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 - `OnSearchModeChanged`, `ToggleSearchAll` — react to Aa/^w/.* and the "All ▦" scope toggle.
 - `OnParametersSet`, `OnAfterRenderAsync` — reset the line window on tab change and re-measure line height on zoom/wrap changes.
 - `HighlightLine` — builds highlight markup for the currently rendered lines.
-- A floating circular `.ql-wrap` button at the viewer panel's bottom right opens a `.ql-popover` from `NlkFtpSettings.QuickLinks` (toggle via `_linksOpen`; `.ql-backdrop` closes on outside click, Escape also closes).
+- A floating circular `.ql-wrap` button at the viewer panel's bottom right is rendered in **every** viewer state (including no file open/opening/failed) and opens a `.ql-popover` containing **Submit Ticket** (calls `OnSubmitTicket` -> `Dashboard.OpenTicketDialog`), **Processed Tickets** (links to `/tickets`), then `NlkFtpSettings.QuickLinks` (toggle via `_linksOpen`; `.ql-backdrop` closes on outside click, Escape also closes).
 - The viewer status bar renders a `.bin-wrap` > `.bin-badge` from `Find.BinInfo`/`Find.HasBinQuery` when the query contains 6+ digits: `BIN <digits> · [Mnemonic] Bank — Card · Type`. Hover/focus shows a `.bin-tooltip` card that opens upward with BIN + mnemonic chip on one row, bank chip on the next, then card name + type chip together. No PAN length or source-table pill is shown.
 - `OnScroll`, `UpdateWindow` — throttled scroll; JS writes the status text, Blazor renders only when the visible window changes.
 - `GoToSearchResult`, `FindNext`, `FindPrev` — navigation via `fmcFind.goToLine`.
@@ -61,10 +66,17 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 |---|---|---|
 | `SearchService` (`Services/SearchService.cs`) | Singleton | `CaseSensitive`, `WholeWord`, `RegexMode`, `OnChanged`, `ToggleCase/Word/Regex`, `GetJsFlags`, `BuildPattern(text, escape = true)` |
 | `FindService` (`Services/FindService.cs`) | Scoped | `Text`, `Count`, `Index`, `SearchAllTabs`, `AllResults`, `MatchLines`, `MatchSet`, `Regex`, `LinesFor`, `BuildFindRegex`, `DoFind`, `RunOnContent`, `OnTabChanged`, `FindNext/Prev`, `Clear`, `ToggleSearchAll`, `OnSearchModeChanged` |
-| `ArchiveService` (`Services/ArchiveService.cs`) | Scoped | `ScanDirectoryAsync`, `ListEntriesAsync`, `ReadTextEntryAsync`, `GetPassword`, `GetStamp`, `CacheText`; scans watch/year folders plus `BackupDirectory` (dedup by filename, primary copy wins), `.rar` via `UnRAR.exe`, `.zip` via `ZipArchive` |
+| `ArchiveService` (`Services/ArchiveService.cs`) | Scoped | `ScanDirectoryAsync`, `ListEntriesAsync`, `ReadTextEntryAsync`, `ReadMatchingTextEntriesAsync` (one bulk `unrar x` pass with wildcard masks), `GetPassword`, `GetStamp`, `CacheText`; scans watch/year folders plus `BackupDirectory` (dedup by filename, primary copy wins), `.rar` via `UnRAR.exe`, `.zip` via `ZipArchive` |
 | `ArchiveWatcherService` (`Services/ArchiveWatcherService.cs`) | Singleton | `Start`, `OnNewArchiveArrived`, `CopyToBackup`; watches `DownloadsDirectory` for `NLK_Reports_*.rar/.zip`, copies all into `BackupDirectory`, `.rar` also into monthly folders |
 | `BinService` (`Services/BinService.cs`) | Singleton | `Count`, `Lookup(text)`; loads `Data/bins.csv` once, resolves the first 6 digits to an issuing bank; `FindService` calls it from `UpdateBin` |
 | `DiagnosticsEndpoint` (`Services/DiagnosticsEndpoint.cs`) | endpoint | `/diagnostics` HTML page, `/health` health check |
+| `IdentifierNormalizer` (`Services/IdentifierNormalizer.cs`) | static | `DigitsOnly` (shared with `FindService.BuildFindRegex`), `Normalize` (masked detection), `Matches` (exact or trailing digits), `Mask` |
+| `TicketDb` (`Services/TicketDb.cs`) | Singleton | SQLite store `<app>/Data/tickets.db`; `InsertAsync`, `UpdateAsync`, `ListAsync`, `GetAsync`, `DeleteAsync`, `ExistsDuplicateAsync`, `StatusCountsAsync`; WAL, indexes, audit events |
+| `TicketVerificationService` (`Services/TicketVerificationService.cs`) | Scoped | Date-scoped (configured ±N days) bulk extraction via `ReadMatchingTextEntriesAsync`; card-led then account fallback; statuses/basis/confidence; evidence capture + SHA-256 |
+| `TicketService` (`Services/TicketService.cs`) | Scoped | `SubmitAsync` (validate, dedupe, verify, persist), `ReprocessAsync`, `ListAsync`, `DeleteAsync`; `VerifyAndApplyAsync` shared by submit and reprocess |
+| `TicketValidator` (`Services/TicketValidator.cs`) | static | `Validate(item)` — the single set of ticket rules, used by `TicketService` and `TicketSubmitDialog` |
+| `ArchiveDateParser` (`Services/ArchiveDateParser.cs`) | static | `TryParseFileNameDate` — the `MM-dd-yyyy` filename date, used by `ArchiveService`, `Dashboard` and `TicketVerificationService` |
+| `TransactionRowParser` (`Services/TransactionRowParser.cs`) | static | `TryParse(line)` and `IsHeader(line)` — DATR-style transaction rows |
 
 `FindService` is shared by both `ViewerPanel` instances in a circuit, so the find text and results are common to left and right panels. `SearchService` is a singleton shared by the two viewer find bars only; the sidebar filters are independent literal searches. `BinService` is a singleton shared app-wide and exposes `BinInfo`/`HasBinQuery` through `FindService`.
 
@@ -82,6 +94,8 @@ BIN data: `Data/bins.csv` (normalized, 3038 prefixes) is loaded by `BinService`;
 | `BinInfo` (`Bin`, `Bank`, `Mnemonic`, `CardName`, `CardType`, `Section`) | `Models/BinInfo.cs` |
 | `RarPackageInfo`, `RarEntryInfo`, `IArchiveService` | `Services/IArchiveService.cs` |
 | `TreeNode`, `ToastMessage` | `Components/Pages/Dashboard.razor.cs` |
+| `TicketRecord`, `TicketSubmitItem`, `TicketVerificationResult`, `TicketStatus`, `MatchBasis`, `Confidence` | `Models/TicketModels.cs` |
+| `NormalizedIdentifier` | `Services/IdentifierNormalizer.cs` |
 | `SearchResult` (`TabIndex`, `FileName`, `LineNumber`, `LineText`, `BeforeText`, `MatchText`, `AfterText`), `FindResult` | `Services/FindService.cs` |
 
 ---
@@ -89,7 +103,7 @@ BIN data: `Data/bins.csv` (normalized, 3038 prefixes) is loaded by `BinService`;
 ## 5. Key flows
 
 ### Package list and entry tree
-`Dashboard.OnInitializedAsync` → `RefreshPackages` → `ArchiveService.ScanDirectoryAsync` (configured directory plus sibling `NLK Reports *` folders). The package list can be narrowed by the text box and an inclusive From/To date range, matched against `GetSortDate` (the `dd-MM-yyyy` date in the filename, falling back to `LastModified`). Selecting a package → `LoadArchiveEntries` → `ListEntriesAsync` (`unrar l`) → `BuildTree`/`FlattenTree`.
+`Dashboard.OnInitializedAsync` → `RefreshPackages` → `ArchiveService.ScanDirectoryAsync` (configured directory plus sibling `NLK Reports *` folders). The package list can be narrowed by the text box and an inclusive From/To date range, matched against `GetSortDate` (the `MM-dd-yyyy` date in the filename, falling back to `LastModified`). Selecting a package → `LoadArchiveEntries` → `ListEntriesAsync` (`unrar l`) → `BuildTree`/`FlattenTree`.
 
 ### Tab content load
 `SelectEntry` or auto-open → `LoadTabContentAsync` → `ArchiveService.ReadTextEntryAsync` (`unrar p`) → text cache → `RequestLoadRender`. Reopening a cached tab avoids starting another process.
@@ -108,6 +122,9 @@ Find bar `oninput` → `OnFindInput` (suppress render, restart 180 ms timer) →
 ### Watcher and diagnostics
 `ArchiveWatcherService.OnNewArchiveArrived` → `Dashboard.OnNewArchiveDetected` → toast + `RefreshPackages`. Diagnostics live at `/diagnostics` and `/health`.
 
+### Ticket verification
+Viewer Quick Links → **Submit Ticket** → `Dashboard.OpenTicketDialog` → `TicketSubmitDialog.SubmitAsync` → `TicketService.SubmitAsync` (validate → dedupe → `TicketVerificationService.VerifyAsync` → `TicketDb.InsertAsync`). Identifier fields are reduced to digits by `IdentifierNormalizer` (same rule as the find bar); masked cards match trailing digits. Verification scans archives within `NlkFtpSettings.TicketDateWindowDays` (±3), closest date first, extracts reports in one `unrar x` pass per archive, parses transaction rows, and prefers card over account. Evidence (verbatim line, header, ±2 context, line number, source, SHA-256) is stored in SQLite. `/tickets` renders the evidence and deep-links back to `/?archive=…&entry=…&line=…`.
+
 ---
 
 ## 6. JavaScript interop map
@@ -123,6 +140,8 @@ All helpers are defined in `Components/App.razor`.
 | `fmcFind.startDrag(filePath, fileName)` | Set drag data for tree nodes | `Dashboard.OnFileDragStart` |
 | `fmcFind._panel`, `fmcFind._lineHeight` | Internal helpers for the above | — |
 | `NlkTheme.get/set/apply` | Persist dark/light theme | `MainLayout` |
+| `nlkCopy(text)` | Copy evidence to clipboard (secure-context API with `execCommand` fallback) | `Tickets.CopyEvidenceAsync` |
+| `nlkDownload(fileName, text)` | Download CSV via Blob | `Tickets.ExportCsvAsync` |
 
 Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `fmcFind.clear()`, neither of which exists in the current markup/JS. Escape is handled by `ViewerPanel.OnFindKeyDown` instead.
 
@@ -135,6 +154,9 @@ Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `f
 - Find bar: `.find-bar`, `.find-mode`, `.find-count`, `.search-all-results`, `.sar-item`, `.sar-more`.
 - Viewer: `.viewer-content`, `.viewer-spacer`, `pre.virtual-lines`, `.pre-line-numbers span.ln`, `.viewer-status [data-role="line|pct"]`.
 - Highlighting: `mark.fmc-line`, `mark.fmc-active`, `mark.fmc-match`.
+- Quick links: `.ql-wrap`, `.ql-button`, `.ql-popover`, `.ql-backdrop`, `.ql-item`, `.ql-action`.
+- Ticket dialog: `.tk-backdrop`, `.tk-dialog`, `.tk-grid`, `.tk-field`, `.tk-norm`, `.tk-results`, `.tk-btn`.
+- Tickets page: `.tk-page`, `.tk-filters`, `.tk-table`, `.tk-badge`, `.tk-evidence`, `.tk-proof`, `.tk-matched`, `.tk-hash`.
 
 ---
 

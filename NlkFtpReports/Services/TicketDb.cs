@@ -1,0 +1,308 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Options;
+using NlkFtpReports.Models;
+
+namespace NlkFtpReports.Services;
+
+/// <summary>
+/// SQLite store for submitted tickets and their captured evidence.
+/// All access is serialized through one lock; this is a small single-user
+/// LAN tool, so a shared connection is simpler and safe.
+/// </summary>
+public class TicketDb
+{
+    private readonly string _connectionString;
+    private readonly string _dbPath;
+    private readonly object _sync = new();
+    private readonly SqliteConnection _connection;
+
+    public TicketDb(IOptions<NlkFtpSettings> settings)
+    {
+        var configured = string.IsNullOrWhiteSpace(settings.Value.TicketDbPath)
+            ? Path.Combine("Data", "tickets.db")
+            : settings.Value.TicketDbPath;
+
+        _dbPath = Path.IsPathRooted(configured)
+            ? configured
+            : Path.Combine(AppContext.BaseDirectory, configured);
+
+        var dir = Path.GetDirectoryName(_dbPath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = _dbPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Shared
+        }.ToString();
+
+        _connection = new SqliteConnection(_connectionString);
+        _connection.Open();
+        lock (_sync)
+        {
+            Execute("PRAGMA journal_mode=WAL;");
+            Execute("PRAGMA synchronous=NORMAL;");
+            CreateSchema();
+        }
+    }
+
+    public string DatabasePath => _dbPath;
+
+    private void CreateSchema()
+    {
+        Execute(@"
+            CREATE TABLE IF NOT EXISTS Tickets (
+                Id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                BatchId         TEXT NOT NULL,
+                SubmittedAtUtc  TEXT NOT NULL,
+                CardEntered     TEXT NOT NULL DEFAULT '',
+                CardNormalized  TEXT NOT NULL DEFAULT '',
+                AccountEntered  TEXT NOT NULL DEFAULT '',
+                AccountNormalized TEXT NOT NULL DEFAULT '',
+                TraceEntered    TEXT NOT NULL DEFAULT '',
+                TraceNormalized TEXT NOT NULL DEFAULT '',
+                TransactionDate TEXT NOT NULL,
+                Status          TEXT NOT NULL,
+                MatchBasis      TEXT NOT NULL DEFAULT 'None',
+                Confidence      TEXT NOT NULL DEFAULT 'Low',
+                ReviewReason    TEXT NOT NULL DEFAULT '',
+                MatchedLine     TEXT,
+                HeaderLine      TEXT,
+                ContextBefore   TEXT,
+                ContextAfter    TEXT,
+                LineNumber      INTEGER NOT NULL DEFAULT 0,
+                SourceArchive   TEXT,
+                SourceEntry     TEXT,
+                EntryHash       TEXT,
+                VerifiedAtUtc   TEXT,
+                FailureReason   TEXT,
+                SearchedScopes  TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS IX_Tickets_Batch   ON Tickets(BatchId);
+            CREATE INDEX IF NOT EXISTS IX_Tickets_Date    ON Tickets(TransactionDate);
+            CREATE INDEX IF NOT EXISTS IX_Tickets_Card    ON Tickets(CardNormalized);
+            CREATE INDEX IF NOT EXISTS IX_Tickets_Account ON Tickets(AccountNormalized);
+
+            CREATE TABLE IF NOT EXISTS TicketEvents (
+                Id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                TicketId INTEGER NOT NULL,
+                AtUtc    TEXT NOT NULL,
+                Message  TEXT NOT NULL
+            );
+        ");
+    }
+
+    private void Execute(string sql)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
+    }
+
+    private static void Add(SqliteCommand cmd, string name, object? value) =>
+        cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+
+    private static string Str(SqliteDataReader r, string name)
+    {
+        var i = r.GetOrdinal(name);
+        return r.IsDBNull(i) ? "" : r.GetString(i);
+    }
+
+    private static string? NullableStr(SqliteDataReader r, string name)
+    {
+        var i = r.GetOrdinal(name);
+        return r.IsDBNull(i) ? null : r.GetString(i);
+    }
+
+    private static DateTime ReadDate(SqliteDataReader r, string name) =>
+        DateTime.TryParse(Str(r, name), out var d) ? d : default;
+
+    private static TicketRecord Read(SqliteDataReader r)
+    {
+        Enum.TryParse<TicketStatus>(Str(r, "Status"), out var status);
+        Enum.TryParse<MatchBasis>(Str(r, "MatchBasis"), out var basis);
+        Enum.TryParse<Confidence>(Str(r, "Confidence"), out var confidence);
+
+        return new TicketRecord
+        {
+            Id = r.GetInt64(r.GetOrdinal("Id")),
+            BatchId = Str(r, "BatchId"),
+            SubmittedAtUtc = ReadDate(r, "SubmittedAtUtc"),
+            CardEntered = Str(r, "CardEntered"),
+            CardNormalized = Str(r, "CardNormalized"),
+            AccountEntered = Str(r, "AccountEntered"),
+            AccountNormalized = Str(r, "AccountNormalized"),
+            TraceEntered = Str(r, "TraceEntered"),
+            TraceNormalized = Str(r, "TraceNormalized"),
+            TransactionDate = ReadDate(r, "TransactionDate"),
+            Status = status,
+            MatchBasis = basis,
+            Confidence = confidence,
+            ReviewReason = Str(r, "ReviewReason"),
+            MatchedLine = NullableStr(r, "MatchedLine"),
+            HeaderLine = NullableStr(r, "HeaderLine"),
+            ContextBefore = NullableStr(r, "ContextBefore"),
+            ContextAfter = NullableStr(r, "ContextAfter"),
+            LineNumber = r.GetInt32(r.GetOrdinal("LineNumber")),
+            SourceArchive = NullableStr(r, "SourceArchive"),
+            SourceEntry = NullableStr(r, "SourceEntry"),
+            EntryHash = NullableStr(r, "EntryHash"),
+            VerifiedAtUtc = DateTime.TryParse(Str(r, "VerifiedAtUtc"), out var v) ? v : null,
+            FailureReason = NullableStr(r, "FailureReason"),
+            SearchedScopes = Str(r, "SearchedScopes")
+        };
+    }
+
+    private static void WriteParams(SqliteCommand cmd, TicketRecord t)
+    {
+        Add(cmd, "@BatchId", t.BatchId);
+        Add(cmd, "@SubmittedAtUtc", t.SubmittedAtUtc.ToString("O"));
+        Add(cmd, "@CardEntered", t.CardEntered);
+        Add(cmd, "@CardNormalized", t.CardNormalized);
+        Add(cmd, "@AccountEntered", t.AccountEntered);
+        Add(cmd, "@AccountNormalized", t.AccountNormalized);
+        Add(cmd, "@TraceEntered", t.TraceEntered);
+        Add(cmd, "@TraceNormalized", t.TraceNormalized);
+        Add(cmd, "@TransactionDate", t.TransactionDate.ToString("yyyy-MM-dd"));
+        Add(cmd, "@Status", t.Status.ToString());
+        Add(cmd, "@MatchBasis", t.MatchBasis.ToString());
+        Add(cmd, "@Confidence", t.Confidence.ToString());
+        Add(cmd, "@ReviewReason", t.ReviewReason);
+        Add(cmd, "@MatchedLine", t.MatchedLine);
+        Add(cmd, "@HeaderLine", t.HeaderLine);
+        Add(cmd, "@ContextBefore", t.ContextBefore);
+        Add(cmd, "@ContextAfter", t.ContextAfter);
+        Add(cmd, "@LineNumber", t.LineNumber);
+        Add(cmd, "@SourceArchive", t.SourceArchive);
+        Add(cmd, "@SourceEntry", t.SourceEntry);
+        Add(cmd, "@EntryHash", t.EntryHash);
+        Add(cmd, "@VerifiedAtUtc", t.VerifiedAtUtc?.ToString("O"));
+        Add(cmd, "@FailureReason", t.FailureReason);
+        Add(cmd, "@SearchedScopes", t.SearchedScopes);
+    }
+
+    private const string Columns = @"BatchId, SubmittedAtUtc, CardEntered, CardNormalized,
+        AccountEntered, AccountNormalized, TraceEntered, TraceNormalized, TransactionDate,
+        Status, MatchBasis, Confidence, ReviewReason, MatchedLine, HeaderLine, ContextBefore,
+        ContextAfter, LineNumber, SourceArchive, SourceEntry, EntryHash, VerifiedAtUtc,
+        FailureReason, SearchedScopes";
+
+    private const string SetColumns = @"BatchId=@BatchId, SubmittedAtUtc=@SubmittedAtUtc,
+        CardEntered=@CardEntered, CardNormalized=@CardNormalized,
+        AccountEntered=@AccountEntered, AccountNormalized=@AccountNormalized,
+        TraceEntered=@TraceEntered, TraceNormalized=@TraceNormalized,
+        TransactionDate=@TransactionDate, Status=@Status, MatchBasis=@MatchBasis,
+        Confidence=@Confidence, ReviewReason=@ReviewReason, MatchedLine=@MatchedLine,
+        HeaderLine=@HeaderLine, ContextBefore=@ContextBefore, ContextAfter=@ContextAfter,
+        LineNumber=@LineNumber, SourceArchive=@SourceArchive, SourceEntry=@SourceEntry,
+        EntryHash=@EntryHash, VerifiedAtUtc=@VerifiedAtUtc, FailureReason=@FailureReason,
+        SearchedScopes=@SearchedScopes";
+
+    public Task<long> InsertAsync(TicketRecord ticket) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = $"INSERT INTO Tickets ({Columns}) VALUES (@BatchId, @SubmittedAtUtc, " +
+                "@CardEntered, @CardNormalized, @AccountEntered, @AccountNormalized, " +
+                "@TraceEntered, @TraceNormalized, @TransactionDate, @Status, @MatchBasis, " +
+                "@Confidence, @ReviewReason, @MatchedLine, @HeaderLine, @ContextBefore, " +
+                "@ContextAfter, @LineNumber, @SourceArchive, @SourceEntry, @EntryHash, " +
+                "@VerifiedAtUtc, @FailureReason, @SearchedScopes);" +
+                "SELECT last_insert_rowid();";
+            WriteParams(cmd, ticket);
+            var id = Convert.ToInt64(cmd.ExecuteScalar());
+            ticket.Id = id;
+            AddEvent(id, "Ticket submitted");
+            return id;
+        }
+    });
+
+    public Task UpdateAsync(TicketRecord ticket) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = $"UPDATE Tickets SET {SetColumns} WHERE Id=@Id";
+            WriteParams(cmd, ticket);
+            Add(cmd, "@Id", ticket.Id);
+            cmd.ExecuteNonQuery();
+            AddEvent(ticket.Id, $"Updated: {ticket.Status}");
+        }
+    });
+
+    public Task<List<TicketRecord>> ListAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM Tickets ORDER BY SubmittedAtUtc DESC, Id DESC LIMIT 5000";
+            using var r = cmd.ExecuteReader();
+            var list = new List<TicketRecord>();
+            while (r.Read()) list.Add(Read(r));
+            return list;
+        }
+    });
+
+    public Task<TicketRecord?> GetAsync(long id) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM Tickets WHERE Id=@Id";
+            Add(cmd, "@Id", id);
+            using var r = cmd.ExecuteReader();
+            return r.Read() ? Read(r) : null;
+        }
+    });
+
+    public Task DeleteAsync(long id) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM Tickets WHERE Id=@Id; DELETE FROM TicketEvents WHERE TicketId=@Id;";
+            Add(cmd, "@Id", id);
+            cmd.ExecuteNonQuery();
+        }
+    });
+
+    public Task<bool> ExistsDuplicateAsync(string card, string account, string date, string trace) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"SELECT COUNT(1) FROM Tickets
+                WHERE CardNormalized=@Card AND AccountNormalized=@Account
+                  AND TransactionDate=@Date AND TraceNormalized=@Trace";
+            Add(cmd, "@Card", card);
+            Add(cmd, "@Account", account);
+            Add(cmd, "@Date", date);
+            Add(cmd, "@Trace", trace);
+            return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
+        }
+    });
+
+    public Task<Dictionary<string, int>> StatusCountsAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Status, COUNT(1) FROM Tickets GROUP BY Status";
+            using var r = cmd.ExecuteReader();
+            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            while (r.Read()) result[r.GetString(0)] = r.GetInt32(1);
+            return result;
+        }
+    });
+
+    private void AddEvent(long ticketId, string message)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "INSERT INTO TicketEvents (TicketId, AtUtc, Message) VALUES (@Id, @At, @Message)";
+        Add(cmd, "@Id", ticketId);
+        Add(cmd, "@At", DateTime.UtcNow.ToString("O"));
+        Add(cmd, "@Message", message);
+        cmd.ExecuteNonQuery();
+    }
+}

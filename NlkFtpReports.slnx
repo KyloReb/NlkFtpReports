@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="NlkFtpReports.Tests/NlkFtpReports.Tests.csproj" />
   <Project Path="NlkFtpReports/NlkFtpReports.csproj" />
 </Solution>

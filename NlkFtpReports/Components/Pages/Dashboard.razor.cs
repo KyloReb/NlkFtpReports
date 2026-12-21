@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.JSInterop;
 using Microsoft.Extensions.Options;
 using NlkFtpReports.Services;
 using NlkFtpReports.Models;
-using System.Text.RegularExpressions;
 
 namespace NlkFtpReports.Components.Pages;
 
@@ -15,6 +15,7 @@ public partial class Dashboard : IDisposable
     [Inject] private ILogger<Dashboard> Logger { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private ArchiveWatcherService ArchiveWatcher { get; set; } = null!;
+    [Inject] private NavigationManager Nav { get; set; } = null!;
 
     // ── Package list state ──
     private List<RarPackageInfo> _packages = new();
@@ -54,6 +55,11 @@ public partial class Dashboard : IDisposable
     private const int MaxTabs = 20;
     private bool _showTabMenu;
 
+    // ── Ticket feature ──
+    private bool _ticketDialogOpen;
+    private bool _pendingDeepLink;
+    private string? _deepLinkLine;
+
     // ── Toast state ──
     private readonly List<ToastMessage> _toasts = new();
     private int _toastCounter;
@@ -71,6 +77,67 @@ public partial class Dashboard : IDisposable
     {
         ArchiveWatcher.OnNewArchiveArrived += OnNewArchiveDetected;
         await RefreshPackages();
+        await TryOpenEvidenceLinkAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_pendingDeepLink || string.IsNullOrEmpty(_deepLinkLine)) return;
+        _pendingDeepLink = false;
+        var line = _deepLinkLine;
+        _deepLinkLine = null;
+        try { await JS.InvokeVoidAsync("fmcFind.goToLine", int.Parse(line), 0); }
+        catch (Exception ex) { Logger.LogWarning(ex, "Evidence deep-link goToLine failed"); }
+    }
+
+    /// <summary>
+    /// Opens the exact archive/entry/line linked from the ticket review page.
+    /// </summary>
+    private async Task TryOpenEvidenceLinkAsync()
+    {
+        var query = QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        if (!query.TryGetValue("archive", out var archiveValue) ||
+            !query.TryGetValue("entry", out var entryValue))
+            return;
+
+        var pkg = _packages.FirstOrDefault(p =>
+            string.Equals(p.FullPath, archiveValue.ToString(), StringComparison.OrdinalIgnoreCase));
+        if (pkg == null)
+        {
+            ShowToast("The archive referenced by this ticket is no longer available", "warning");
+            return;
+        }
+
+        await SelectPackage(pkg);
+        var entry = _expandedEntries?.FirstOrDefault(e =>
+            string.Equals(e.Key, entryValue.ToString(), StringComparison.OrdinalIgnoreCase));
+        if (entry == null)
+        {
+            ShowToast("The report file referenced by this ticket is no longer available", "warning");
+            return;
+        }
+
+        await SelectEntry(entry);
+
+        if (query.TryGetValue("line", out var lineValue) &&
+            int.TryParse(lineValue, out var line) && line > 0)
+        {
+            _pendingDeepLink = true;
+            _deepLinkLine = line.ToString();
+            StateHasChanged();
+        }
+    }
+
+    private void OpenTicketDialog()
+    {
+        _ticketDialogOpen = true;
+        StateHasChanged();
+    }
+
+    private void CloseTicketDialog()
+    {
+        _ticketDialogOpen = false;
+        StateHasChanged();
     }
 
     public void Dispose()
@@ -756,17 +823,10 @@ public partial class Dashboard : IDisposable
         _ => $"{bytes / (1024.0 * 1024):F1} MB"
     };
 
-    private static DateTime GetSortDate(RarPackageInfo pkg)
-    {
-        var match = Regex.Match(pkg.FileName, @"(\d{2})-(\d{2})-(\d{4})");
-        if (match.Success)
-        {
-            var dateStr = $"{match.Groups[3].Value}-{match.Groups[1].Value}-{match.Groups[2].Value}";
-            if (DateTime.TryParse(dateStr, out var parsed))
-                return parsed;
-        }
-        return pkg.LastModified;
-    }
+    private static DateTime GetSortDate(RarPackageInfo pkg) =>
+        ArchiveDateParser.TryParseFileNameDate(pkg.FileName, out var parsed)
+            ? parsed
+            : pkg.LastModified;
 
     // ── Nested types ──
     private class ToastMessage
