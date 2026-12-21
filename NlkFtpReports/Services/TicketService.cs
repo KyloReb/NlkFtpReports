@@ -212,6 +212,10 @@ public class TicketService
             await VerifyAndApplyAsync(record, item, default);
         }
 
+        // Reprocessing can change the mapped values (e.g. auto-filled
+        // identifiers), so an already-sent ticket must refresh its row.
+        if (record.SheetSent) record.SheetDirty = true;
+
         await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
         await _db.UpdateAsync(record);
         await SendToSheetIfNeededAsync(record);
@@ -267,6 +271,11 @@ public class TicketService
     {
         if (!_sheet.IsConfigured) return;
         if (record.SheetSent && !record.SheetDirty) return;
+        if (record.SheetSent && record.SheetRow == 0)
+        {
+            _logger.LogWarning("Cannot update sheet row for ticket {TicketId}: no recorded row", record.Id);
+            return;
+        }
         if (record.Status is not (TicketStatus.Verified or TicketStatus.NeedsReview or TicketStatus.NotFound))
             return;
 
