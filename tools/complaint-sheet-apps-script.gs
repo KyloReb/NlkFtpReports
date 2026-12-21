@@ -7,12 +7,15 @@ const SETUP_TOKEN = 'nlk-setup-2027';
 function findHeaderRow_(sheet) {
   const last = Math.max(1, sheet.getLastRow());
   const values = sheet.getRange(1, 2, last, 13).getValues();
-  let header = 1;
   for (let i = 0; i < values.length; i++) {
-    const text = values[i].join(' ').toLowerCase();
-    if (text.includes('trace') || text.includes('amount') || text.includes('advised bank')) header = i + 1;
+    const trace = String(values[i][1] || '').toLowerCase();
+    const amount = String(values[i][3] || '').toLowerCase();
+    const advised = String(values[i][9] || '').toLowerCase();
+    const hits = [trace, amount, advised].filter(v =>
+      v.includes('trace') || v.includes('amount') || v.includes('advised')).length;
+    if (hits >= 2) return i + 1;
   }
-  return header;
+  return 0;
 }
 
 function findWorkbook_(year) {
@@ -52,7 +55,10 @@ function setup() {
   const ss = findWorkbook_(2027);
   const sheet = ss.getSheetByName(SHEET_NAME);
   const headerRow = findHeaderRow_(sheet);
+  if (!headerRow) throw new Error('Header row not found in ' + SHEET_NAME);
   const header = sheet.getRange(headerRow, 1, 1, 14).getValues()[0];
+  const max = sheet.getMaxRows();
+  if (max > headerRow) sheet.getRange(headerRow + 1, 1, max - headerRow, 14).clearContent();
   return {
     ok: true, v: 3, fileId: ss.getId(), url: ss.getUrl(),
     headerRow: headerRow, firstDataRow: headerRow + 1, header: header
