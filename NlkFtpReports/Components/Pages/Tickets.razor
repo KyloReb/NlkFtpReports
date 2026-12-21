@@ -106,78 +106,128 @@
 
     @if (_selected != null)
     {
-        <div class="tk-evidence">
-            <div class="tk-evidence-head">
-                <div>
-                    <strong>Evidence — Ticket #@_selected.Id</strong>
-                    <span class="tk-evidence-sub">
-                        @_selected.SourceEntry
-                        @if (!string.IsNullOrWhiteSpace(_selected.SourceArchive))
-                        {
-                            <text> in @System.IO.Path.GetFileName(_selected.SourceArchive)</text>
-                        }
-                        @if (_selected.LineNumber > 0)
-                        {
-                            <text> · line @_selected.LineNumber</text>
-                        }
-                    </span>
-                </div>
-                <span class="tk-evidence-meta">
-                    @_selected.MatchBasis · @_selected.Confidence
+        <div class="tk-evidence-summary">
+            <div>
+                <strong>Ticket #@_selected.Id</strong>
+                <span class="tk-evidence-sub">
+                    @_selected.MatchBasis · @_selected.Confidence · @_selected.Status
                     @if (_selected.VerifiedAtUtc.HasValue)
                     {
                         <text> · verified @_selected.VerifiedAtUtc.Value.ToLocalTime().ToString("dd-MM-yyyy HH:mm:ss")</text>
                     }
                 </span>
             </div>
-
             @if (!string.IsNullOrWhiteSpace(_selected.ReviewReason))
             {
                 <div class="tk-review-note">@ReviewNote(_selected)</div>
             }
-
-            @if (!string.IsNullOrWhiteSpace(_selected.MatchedLine))
-            {
-                <div class="tk-proof">
-                    @if (_showContext && !string.IsNullOrWhiteSpace(_selected.ContextBefore))
-                    {
-                        <pre class="tk-context">@_selected.ContextBefore</pre>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(_selected.HeaderLine))
-                    {
-                        <pre class="tk-header">@_selected.HeaderLine</pre>
-                    }
-                    <pre class="tk-matched">@HighlightedLine(_selected.MatchedLine)</pre>
-                    @if (_showContext && !string.IsNullOrWhiteSpace(_selected.ContextAfter))
-                    {
-                        <pre class="tk-context">@_selected.ContextAfter</pre>
-                    }
-                </div>
-            }
-            else
-            {
-                <div class="tk-no-proof">
-                    @(_selected.FailureReason ?? "No transaction line was found for this ticket.")
-                </div>
-            }
-
-            @if (!string.IsNullOrWhiteSpace(_selected.EntryHash))
-            {
-                <div class="tk-hash">Source entry SHA-256: <code>@_selected.EntryHash</code></div>
-            }
-
             <div class="tk-evidence-actions">
-                <button class="tk-btn primary" @onclick="OpenInViewerAsync"
-                        disabled="@(string.IsNullOrWhiteSpace(_selected.SourceArchive) || string.IsNullOrWhiteSpace(_selected.SourceEntry) || _selected.LineNumber <= 0)">
-                    Open in viewer
-                </button>
-                <button class="tk-btn ghost" @onclick="CopyEvidenceAsync">Copy evidence</button>
                 <button class="tk-btn ghost" @onclick="() => _showContext = !_showContext">
                     @(_showContext ? "Hide context" : "Show context")
                 </button>
                 <button class="tk-btn ghost" @onclick="ReprocessAsync" disabled="@_busy">Reprocess</button>
             </div>
         </div>
+
+        @if (FileGroups.Count > 0)
+        {
+            <div class="tk-evidence-count">
+                Showing @FileGroups.Count file(s) / @_evidences.Take(50).Count() line(s) of @_evidences.Count found
+            </div>
+            @foreach (var group in FileGroups)
+            {
+                <div class="tk-evidence">
+                    <div class="tk-evidence-head">
+                        <div>
+                            <strong>@group.Lines[0].Kind — @group.FileName</strong>
+                            <span class="tk-evidence-sub">
+                                @group.SourceEntry in @group.Archive · @group.Lines.Count line(s)
+                                @if (group.Lines.Any(l => l.IsPrimary))
+                                {
+                                    <text> · primary</text>
+                                }
+                                @if (group.Lines.Any(l => l.IsDefault))
+                                {
+                                    <text> · auto-opened</text>
+                                }
+                            </span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(group.Lines[0].ReviewReason))
+                        {
+                            <span class="tk-evidence-meta">@group.Lines[0].ReviewReason</span>
+                        }
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(group.Lines[0].HeaderLine))
+                    {
+                        <pre class="tk-header">@group.Lines[0].HeaderLine</pre>
+                    }
+
+                    @foreach (var ev in group.Lines)
+                    {
+                        <div class="tk-proof">
+                            <div class="tk-line-label">line @ev.LineNumber</div>
+                            @if (_showContext && !string.IsNullOrWhiteSpace(ev.ContextBefore))
+                            {
+                                <pre class="tk-context">@ev.ContextBefore</pre>
+                            }
+                            <pre class="tk-matched">@HighlightedLine(ev.MatchedLine, ev)</pre>
+                            @if (_showContext && !string.IsNullOrWhiteSpace(ev.ContextAfter))
+                            {
+                                <pre class="tk-context">@ev.ContextAfter</pre>
+                            }
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(group.Lines[0].EntryHash))
+                    {
+                        <div class="tk-hash"
+                             title="Fingerprint of the report file at verification time — use it to confirm the source has not changed.">
+                            Source entry SHA-256: <code>@group.Lines[0].EntryHash</code>
+                        </div>
+                    }
+
+                    <div class="tk-evidence-actions">
+                        <button class="tk-btn primary" @onclick="() => OpenInViewerAsync(group)"
+                                disabled="@(string.IsNullOrWhiteSpace(group.Lines[0].SourceArchive) || string.IsNullOrWhiteSpace(group.SourceEntry) || group.Lines[0].LineNumber <= 0)">
+                            Open in viewer
+                        </button>
+                        <button class="tk-btn ghost" @onclick="() => CopyFileEvidenceAsync(group)">Copy evidence</button>
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="tk-evidence">
+                <div class="tk-evidence-head">
+                    <div>
+                        <strong>Evidence — Ticket #@_selected.Id</strong>
+                        <span class="tk-evidence-sub">
+                            @_selected.SourceEntry in @System.IO.Path.GetFileName(_selected.SourceArchive ?? "") · line @_selected.LineNumber
+                        </span>
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_selected.MatchedLine))
+                {
+                    <div class="tk-proof">
+                        @if (!string.IsNullOrWhiteSpace(_selected.HeaderLine))
+                        {
+                            <pre class="tk-header">@_selected.HeaderLine</pre>
+                        }
+                        <pre class="tk-matched">@HighlightedLine(_selected.MatchedLine)</pre>
+                    </div>
+                }
+                else
+                {
+                    <div class="tk-no-proof">@(_selected.FailureReason ?? "No transaction line was found for this ticket.")</div>
+                }
+                <div class="tk-evidence-actions">
+                    <button class="tk-btn primary" @onclick="() => OpenInViewerAsync()">Open in viewer</button>
+                    <button class="tk-btn ghost" @onclick="() => CopyEvidenceAsync()">Copy evidence</button>
+                </div>
+            </div>
+        }
     }
 </div>
 

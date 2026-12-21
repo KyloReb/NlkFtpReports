@@ -13,6 +13,32 @@
         dashes between digits are ignored — just like the viewer search bar.
     </p>
 
+    <div class="tk-entry-toggle">
+        <button type="button" class="tk-mode @(_pasteMode ? "" : "active")"
+                @onclick="() => SetPasteMode(false)">Manual entry</button>
+        <button type="button" class="tk-mode @(_pasteMode ? "active" : "")"
+                @onclick="() => SetPasteMode(true)">Paste text</button>
+    </div>
+
+    @if (_pasteMode)
+    {
+        <div class="tk-paste-box">
+            <textarea class="tk-paste" @bind="_pasteText" rows="8"
+                      placeholder="Paste a complaint here. Separate multiple complaints with a blank line.&#10;&#10;Card number: 4895 0416 0185 6812&#10;Account number: 003400555554&#10;Date: December 15, 2026"></textarea>
+            <div class="tk-paste-actions">
+                <button type="button" class="tk-btn ghost" @onclick="ParsePastedText">Parse into tickets</button>
+                @if (_parseMessage != null)
+                {
+                    <span class="tk-parse-message">@_parseMessage</span>
+                }
+            </div>
+            @if (_parseError != null)
+            {
+                <div class="tk-error">@_parseError</div>
+            }
+        </div>
+    }
+
     <div class="tk-rows">
         @for (var i = 0; i < _rows.Count; i++)
         {
@@ -26,6 +52,10 @@
                         <button class="tk-remove" @onclick="() => RemoveRow(index)">Remove</button>
                     }
                 </div>
+                @if (!string.IsNullOrWhiteSpace(row.ReferenceText))
+                {
+                    <div class="tk-reference"><pre>@row.ReferenceText</pre></div>
+                }
                 <div class="tk-grid">
                     <label class="tk-field">
                         <span class="tk-label">Card number <em>(preferred)</em></span>

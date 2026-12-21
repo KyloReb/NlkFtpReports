@@ -9,7 +9,7 @@ namespace NlkFtpReports.Services;
 /// All access is serialized through one lock; this is a small single-user
 /// LAN tool, so a shared connection is simpler and safe.
 /// </summary>
-public class TicketDb
+public class TicketDb : IDisposable
 {
     private readonly string _connectionString;
     private readonly string _dbPath;
@@ -33,7 +33,8 @@ public class TicketDb
         {
             DataSource = _dbPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared
+            Cache = SqliteCacheMode.Shared,
+            Pooling = false
         }.ToString();
 
         _connection = new SqliteConnection(_connectionString);
@@ -43,10 +44,13 @@ public class TicketDb
             Execute("PRAGMA journal_mode=WAL;");
             Execute("PRAGMA synchronous=NORMAL;");
             CreateSchema();
+            EnsureEvidenceColumns();
         }
     }
 
     public string DatabasePath => _dbPath;
+
+    public void Dispose() => _connection.Dispose();
 
     private void CreateSchema()
     {
@@ -89,7 +93,42 @@ public class TicketDb
                 AtUtc    TEXT NOT NULL,
                 Message  TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS TicketEvidences (
+                Id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                TicketId      INTEGER NOT NULL,
+                LineNumber    INTEGER NOT NULL DEFAULT 0,
+                MatchedLine   TEXT NOT NULL DEFAULT '',
+                HeaderLine    TEXT NOT NULL DEFAULT '',
+                ContextBefore TEXT NOT NULL DEFAULT '',
+                ContextAfter  TEXT NOT NULL DEFAULT '',
+                SourceArchive TEXT NOT NULL DEFAULT '',
+                SourceEntry   TEXT NOT NULL DEFAULT '',
+                EntryHash     TEXT NOT NULL DEFAULT '',
+                Kind          TEXT NOT NULL DEFAULT 'Verified',
+                ReviewReason  TEXT NOT NULL DEFAULT '',
+                IsPrimary     INTEGER NOT NULL DEFAULT 0,
+                IsDefault     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS IX_Evidence_Ticket ON TicketEvidences(TicketId);
         ");
+    }
+
+    /// <summary>Adds columns introduced after the first release, if missing.</summary>
+    private void EnsureEvidenceColumns()
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "PRAGMA table_info(TicketEvidences)";
+        using var reader = cmd.ExecuteReader();
+        var hasIsDefault = false;
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), "IsDefault", StringComparison.OrdinalIgnoreCase))
+                hasIsDefault = true;
+        }
+        reader.Close();
+        if (!hasIsDefault)
+            Execute("ALTER TABLE TicketEvidences ADD COLUMN IsDefault INTEGER NOT NULL DEFAULT 0");
     }
 
     private void Execute(string sql)
@@ -261,9 +300,77 @@ public class TicketDb
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "DELETE FROM Tickets WHERE Id=@Id; DELETE FROM TicketEvents WHERE TicketId=@Id;";
+            cmd.CommandText = "DELETE FROM Tickets WHERE Id=@Id; DELETE FROM TicketEvents WHERE TicketId=@Id; DELETE FROM TicketEvidences WHERE TicketId=@Id;";
             Add(cmd, "@Id", id);
             cmd.ExecuteNonQuery();
+        }
+    });
+
+    public Task ReplaceEvidencesAsync(long ticketId, IEnumerable<TicketEvidence> evidences) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM TicketEvidences WHERE TicketId=@Id";
+            Add(cmd, "@Id", ticketId);
+            cmd.ExecuteNonQuery();
+
+            foreach (var e in evidences)
+            {
+                using var insert = _connection.CreateCommand();
+                insert.CommandText = @"INSERT INTO TicketEvidences
+                    (TicketId, LineNumber, MatchedLine, HeaderLine, ContextBefore, ContextAfter,
+                     SourceArchive, SourceEntry, EntryHash, Kind, ReviewReason, IsPrimary, IsDefault)
+                    VALUES (@TicketId, @LineNumber, @MatchedLine, @HeaderLine, @ContextBefore,
+                            @ContextAfter, @SourceArchive, @SourceEntry, @EntryHash,
+                            @Kind, @ReviewReason, @IsPrimary, @IsDefault)";
+                Add(insert, "@TicketId", ticketId);
+                Add(insert, "@LineNumber", e.LineNumber);
+                Add(insert, "@MatchedLine", e.MatchedLine);
+                Add(insert, "@HeaderLine", e.HeaderLine);
+                Add(insert, "@ContextBefore", e.ContextBefore);
+                Add(insert, "@ContextAfter", e.ContextAfter);
+                Add(insert, "@SourceArchive", e.SourceArchive);
+                Add(insert, "@SourceEntry", e.SourceEntry);
+                Add(insert, "@EntryHash", e.EntryHash);
+                Add(insert, "@Kind", e.Kind);
+                Add(insert, "@ReviewReason", e.ReviewReason);
+                Add(insert, "@IsPrimary", e.IsPrimary ? 1 : 0);
+                Add(insert, "@IsDefault", e.IsDefault ? 1 : 0);
+                insert.ExecuteNonQuery();
+            }
+        }
+    });
+
+    public Task<List<TicketEvidence>> GetEvidencesAsync(long ticketId) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"SELECT * FROM TicketEvidences WHERE TicketId=@Id
+                                ORDER BY IsPrimary DESC, LineNumber";
+            Add(cmd, "@Id", ticketId);
+            using var r = cmd.ExecuteReader();
+            var list = new List<TicketEvidence>();
+            while (r.Read())
+            {
+                list.Add(new TicketEvidence
+                {
+                    LineNumber = r.GetInt32(r.GetOrdinal("LineNumber")),
+                    MatchedLine = Str(r, "MatchedLine"),
+                    HeaderLine = Str(r, "HeaderLine"),
+                    ContextBefore = Str(r, "ContextBefore"),
+                    ContextAfter = Str(r, "ContextAfter"),
+                    SourceArchive = Str(r, "SourceArchive"),
+                    SourceEntry = Str(r, "SourceEntry"),
+                    EntryHash = Str(r, "EntryHash"),
+                    Kind = Str(r, "Kind"),
+                    ReviewReason = Str(r, "ReviewReason"),
+                    IsPrimary = r.GetInt32(r.GetOrdinal("IsPrimary")) == 1,
+                    IsDefault = r.GetInt32(r.GetOrdinal("IsDefault")) == 1
+                });
+            }
+            return list;
         }
     });
 

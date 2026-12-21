@@ -94,9 +94,9 @@ flowchart LR
 | **Theme toggle** | Dark/light mode persisted to localStorage |
 | **NLK_REPORTS_EMV pin** | Priority folder sorted to top of file tree |
 | **BIN lookup** | A find query with 6+ digits shows the issuing bank, mnemonic and card type in a badge; data is a local CSV generated from the BancNet sheet |
-| **Ticket submission** | Quick Links → Submit Ticket. Enter card (preferred) or account, date picker and optional trace; submit several at once. All non-digit characters in numbers are ignored, exactly like the viewer find bar; masked cards like `****8725` match trailing digits |
-| **Transaction verification** | Card-led lookup across archives near the entered date (±3 days by default, closest first). Account is used only when no card was supplied; a card that fails never silently falls back, but an account candidate is shown for review |
-| **Processed tickets** | `/tickets` — filterable table plus stored evidence: verbatim matched line, report header, ±2 context lines, line number, source archive/entry, SHA-256 hash and verification time. "Open in viewer" jumps to the exact line; **Submit Ticket** reuses the same dialog as the viewer, CSV export and reprocess included |
+| **Ticket submission** | Quick Links → Submit Ticket. Enter card (preferred) or account, date picker and optional trace, or switch to **Paste text** and paste complaint blocks (blank line between complaints). Each block becomes an editable row; non-digit characters in numbers are ignored, exactly like the viewer find bar; masked cards like `****8725` match trailing digits |
+| **Transaction verification** | Card-led lookup across archives near the entered date (±3 days by default, closest first). Reports matching `AutoOpenPatterns` are checked **first**, with the remaining reports as fallback. Account is used only when no card was supplied; a card that fails never silently falls back, but an account candidate is shown for review |
+| **Processed tickets** | `/tickets` — filterable table plus stored evidence: **all** matched lines (up to 50 shown), grouped one card per report file titled with the file name, auto-opened DATR reports first and lines in order. Each card shows the verbatim lines, report header, ±2 context, source archive/entry, SHA-256 fingerprint and verification time; "Open in viewer" opens the exact file and highlights the exact line. **Submit Ticket** reuses the viewer dialog; CSV export and reprocess included. Deleting a ticket removes its evidence and fingerprints |
 
 ### Ticket storage and verification notes
 

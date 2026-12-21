@@ -59,6 +59,7 @@ public partial class Dashboard : IDisposable
     private bool _ticketDialogOpen;
     private bool _pendingDeepLink;
     private string? _deepLinkLine;
+    private int? _evidenceLine;
 
     // ── Toast state ──
     private readonly List<ToastMessage> _toasts = new();
@@ -86,8 +87,8 @@ public partial class Dashboard : IDisposable
         _pendingDeepLink = false;
         var line = _deepLinkLine;
         _deepLinkLine = null;
-        try { await JS.InvokeVoidAsync("fmcFind.goToLine", int.Parse(line), 0); }
-        catch (Exception ex) { Logger.LogWarning(ex, "Evidence deep-link goToLine failed"); }
+        try { await JS.InvokeVoidAsync("fmcFind.goToEvidenceLine", int.Parse(line), 0); }
+        catch (Exception ex) { Logger.LogWarning(ex, "Evidence deep-link goToEvidenceLine failed"); }
     }
 
     /// <summary>
@@ -109,21 +110,34 @@ public partial class Dashboard : IDisposable
         }
 
         await SelectPackage(pkg);
+        var requestedKey = entryValue.ToString();
         var entry = _expandedEntries?.FirstOrDefault(e =>
-            string.Equals(e.Key, entryValue.ToString(), StringComparison.OrdinalIgnoreCase));
+            string.Equals(e.Key, requestedKey, StringComparison.OrdinalIgnoreCase));
+
+        // The stored key comes from extracted files; listing keys can differ
+        // slightly. Fall back to the file name before giving up.
+        if (entry == null && !string.IsNullOrEmpty(requestedKey))
+        {
+            var fileName = Path.GetFileName(requestedKey.Replace('\\', '/'));
+            entry = _expandedEntries?.FirstOrDefault(e =>
+                string.Equals(Path.GetFileName(e.Key.Replace('\\', '/')),
+                    fileName, StringComparison.OrdinalIgnoreCase));
+        }
+
         if (entry == null)
         {
-            ShowToast("The report file referenced by this ticket is no longer available", "warning");
+            ShowToast("Evidence file not found in this archive — showing the date's default report instead", "warning");
             return;
         }
 
         await SelectEntry(entry);
 
         if (query.TryGetValue("line", out var lineValue) &&
-            int.TryParse(lineValue, out var line) && line > 0)
+            int.TryParse(lineValue.ToString(), out var line) && line > 0)
         {
             _pendingDeepLink = true;
             _deepLinkLine = line.ToString();
+            _evidenceLine = line;
             StateHasChanged();
         }
     }
@@ -460,14 +474,8 @@ public partial class Dashboard : IDisposable
         foreach (var pattern in patterns)
         {
             var candidates = _expandedEntries
-                .Where(e => e.IsTextFile
-                    && e.Key.Contains(@"\" + pattern.Folder, StringComparison.OrdinalIgnoreCase))
+                .Where(e => e.IsTextFile && AutoOpenPatternMatcher.Matches(e.Key, pattern))
                 .ToList();
-
-            if (!string.IsNullOrEmpty(pattern.SubFolder))
-                candidates = candidates
-                    .Where(e => e.Key.Contains(@"\" + pattern.SubFolder + @"\", StringComparison.OrdinalIgnoreCase))
-                    .ToList();
 
             foreach (var prefix in pattern.Prefixes)
             {

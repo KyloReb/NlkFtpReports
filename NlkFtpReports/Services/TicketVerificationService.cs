@@ -9,6 +9,7 @@ namespace NlkFtpReports.Services;
 /// Verifies tickets against transaction rows in date-scoped archives.
 /// Card number is the primary key; account number is used only when no card
 /// was entered (or surfaced as a review candidate when a card fails).
+/// Reports matching NlkFtpSettings.AutoOpenPatterns are checked first.
 /// </summary>
 public class TicketVerificationService
 {
@@ -29,6 +30,8 @@ public class TicketVerificationService
     private sealed record Candidate(
         TransactionRow Row, string Line, int LineNumber, string Header,
         string Before, string After, string Hash, string ArchivePath, string EntryKey);
+
+    private sealed record Match(Candidate Candidate, Confidence Confidence, string Reason);
 
     public async Task<TicketVerificationResult> VerifyAsync(
         TicketSubmitItem item, CancellationToken ct = default)
@@ -53,7 +56,10 @@ public class TicketVerificationService
         .OrderBy(p => Math.Abs((GetPackageDate(p).Date - ticketDate).TotalDays))
         .ToList();
 
+        var patterns = _settings.Value.AutoOpenPatterns ?? new List<AutoOpenPattern>();
         var allCandidates = new List<Candidate>();
+        var verified = new List<Match>();
+        var needsReview = new List<Match>();
         var archivesScanned = 0;
         var reportsScanned = 0;
         var rowsScanned = 0;
@@ -102,70 +108,88 @@ public class TicketVerificationService
             }
 
             allCandidates.AddRange(packageCandidates);
-            var scope = $"{archivesScanned} archives, {reportsScanned} reports, {rowsScanned} rows";
 
-            // ── Card-led verification (primary) ──
-            if (card.Digits.Length > 0)
+            // Default auto-opened reports first; other reports only afterwards.
+            foreach (var c in packageCandidates.OrderByDescending(c =>
+                         AutoOpenPatternMatcher.IsDefault(c.EntryKey, patterns)))
             {
-                var cardMatches = packageCandidates
-                    .Where(c => IdentifierNormalizer.Matches(c.Row.Card, card)).ToList();
-
-                foreach (var c in cardMatches)
+                if (card.Digits.Length > 0)
                 {
+                    if (!IdentifierNormalizer.Matches(c.Row.Card, card)) continue;
+
                     if (trace.Digits.Length > 0 &&
                         !IdentifierNormalizer.Matches(c.Row.Trace, trace))
                     {
-                        return Build(c, TicketStatus.NeedsReview, MatchBasis.Card,
-                            Confidence.Medium, "TraceMismatch", scope);
+                        needsReview.Add(new Match(c, Confidence.Medium, "TraceMismatch"));
+                        continue;
                     }
 
                     if (account.Digits.Length > 0 &&
                         !IdentifierNormalizer.Matches(c.Row.Account, account))
                     {
-                        return Build(c, TicketStatus.NeedsReview, MatchBasis.Card,
-                            Confidence.Medium, "AccountConflict", scope);
+                        needsReview.Add(new Match(c, Confidence.Medium, "AccountConflict"));
+                        continue;
                     }
 
                     var confidence = card.IsMasked || trace.Digits.Length == 0
                         ? Confidence.Medium : Confidence.High;
                     var reason = card.IsMasked ? "MaskedCard" : "";
-                    return Build(c, TicketStatus.Verified, MatchBasis.Card,
-                        confidence, reason, scope);
+                    verified.Add(new Match(c, confidence, reason));
                 }
-            }
-            // ── Account-led verification (fallback, only when no card) ──
-            else if (account.Digits.Length > 0)
-            {
-                var accountMatches = packageCandidates
-                    .Where(c => IdentifierNormalizer.Matches(c.Row.Account, account)).ToList();
-
-                foreach (var c in accountMatches)
+                else if (account.Digits.Length > 0)
                 {
+                    if (!IdentifierNormalizer.Matches(c.Row.Account, account)) continue;
+
                     if (trace.Digits.Length > 0 &&
                         !IdentifierNormalizer.Matches(c.Row.Trace, trace))
                     {
-                        return Build(c, TicketStatus.NeedsReview, MatchBasis.Account,
-                            Confidence.Low, "TraceMismatch", scope);
+                        needsReview.Add(new Match(c, Confidence.Low, "TraceMismatch"));
+                        continue;
                     }
 
                     var confidence = trace.Digits.Length > 0 ? Confidence.Medium : Confidence.Low;
-                    return Build(c, TicketStatus.Verified, MatchBasis.Account,
-                        confidence, "AccountBased", scope);
+                    verified.Add(new Match(c, confidence, "AccountBased"));
                 }
+            }
+
+            var scope = $"{archivesScanned} archives, {reportsScanned} reports, {rowsScanned} rows";
+
+            // A verified row in a default report is authoritative — stop early.
+            if (verified.Any(v => AutoOpenPatternMatcher.IsDefault(v.Candidate.EntryKey, patterns)))
+            {
+                return Build(verified, TicketStatus.Verified, MatchBasisFor(card), scope, patterns);
             }
         }
 
         var finalScope = $"{archivesScanned} archives, {reportsScanned} reports, {rowsScanned} rows";
 
+        if (verified.Count > 0)
+            return Build(verified, TicketStatus.Verified, MatchBasisFor(card), finalScope, patterns);
+
+        if (needsReview.Count > 0)
+            return Build(needsReview, TicketStatus.NeedsReview, MatchBasisFor(card), finalScope, patterns);
+
         // A card was supplied but no card row matched — never silently fall
-        // back to account, but surface an account-based candidate for review.
+        // back to account, but surface account-based candidates for review.
         if (card.Digits.Length > 0 && account.Digits.Length > 0)
         {
-            var candidate = allCandidates.FirstOrDefault(c =>
-                IdentifierNormalizer.Matches(c.Row.Account, account));
-            if (candidate != null)
-                return Build(candidate, TicketStatus.NeedsReview, MatchBasis.Account,
-                    Confidence.Low, "AccountCandidate", finalScope);
+            var accountMatches = allCandidates
+                .Where(c => AutoOpenPatternMatcher.IsDefault(c.EntryKey, patterns))
+                .Where(c => IdentifierNormalizer.Matches(c.Row.Account, account))
+                .Select(c => new Match(c, Confidence.Low, "AccountCandidate"))
+                .ToList();
+
+            if (accountMatches.Count == 0)
+            {
+                accountMatches = allCandidates
+                    .Where(c => IdentifierNormalizer.Matches(c.Row.Account, account))
+                    .Select(c => new Match(c, Confidence.Low, "AccountCandidate"))
+                    .ToList();
+            }
+
+            if (accountMatches.Count > 0)
+                return Build(accountMatches, TicketStatus.NeedsReview, MatchBasis.Account,
+                    finalScope, patterns);
         }
 
         _logger.LogInformation("No transaction found for ticket date {Date} (window ±{Window}d)",
@@ -181,24 +205,54 @@ public class TicketVerificationService
         };
     }
 
+    private static MatchBasis MatchBasisFor(NormalizedIdentifier card) =>
+        card.Digits.Length > 0 ? MatchBasis.Card : MatchBasis.Account;
+
     private static TicketVerificationResult Build(
-        Candidate c, TicketStatus status, MatchBasis basis,
-        Confidence confidence, string reason, string scope) => new()
+        List<Match> matches, TicketStatus status, MatchBasis basis,
+        string scope, IReadOnlyList<AutoOpenPattern> patterns)
     {
-        Status = status,
-        MatchBasis = basis,
-        Confidence = confidence,
-        ReviewReason = reason,
-        MatchedLine = c.Line,
-        LineNumber = c.LineNumber,
-        HeaderLine = c.Header,
-        ContextBefore = c.Before,
-        ContextAfter = c.After,
-        EntryHash = c.Hash,
-        SourceArchive = c.ArchivePath,
-        SourceEntry = c.EntryKey,
-        SearchedScopes = scope
-    };
+        var ordered = matches
+            .OrderByDescending(m => AutoOpenPatternMatcher.IsDefault(m.Candidate.EntryKey, patterns))
+            .ThenByDescending(m => (int)m.Confidence)
+            .ThenBy(m => m.Candidate.LineNumber)
+            .ToList();
+
+        var best = ordered[0];
+        var evidences = ordered.Select(m => new TicketEvidence
+        {
+            LineNumber = m.Candidate.LineNumber,
+            MatchedLine = m.Candidate.Line,
+            HeaderLine = m.Candidate.Header,
+            ContextBefore = m.Candidate.Before,
+            ContextAfter = m.Candidate.After,
+            SourceArchive = m.Candidate.ArchivePath,
+            SourceEntry = m.Candidate.EntryKey,
+            EntryHash = m.Candidate.Hash,
+            Kind = status.ToString(),
+            ReviewReason = m.Reason,
+            IsPrimary = ReferenceEquals(m, best),
+            IsDefault = AutoOpenPatternMatcher.IsDefault(m.Candidate.EntryKey, patterns)
+        }).ToList();
+
+        return new TicketVerificationResult
+        {
+            Status = status,
+            MatchBasis = basis,
+            Confidence = best.Confidence,
+            ReviewReason = best.Reason,
+            MatchedLine = best.Candidate.Line,
+            LineNumber = best.Candidate.LineNumber,
+            HeaderLine = best.Candidate.Header,
+            ContextBefore = best.Candidate.Before,
+            ContextAfter = best.Candidate.After,
+            EntryHash = best.Candidate.Hash,
+            SourceArchive = best.Candidate.ArchivePath,
+            SourceEntry = best.Candidate.EntryKey,
+            SearchedScopes = scope,
+            Evidences = evidences
+        };
+    }
 
     private static DateTime GetPackageDate(RarPackageInfo pkg) =>
         ArchiveDateParser.TryParseFileNameDate(pkg.FileName, out var parsed)

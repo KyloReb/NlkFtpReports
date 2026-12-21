@@ -80,6 +80,27 @@
                 content.scrollTop = Math.max(0, target - content.clientHeight / 3);
                 } catch(e) {}
             },
+            goToEvidenceLine: function (lineNum, panelIndex) {
+                window.fmcFind.goToLine(lineNum, panelIndex);
+                var selector = 'span.ln[data-line="' + lineNum + '"]';
+                var tries = 0;
+                var attempt = function () {
+                    var content = window.fmcFind._panel(panelIndex);
+                    var el = content && content.querySelector(selector);
+                    if (!el) {
+                        if (tries++ < 40) setTimeout(attempt, 150);
+                        return;
+                    }
+                    // Re-query after each render: Blazor reuses the <span> node
+                    // when the virtual line window changes.
+                    el.classList.add('evidence-hit');
+                    setTimeout(function () {
+                        var current = content.querySelector(selector);
+                        if (current) current.classList.remove('evidence-hit');
+                    }, 4000);
+                };
+                setTimeout(attempt, 80);
+            },
             getScrollPos: function (panelIndex) {
                 try {
                 var content = window.fmcFind._panel(panelIndex);

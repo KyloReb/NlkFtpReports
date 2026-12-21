@@ -43,6 +43,11 @@ public partial class ViewerPanel : IDisposable
     [Parameter] public EventCallback OnToggleWrap { get; set; }
     [Parameter] public EventCallback OnSubmitTicket { get; set; }
 
+    /// <summary>Line to reveal when opened from a ticket's evidence.</summary>
+    [Parameter] public int? EvidenceLine { get; set; }
+
+    private int? _previousEvidenceLine;
+
     /// <summary>
     /// Hoisted to Dashboard so split view (two ViewerPanels) still shows one dialog.
     /// </summary>
@@ -110,7 +115,10 @@ public partial class ViewerPanel : IDisposable
             _scrollLine = 0;
             _totalLines = newContent != null ? Find.LinesFor(newContent).Length : 0;
             _scrollPercent = 0;
-            _visibleStart = 1;
+            _visibleStart = EvidenceLine is > 0
+                ? Math.Max(1, EvidenceLine.Value - Overscan)
+                : 1;
+            _scrollLine = EvidenceLine ?? 0;
             _pendingMeasure = true;
             if (!string.IsNullOrEmpty(Find.Text))
                 Find.OnTabChanged(newContent);
@@ -119,6 +127,14 @@ public partial class ViewerPanel : IDisposable
             _pendingMeasure = true;
         _previousZoom = ZoomLevel;
         _previousWrap = WrapText;
+
+        if (_previousEvidenceLine != EvidenceLine && EvidenceLine is > 0)
+        {
+            _visibleStart = Math.Max(1, EvidenceLine.Value - Overscan);
+            _scrollLine = EvidenceLine.Value;
+            _pendingMeasure = true;
+        }
+        _previousEvidenceLine = EvidenceLine;
 
         _previousTabKey = newKey;
         _previousContent = newContent;

@@ -27,7 +27,7 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 | `MainLayout` | `Components/Layout/MainLayout.razor` | Header, theme toggle |
 | `Dashboard` | `Dashboard.razor`, `Dashboard.razor.cs` | Package/entry lists, tabs, split view, loading, zoom, drag-drop, toasts |
 | `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar (with BIN badge), virtualized text preview, highlighting, scroll status, Quick Links + ticket menu items |
-| `TicketSubmitDialog` | `Components/TicketSubmitDialog.razor(.cs)` | Hoisted in `Dashboard`; multiple ticket rows, digit-only normalization feedback, validation, submit progress |
+| `TicketSubmitDialog` | `Components/TicketSubmitDialog.razor(.cs)` | Hoisted in `Dashboard`; manual entry **or pasted complaint text**, multiple editable rows, digit-only normalization feedback, validation, submit progress |
 | `Tickets` | `Components/Pages/Tickets.razor(.cs)` | **Submit Ticket** button (reuses `TicketSubmitDialog`), filterable table, evidence panel (verbatim line/header/context/hash), CSV export, reprocess/delete |
 
 ### Dashboard key members (`Dashboard.razor.cs`)
@@ -71,11 +71,14 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 | `BinService` (`Services/BinService.cs`) | Singleton | `Count`, `Lookup(text)`; loads `Data/bins.csv` once, resolves the first 6 digits to an issuing bank; `FindService` calls it from `UpdateBin` |
 | `DiagnosticsEndpoint` (`Services/DiagnosticsEndpoint.cs`) | endpoint | `/diagnostics` HTML page, `/health` health check |
 | `IdentifierNormalizer` (`Services/IdentifierNormalizer.cs`) | static | `DigitsOnly` (shared with `FindService.BuildFindRegex`), `Normalize` (masked detection), `Matches` (exact or trailing digits), `Mask` |
-| `TicketDb` (`Services/TicketDb.cs`) | Singleton | SQLite store `<app>/Data/tickets.db`; `InsertAsync`, `UpdateAsync`, `ListAsync`, `GetAsync`, `DeleteAsync`, `ExistsDuplicateAsync`, `StatusCountsAsync`; WAL, indexes, audit events |
-| `TicketVerificationService` (`Services/TicketVerificationService.cs`) | Scoped | Date-scoped (configured ±N days) bulk extraction via `ReadMatchingTextEntriesAsync`; card-led then account fallback; statuses/basis/confidence; evidence capture + SHA-256 |
+| `TicketDb` (`Services/TicketDb.cs`) | Singleton | SQLite store `<app>/Data/tickets.db`; `InsertAsync`, `UpdateAsync`, `ListAsync`, `GetAsync`, `DeleteAsync`, `ExistsDuplicateAsync`, `StatusCountsAsync`; `ReplaceEvidencesAsync` / `GetEvidencesAsync` for the `TicketEvidences` table; WAL, indexes, audit events |
+| `TicketVerificationService` (`Services/TicketVerificationService.cs`) | Scoped | Date-scoped (configured ±N days) bulk extraction via `ReadMatchingTextEntriesAsync`; **auto-opened reports first, then remaining reports**; card-led then account fallback; collects **all** matches; statuses/basis/confidence; evidence + SHA-256 |
 | `TicketService` (`Services/TicketService.cs`) | Scoped | `SubmitAsync` (validate, dedupe, verify, persist), `ReprocessAsync`, `ListAsync`, `DeleteAsync`; `VerifyAndApplyAsync` shared by submit and reprocess |
 | `TicketValidator` (`Services/TicketValidator.cs`) | static | `Validate(item)` — the single set of ticket rules, used by `TicketService` and `TicketSubmitDialog` |
+| `TicketTextParser` (`Services/TicketTextParser.cs`) | static | `ParseAll(text)` — splits pasted complaints on blank lines (merging internal blank lines), extracts card/account/date/trace, captures other labels as dialog-only reference text |
 | `ArchiveDateParser` (`Services/ArchiveDateParser.cs`) | static | `TryParseFileNameDate` — the `MM-dd-yyyy` filename date, used by `ArchiveService`, `Dashboard` and `TicketVerificationService` |
+| `AutoOpenPatternMatcher` (`Services/AutoOpenPatternMatcher.cs`) | static | `Matches` / `IsDefault` — shared definition of the default auto-opened reports from `AutoOpenPatterns`; used by `Dashboard.AutoOpenKeyReports` and ticket verification |
+| `TicketEvidencePresenter` (`Services/TicketEvidencePresenter.cs`) | static | `Order` (default DATR first, then other defaults, then by file/line) and `Group` (one card per report file) |
 | `TransactionRowParser` (`Services/TransactionRowParser.cs`) | static | `TryParse(line)` and `IsHeader(line)` — DATR-style transaction rows |
 
 `FindService` is shared by both `ViewerPanel` instances in a circuit, so the find text and results are common to left and right panels. `SearchService` is a singleton shared by the two viewer find bars only; the sidebar filters are independent literal searches. `BinService` is a singleton shared app-wide and exposes `BinInfo`/`HasBinQuery` through `FindService`.
@@ -94,7 +97,7 @@ BIN data: `Data/bins.csv` (normalized, 3038 prefixes) is loaded by `BinService`;
 | `BinInfo` (`Bin`, `Bank`, `Mnemonic`, `CardName`, `CardType`, `Section`) | `Models/BinInfo.cs` |
 | `RarPackageInfo`, `RarEntryInfo`, `IArchiveService` | `Services/IArchiveService.cs` |
 | `TreeNode`, `ToastMessage` | `Components/Pages/Dashboard.razor.cs` |
-| `TicketRecord`, `TicketSubmitItem`, `TicketVerificationResult`, `TicketStatus`, `MatchBasis`, `Confidence` | `Models/TicketModels.cs` |
+| `TicketRecord`, `TicketSubmitItem`, `TicketVerificationResult`, `TicketStatus`, `MatchBasis`, `Confidence`, `TicketEvidence` | `Models/TicketModels.cs` |
 | `NormalizedIdentifier` | `Services/IdentifierNormalizer.cs` |
 | `SearchResult` (`TabIndex`, `FileName`, `LineNumber`, `LineText`, `BeforeText`, `MatchText`, `AfterText`), `FindResult` | `Services/FindService.cs` |
 
@@ -123,7 +126,7 @@ Find bar `oninput` → `OnFindInput` (suppress render, restart 180 ms timer) →
 `ArchiveWatcherService.OnNewArchiveArrived` → `Dashboard.OnNewArchiveDetected` → toast + `RefreshPackages`. Diagnostics live at `/diagnostics` and `/health`.
 
 ### Ticket verification
-Viewer Quick Links → **Submit Ticket** → `Dashboard.OpenTicketDialog` → `TicketSubmitDialog.SubmitAsync` → `TicketService.SubmitAsync` (validate → dedupe → `TicketVerificationService.VerifyAsync` → `TicketDb.InsertAsync`). Identifier fields are reduced to digits by `IdentifierNormalizer` (same rule as the find bar); masked cards match trailing digits. Verification scans archives within `NlkFtpSettings.TicketDateWindowDays` (±3), closest date first, extracts reports in one `unrar x` pass per archive, parses transaction rows, and prefers card over account. Evidence (verbatim line, header, ±2 context, line number, source, SHA-256) is stored in SQLite. `/tickets` renders the evidence and deep-links back to `/?archive=…&entry=…&line=…`.
+Viewer Quick Links → **Submit Ticket** → `Dashboard.OpenTicketDialog` → `TicketSubmitDialog.SubmitAsync` → `TicketService.SubmitAsync` (validate → dedupe → `TicketVerificationService.VerifyAsync` → `TicketDb.InsertAsync`). Identifier fields are reduced to digits by `IdentifierNormalizer` (same rule as the find bar); masked cards match trailing digits. Verification scans archives within `NlkFtpSettings.TicketDateWindowDays` (±3), closest date first, extracts reports in one `unrar x` pass per archive, checks `AutoOpenPatterns` matches first and the remaining reports afterwards, parses transaction rows, and prefers card over account. **All** matching lines are stored as evidence (verbatim line, header, ±2 context, line number, source, SHA-256); `/tickets` shows up to 50, grouped into one card per file, with auto-opened DATR reports first and lines in line-number order. Deleting a ticket also deletes its evidence rows and stored fingerprints. Each evidence row deep-links to `/?archive=…&entry=…&line=…`; `Dashboard` selects the exact entry (file-name fallback) and highlights the line.
 
 ---
 
@@ -134,6 +137,7 @@ All helpers are defined in `Components/App.razor`.
 | Function | Purpose | C# call site |
 |---|---|---|
 | `fmcFind.goToLine(line, panelIndex)` | Scroll to computed line offset | `ViewerPanel.GoToSearchResult`, `FindNext`, `FindPrev` |
+| `fmcFind.goToEvidenceLine(line, panelIndex)` | Scroll to evidence line and highlight `span.ln[data-line]` (retries while virtualization renders) | `Dashboard.OnAfterRenderAsync` evidence deep link |
 | `fmcFind.getViewState(panelIndex)` | `[scrollTop, clientHeight, scrollHeight, avgLineHeight]` | `ViewerPanel.OnScroll`, `OnAfterRenderAsync` |
 | `fmcFind.setScrollStatus(panelIndex, line, pct, total)` | Write Line/% text into `.viewer-status [data-role]` | `ViewerPanel.OnScroll` |
 | `fmcFind.getScrollPos(panelIndex)` | Legacy position helper; no current C# caller | — |
@@ -153,7 +157,7 @@ Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `f
 - Lists/tree: `.package-list`, `.folder-header`, `.package-item`, `.sidebar-toolbar`, `.search-box`, `.date-filter`, `.date-error`.
 - Find bar: `.find-bar`, `.find-mode`, `.find-count`, `.search-all-results`, `.sar-item`, `.sar-more`.
 - Viewer: `.viewer-content`, `.viewer-spacer`, `pre.virtual-lines`, `.pre-line-numbers span.ln`, `.viewer-status [data-role="line|pct"]`.
-- Highlighting: `mark.fmc-line`, `mark.fmc-active`, `mark.fmc-match`.
+- Highlighting: `mark.fmc-line`, `mark.fmc-active`, `mark.fmc-match`, `span.ln.evidence-hit`.
 - Quick links: `.ql-wrap`, `.ql-button`, `.ql-popover`, `.ql-backdrop`, `.ql-item`, `.ql-action`.
 - Ticket dialog: `.tk-backdrop`, `.tk-dialog`, `.tk-grid`, `.tk-field`, `.tk-norm`, `.tk-results`, `.tk-btn`.
 - Tickets page: `.tk-page`, `.tk-filters`, `.tk-table`, `.tk-badge`, `.tk-evidence`, `.tk-proof`, `.tk-matched`, `.tk-hash`.

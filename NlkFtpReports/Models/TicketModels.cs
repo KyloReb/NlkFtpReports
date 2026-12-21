@@ -56,6 +56,9 @@ public class TicketRecord
     public DateTime? VerifiedAtUtc { get; set; }
     public string? FailureReason { get; set; }
     public string SearchedScopes { get; set; } = "";
+
+    /// <summary>All matched lines; persisted separately, not a column here.</summary>
+    public List<TicketEvidence> Evidences { get; set; } = new();
 }
 
 /// <summary>One row in the submit dialog.</summary>
@@ -66,6 +69,28 @@ public class TicketSubmitItem
     public DateTime? Date { get; set; }
     public string TraceNo { get; set; } = "";
     public string? ValidationError { get; set; }
+
+    /// <summary>Dialog-only reference text from a pasted complaint; not persisted.</summary>
+    public string ReferenceText { get; set; } = "";
+}
+
+/// <summary>A matched transaction line stored as evidence for a ticket.</summary>
+public class TicketEvidence
+{
+    public int LineNumber { get; set; }
+    public string MatchedLine { get; set; } = "";
+    public string HeaderLine { get; set; } = "";
+    public string ContextBefore { get; set; } = "";
+    public string ContextAfter { get; set; } = "";
+    public string SourceArchive { get; set; } = "";
+    public string SourceEntry { get; set; } = "";
+    public string EntryHash { get; set; } = "";
+    public string Kind { get; set; } = "Verified";
+    public string ReviewReason { get; set; } = "";
+    public bool IsPrimary { get; set; }
+
+    /// <summary>Came from a report matching NlkFtpSettings.AutoOpenPatterns.</summary>
+    public bool IsDefault { get; set; }
 }
 
 /// <summary>Result of verifying a single ticket.</summary>
@@ -85,6 +110,7 @@ public class TicketVerificationResult
     public string? SourceEntry { get; set; }
     public string? EntryHash { get; set; }
     public string SearchedScopes { get; set; } = "";
+    public List<TicketEvidence> Evidences { get; set; } = new();
 
     public static TicketVerificationResult Failed(string reason) => new()
     {

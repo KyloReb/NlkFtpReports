@@ -16,6 +16,10 @@ public partial class Tickets
 
     private List<TicketRecord> _tickets = new();
     private TicketRecord? _selected;
+    private List<TicketEvidence> _evidences = new();
+
+    private List<EvidenceFileGroup> FileGroups =>
+        TicketEvidencePresenter.Group(_evidences.Take(50));
     private bool _loading = true;
     private bool _busy;
     private bool _showContext;
@@ -98,14 +102,17 @@ public partial class Tickets
     private async Task OnTicketSubmitted()
     {
         await LoadAsync();
-        _selected = _tickets.FirstOrDefault();
+        await SelectAsync(_tickets.FirstOrDefault());
     }
 
-    private void Select(TicketRecord ticket)
+    private async Task SelectAsync(TicketRecord? ticket)
     {
         _selected = ticket;
+        _evidences = ticket == null ? new() : await TicketSvc.GetEvidencesAsync(ticket.Id);
         _showContext = false;
     }
+
+    private Task Select(TicketRecord ticket) => SelectAsync(ticket);
 
     private static string Mask(string value) =>
         value.Any(ch => "*xX•●?".Contains(ch))
@@ -141,7 +148,7 @@ public partial class Tickets
         _ => t.ReviewReason
     };
 
-    private MarkupString HighlightedLine(string line)
+    private MarkupString HighlightedLine(string line, TicketEvidence? ev = null)
     {
         if (_selected == null) return (MarkupString)WebUtility.HtmlEncode(line);
 
@@ -158,29 +165,61 @@ public partial class Tickets
         return (MarkupString)Regex.Replace(escaped, pattern, m => "<mark>" + m.Value + "</mark>");
     }
 
-    private async Task OpenInViewerAsync()
-    {
-        if (_selected == null ||
-            string.IsNullOrWhiteSpace(_selected.SourceArchive) ||
-            string.IsNullOrWhiteSpace(_selected.SourceEntry)) return;
+    private Task OpenInViewerAsync(EvidenceFileGroup group) =>
+        OpenInViewerAsync(group.Lines.FirstOrDefault());
 
-        var url = "/?archive=" + Uri.EscapeDataString(_selected.SourceArchive) +
-                  "&entry=" + Uri.EscapeDataString(_selected.SourceEntry) +
-                  "&line=" + _selected.LineNumber;
-        Nav.NavigateTo(url);
-    }
-
-    private async Task CopyEvidenceAsync()
+    private async Task CopyFileEvidenceAsync(EvidenceFileGroup group)
     {
         if (_selected == null) return;
 
         var sb = new StringBuilder();
+        sb.AppendLine($"Ticket #{_selected.Id} — {_selected.Status}");
+        sb.AppendLine($"Source: {group.Archive} > {group.SourceEntry}");
+        foreach (var ev in group.Lines)
+        {
+            if (ev.LineNumber > 0) sb.AppendLine($"Line {ev.LineNumber}:");
+            if (!string.IsNullOrWhiteSpace(ev.MatchedLine)) sb.AppendLine(ev.MatchedLine);
+        }
+        if (!string.IsNullOrWhiteSpace(group.Lines.FirstOrDefault()?.EntryHash))
+            sb.AppendLine($"SHA-256: {group.Lines[0].EntryHash}");
+
+        try { await JS.InvokeVoidAsync("nlkCopy", sb.ToString()); }
+        catch { /* clipboard unavailable */ }
+    }
+
+    private Task OpenInViewerAsync(TicketEvidence? ev = null)
+    {
+        var archive = ev?.SourceArchive ?? _selected?.SourceArchive;
+        var entry = ev?.SourceEntry ?? _selected?.SourceEntry;
+        var line = ev?.LineNumber ?? _selected?.LineNumber ?? 0;
+
+        if (string.IsNullOrWhiteSpace(archive) || string.IsNullOrWhiteSpace(entry)) return Task.CompletedTask;
+
+        var url = "/?archive=" + Uri.EscapeDataString(archive!) +
+                  "&entry=" + Uri.EscapeDataString(entry!) +
+                  "&line=" + line;
+        Nav.NavigateTo(url);
+        return Task.CompletedTask;
+    }
+
+    private async Task CopyEvidenceAsync(TicketEvidence? ev = null)
+    {
+        if (_selected == null) return;
+
+        var archive = ev?.SourceArchive ?? _selected.SourceArchive;
+        var entry = ev?.SourceEntry ?? _selected.SourceEntry;
+        var line = ev?.LineNumber ?? _selected.LineNumber;
+        var header = ev?.HeaderLine ?? _selected.HeaderLine;
+        var matched = ev?.MatchedLine ?? _selected.MatchedLine;
+        var hash = ev?.EntryHash ?? _selected.EntryHash;
+
+        var sb = new StringBuilder();
         sb.AppendLine($"Ticket #{_selected.Id} — {_selected.Status} ({_selected.MatchBasis}, {_selected.Confidence})");
-        sb.AppendLine($"Source: {_selected.SourceArchive} > {_selected.SourceEntry}");
-        if (_selected.LineNumber > 0) sb.AppendLine($"Line: {_selected.LineNumber}");
-        if (!string.IsNullOrWhiteSpace(_selected.HeaderLine)) sb.AppendLine(_selected.HeaderLine);
-        if (!string.IsNullOrWhiteSpace(_selected.MatchedLine)) sb.AppendLine(_selected.MatchedLine);
-        if (!string.IsNullOrWhiteSpace(_selected.EntryHash)) sb.AppendLine($"SHA-256: {_selected.EntryHash}");
+        sb.AppendLine($"Source: {archive} > {entry}");
+        if (line > 0) sb.AppendLine($"Line: {line}");
+        if (!string.IsNullOrWhiteSpace(header)) sb.AppendLine(header);
+        if (!string.IsNullOrWhiteSpace(matched)) sb.AppendLine(matched);
+        if (!string.IsNullOrWhiteSpace(hash)) sb.AppendLine($"SHA-256: {hash}");
 
         try { await JS.InvokeVoidAsync("nlkCopy", sb.ToString()); }
         catch { /* clipboard unavailable */ }
@@ -230,7 +269,7 @@ public partial class Tickets
             var id = _selected.Id;
             await TicketSvc.ReprocessAsync(id);
             await LoadAsync();
-            _selected = _tickets.FirstOrDefault(t => t.Id == id);
+            await SelectAsync(_tickets.FirstOrDefault(t => t.Id == id));
         }
         catch (Exception ex)
         {
@@ -246,7 +285,7 @@ public partial class Tickets
     private async Task DeleteAsync(long id)
     {
         await TicketSvc.DeleteAsync(id);
-        if (_selected?.Id == id) _selected = null;
+        if (_selected?.Id == id) await SelectAsync(null);
         await LoadAsync();
     }
 }

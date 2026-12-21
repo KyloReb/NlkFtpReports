@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using NlkFtpReports.Models;
 
 namespace NlkFtpReports.Services;
@@ -11,18 +12,33 @@ public class TicketService
     private readonly TicketDb _db;
     private readonly TicketVerificationService _verification;
     private readonly ILogger<TicketService> _logger;
+    private readonly IOptions<NlkFtpSettings> _settings;
 
     public TicketService(
         TicketDb db,
         TicketVerificationService verification,
-        ILogger<TicketService> logger)
+        ILogger<TicketService> logger,
+        IOptions<NlkFtpSettings> settings)
     {
         _db = db;
         _verification = verification;
         _logger = logger;
+        _settings = settings;
     }
 
     public Task<List<TicketRecord>> ListAsync() => _db.ListAsync();
+
+    public async Task<List<TicketEvidence>> GetEvidencesAsync(long id)
+    {
+        var patterns = _settings.Value.AutoOpenPatterns ?? new List<AutoOpenPattern>();
+        var evidences = await _db.GetEvidencesAsync(id);
+        // Derive from the stored path so tickets saved before the IsDefault
+        // column existed are ordered correctly too.
+        foreach (var evidence in evidences)
+            evidence.IsDefault = AutoOpenPatternMatcher.IsDefault(evidence.SourceEntry, patterns);
+
+        return TicketEvidencePresenter.Order(evidences);
+    }
 
     public Task DeleteAsync(long id) => _db.DeleteAsync(id);
 
@@ -72,6 +88,7 @@ public class TicketService
             }
 
             await _db.InsertAsync(record);
+            await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
             results.Add(record);
         }
 
@@ -103,6 +120,7 @@ public class TicketService
             await VerifyAndApplyAsync(record, item, default);
         }
 
+        await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
         await _db.UpdateAsync(record);
     }
 
@@ -121,6 +139,7 @@ public class TicketService
         record.SourceEntry = result.SourceEntry;
         record.EntryHash = result.EntryHash;
         record.SearchedScopes = result.SearchedScopes;
+        record.Evidences = result.Evidences;
         record.FailureReason = result.Status == TicketStatus.NotFound
             ? $"No matching transaction ({result.ReviewReason}). Searched {result.SearchedScopes}."
             : null;

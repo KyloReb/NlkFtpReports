@@ -19,6 +19,48 @@ public partial class TicketSubmitDialog
     private bool _submitted;
     private string? _error;
 
+    private bool _pasteMode;
+    private string _pasteText = "";
+    private string? _parseMessage;
+    private string? _parseError;
+
+    private void SetPasteMode(bool enabled)
+    {
+        _pasteMode = enabled;
+        _error = null;
+    }
+
+    private void ParsePastedText()
+    {
+        _parseError = null;
+        _parseMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_pasteText))
+        {
+            _parseError = "Paste complaint text first.";
+            return;
+        }
+
+        var results = TicketTextParser.ParseAll(_pasteText);
+        var parsed = results.Where(r => r.Item != null).Select(r => r.Item!).ToList();
+        if (parsed.Count == 0)
+        {
+            _parseError = results.FirstOrDefault()?.Error ?? "No ticket could be parsed.";
+            return;
+        }
+
+        _rows.Clear();
+        _rows.AddRange(parsed);
+        _submitted = false;
+        _results.Clear();
+
+        var skipped = results.Count - parsed.Count;
+        _parseMessage = $"{parsed.Count} ticket(s) ready" +
+            (skipped > 0 ? $"; {skipped} block(s) skipped" : "") +
+            ". Review the fields below.";
+        StateHasChanged();
+    }
+
     private string SubmitLabel => _busy
         ? "Searching archives..."
         : $"Submit {_rows.Count} ticket{(_rows.Count == 1 ? "" : "s")}";
