@@ -1,11 +1,11 @@
 function doPost(e) {
   try {
-    const SHEET_ID = '1x8MDG2ZGQdcgjy8IJe0bWR72_pnO2QEb';
-    const GID = '1170874549';
+    const SHEET_ID = '1arzsQd-YR1UA3ssMdZZ__8pXdhHjoRNh9s5z2nrdNcE';
+    const SHEET_NAME = 'Kith';
     const START_ROW = 283;
     const ss = SpreadsheetApp.openById(SHEET_ID);
-    const sheet = ss.getSheets().find(s => s.getSheetId() === Number(GID));
-    if (!sheet) throw new Error('Sheet gid not found');
+    const sheet = ss.getSheetByName(SHEET_NAME);
+    if (!sheet) throw new Error('Sheet named ' + SHEET_NAME + ' not found');
     const payload = JSON.parse(e.postData.contents);
     const rows = Array.isArray(payload) ? payload : [payload];
     let next = START_ROW;
