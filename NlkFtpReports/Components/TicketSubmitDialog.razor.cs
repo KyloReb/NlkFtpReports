@@ -109,11 +109,12 @@ public partial class TicketSubmitDialog
         StateHasChanged();
         try
         {
-            _results = await Tickets.SubmitAsync(_rows);
+            _results = await Tickets.QueueAsync(_rows);
             _submitted = true;
-            var verified = _results.Count(r => r.Status == TicketStatus.Verified);
+            var queued = _results.Count(r => r.Status == TicketStatus.Pending);
             await OnSubmitted.InvokeAsync();
-            await OnToast.InvokeAsync($"{verified} of {_results.Count} ticket(s) verified.");
+            await OnToast.InvokeAsync(
+                $"{queued} ticket(s) queued — verification runs when you open Processed Tickets.");
         }
         catch (Exception ex)
         {

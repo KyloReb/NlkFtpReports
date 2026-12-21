@@ -61,7 +61,10 @@ public class TicketEvidenceStoreTests
                 TransactionDate = new DateTime(2026, 1, 1),
                 Status = TicketStatus.Verified
             };
+            ticket.Status = TicketStatus.Pending;
             await db.InsertAsync(ticket);
+            Assert.Equal(1, await db.CountAsync());
+            Assert.Single(await db.ListPendingAsync());
 
             await db.ReplaceEvidencesAsync(ticket.Id, new[]
             {
@@ -77,6 +80,7 @@ public class TicketEvidenceStoreTests
 
             await db.DeleteAsync(ticket.Id);
             Assert.Empty(await db.GetEvidencesAsync(ticket.Id));
+            Assert.Equal(0, await db.CountAsync());
         }
         finally
         {

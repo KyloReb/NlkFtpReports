@@ -73,6 +73,12 @@ public class TransactionRowParserTests
         Assert.Equal("127002", row.Trace);
         Assert.Equal("0000000075970257", row.Account);
         Assert.Equal("5318260057058725", row.Card);
+        Assert.Equal("10:40:21", row.Time);
+        Assert.Equal("532720", row.Seq);
+        Assert.Equal("127002", row.Atm);
+        Assert.Equal("BAL", row.Code);
+        Assert.Equal("0.00", row.Amount);
+        Assert.Equal("0.00", row.Fee);
     }
 
     [Fact]
@@ -83,4 +89,15 @@ public class TransactionRowParserTests
     [Fact]
     public void IgnoresNonTransactionLine() =>
         Assert.False(TransactionRowParser.TryParse("RUN DATE 1/2/2026", out _));
+
+    [Fact]
+    public void ParsesReversalAmounts()
+    {
+        var row = "12/19/2026 18:06:02   708174  020613  020613    CWC   " +
+                  "2323913841825  5286672320838980   (635.00)   (35.00)";
+        Assert.True(TransactionRowParser.TryParse(row, out var parsed));
+        Assert.Equal("(635.00)", parsed.Amount);
+        Assert.Equal("(35.00)", parsed.Fee);
+        Assert.True(parsed.IsReversal);
+    }
 }

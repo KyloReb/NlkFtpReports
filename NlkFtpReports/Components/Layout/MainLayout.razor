@@ -1,18 +1,28 @@
 ﻿@inherits LayoutComponentBase
 @inject IJSRuntime JS
+@inject TicketService Tickets
+@inject NavigationManager Nav
 @implements IDisposable
 
 <div class="app-shell">
     <header class="app-header">
         <div class="header-brand">
-            <img src="favicon.png" alt="NLK" class="header-logo" />
-            <span class="brand-title">NLK FTP Reports</span>
+            <a href="/" class="brand-link" title="Dashboard">
+                <img src="favicon.png" alt="NLK" class="header-logo" />
+                <span class="brand-title">NLK FTP Reports</span>
+            </a>
             <span class="header-badge">RAR Reader</span>
         </div>
         <button class="theme-toggle" @onclick="ToggleTheme" title="Toggle theme">
             @(_isDark ? "☀️" : "🌙")
         </button>
-        <a href="/tickets" class="diag-btn" title="Processed tickets">Tickets</a>
+        <a href="/tickets" class="diag-btn nav-tickets" title="Processed tickets">
+            <span>Tickets</span>
+            @if (_ticketCount > 0)
+            {
+                <span class="nav-badge">@_ticketCount</span>
+            }
+        </a>
         <a href="/diagnostics" class="diag-btn" title="Diagnostics">Diag</a>
         <span class="header-subtitle">Nationlink / INFOSERVE</span>
     </header>
@@ -23,6 +33,25 @@
 
 @code {
     private bool _isDark = false;
+    private int _ticketCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        await LoadTicketCountAsync();
+    }
+
+    private async Task LoadTicketCountAsync()
+    {
+        try { _ticketCount = await Tickets.CountAsync(); }
+        catch { _ticketCount = 0; }
+    }
+
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        await LoadTicketCountAsync();
+        await InvokeAsync(StateHasChanged);
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -51,5 +80,8 @@
         try { JS.InvokeVoidAsync("NlkTheme.apply", _isDark ? "dark" : "light"); } catch { }
     }
 
-    public void Dispose() { }
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+    }
 }

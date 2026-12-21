@@ -2,6 +2,7 @@ namespace NlkFtpReports.Models;
 
 public enum TicketStatus
 {
+    Pending,
     Verified,
     NeedsReview,
     NotFound,

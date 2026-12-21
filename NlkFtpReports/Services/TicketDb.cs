@@ -390,6 +390,29 @@ public class TicketDb : IDisposable
         }
     });
 
+    public Task<List<TicketRecord>> ListPendingAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM Tickets WHERE Status='Pending' ORDER BY SubmittedAtUtc, Id";
+            using var r = cmd.ExecuteReader();
+            var list = new List<TicketRecord>();
+            while (r.Read()) list.Add(Read(r));
+            return list;
+        }
+    });
+
+    public Task<int> CountAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(1) FROM Tickets";
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    });
+
     public Task<Dictionary<string, int>> StatusCountsAsync() => Task.Run(() =>
     {
         lock (_sync)

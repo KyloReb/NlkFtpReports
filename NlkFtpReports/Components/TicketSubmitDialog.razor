@@ -116,6 +116,10 @@
                         {
                             <text>@r.ReviewReason — open Processed Tickets to review the evidence</text>
                         }
+                        else if (r.Status == TicketStatus.Pending)
+                        {
+                            <text>Queued — will be verified on the Processed Tickets page</text>
+                        }
                         else
                         {
                             <text>@(r.FailureReason ?? r.ReviewReason)</text>

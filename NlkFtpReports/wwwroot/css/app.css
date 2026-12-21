@@ -146,6 +146,35 @@ body {
   background-clip: text;
 }
 
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none !important;
+}
+
+.brand-link:hover .brand-title { filter: brightness(1.15); }
+
+.nav-tickets {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--bg-primary);
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
 .header-badge {
   padding: 2px 8px;
   border-radius: 4px;
@@ -2424,12 +2453,33 @@ mark.fmc-line.fmc-active mark.fmc-match {
   font-size: 0.68rem;
 }
 
-.tk-filters .tk-search input { min-width: 200px; }
+.tk-filters .tk-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.tk-filters .tk-search input {
+  width: 100%;
+  box-sizing: border-box;
+}
 
 .tk-count {
   margin-left: auto;
   font-size: 0.65rem;
   color: var(--text-muted);
+}
+
+.tk-hint {
+  margin-bottom: 8px;
+  font-size: 0.65rem;
+  color: var(--text-muted);
+}
+
+.tk-chevron {
+  width: 22px;
+  color: var(--accent);
+  font-size: 0.8rem;
+  text-align: center;
 }
 
 .tk-loading,
@@ -2501,6 +2551,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
+.tk-badge.pending { color: #9aa7b8; }
 .tk-badge.ok { color: #57c785; }
 .tk-badge.warn { color: #d7a84a; }
 .tk-badge.missing,
@@ -2522,6 +2573,25 @@ span.ln.evidence-hit {
 }
 
 .tk-evidence-summary .tk-review-note { margin-top: 8px; }
+
+.tk-evidence-summary .tk-evidence-actions,
+.tk-evidence > .tk-evidence-actions {
+  justify-content: flex-end;
+}
+
+.tk-reversal {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid #b85c5c;
+  border-radius: 8px;
+  background: rgba(184, 92, 92, 0.15);
+  color: #e8a0a0;
+  font-family: inherit;
+  font-size: 0.56rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
 
 .tk-evidence-count {
   margin-top: 10px;
@@ -2572,6 +2642,77 @@ span.ln.evidence-hit {
   line-height: 1.55;
   white-space: pre;
   color: var(--text-muted);
+}
+
+.tk-evidence-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 8px;
+}
+
+.tk-evidence-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.66rem;
+}
+
+.tk-evidence-table th,
+.tk-evidence-table td {
+  padding: 5px 8px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tk-evidence-table th {
+  font-family: inherit;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: var(--bg-primary);
+}
+
+.tk-evidence-table tr.primary td {
+  background: var(--accent-glow);
+}
+
+.tk-evidence-table tr.tk-row-click { cursor: pointer; }
+
+.tk-evidence-table tr.tk-row-click:hover td {
+  background: var(--bg-surface-hover);
+}
+
+.tk-evidence-table .tk-raw-row td {
+  padding: 8px 12px;
+  background: var(--bg-primary);
+  white-space: normal;
+}
+
+.tk-raw-line {
+  margin: 2px 0;
+  white-space: pre-wrap;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.64rem;
+  color: var(--text-primary);
+}
+
+.tk-ev-line {
+  color: var(--text-muted);
+  font-size: 0.58rem;
+}
+
+.tk-raw {
+  margin-top: 3px;
+  font-size: 0.6rem;
+  color: var(--text-muted);
+}
+
+.tk-raw summary { cursor: pointer; }
+.tk-raw pre {
+  margin: 4px 0;
+  white-space: pre-wrap;
+  font-size: 0.62rem;
 }
 
 .tk-line-label {

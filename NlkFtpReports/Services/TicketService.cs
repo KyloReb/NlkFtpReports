@@ -28,6 +28,8 @@ public class TicketService
 
     public Task<List<TicketRecord>> ListAsync() => _db.ListAsync();
 
+    public Task<int> CountAsync() => _db.CountAsync();
+
     public async Task<List<TicketEvidence>> GetEvidencesAsync(long id)
     {
         var patterns = _settings.Value.AutoOpenPatterns ?? new List<AutoOpenPattern>();
@@ -42,7 +44,10 @@ public class TicketService
 
     public Task DeleteAsync(long id) => _db.DeleteAsync(id);
 
-    public async Task<List<TicketRecord>> SubmitAsync(
+    private static readonly SemaphoreSlim ProcessingGate = new(1, 1);
+
+    /// <summary>Stores tickets for later verification. No archive scanning here.</summary>
+    public async Task<List<TicketRecord>> QueueAsync(
         IEnumerable<TicketSubmitItem> items, CancellationToken ct = default)
     {
         var batchId = Guid.NewGuid().ToString("N");
@@ -63,7 +68,7 @@ public class TicketService
                 TraceEntered = item.TraceNo ?? "",
                 TraceNormalized = IdentifierNormalizer.DigitsOnly(item.TraceNo),
                 TransactionDate = item.Date?.Date ?? default,
-                Status = TicketStatus.Failed
+                Status = TicketStatus.Pending
             };
 
             var error = TicketValidator.Validate(item);
@@ -82,10 +87,6 @@ public class TicketService
                 record.ReviewReason = "Duplicate";
                 record.FailureReason = "An identical ticket was already submitted.";
             }
-            else
-            {
-                await VerifyAndApplyAsync(record, item, ct);
-            }
 
             await _db.InsertAsync(record);
             await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
@@ -93,6 +94,43 @@ public class TicketService
         }
 
         return results;
+    }
+
+    /// <summary>Verifies all pending tickets. Called from the tickets page on open.</summary>
+    public async Task<int> ProcessPendingAsync(
+        IProgress<(long Id, int Done, int Total)>? progress = null,
+        CancellationToken ct = default)
+    {
+        await ProcessingGate.WaitAsync(ct);
+        try
+        {
+            var pending = await _db.ListPendingAsync();
+            var done = 0;
+            foreach (var record in pending)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var item = new TicketSubmitItem
+                {
+                    CardNumber = record.CardEntered,
+                    AccountNo = record.AccountEntered,
+                    Date = record.TransactionDate,
+                    TraceNo = record.TraceEntered
+                };
+
+                await VerifyAndApplyAsync(record, item, ct);
+                await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
+                await _db.UpdateAsync(record);
+
+                done++;
+                progress?.Report((record.Id, done, pending.Count));
+            }
+            return done;
+        }
+        finally
+        {
+            ProcessingGate.Release();
+        }
     }
 
     public async Task ReprocessAsync(long id)

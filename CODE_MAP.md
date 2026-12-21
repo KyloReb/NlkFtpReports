@@ -24,11 +24,11 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 | Component | Files | Responsibility |
 |---|---|---|
 | `App` | `Components/App.razor` | HTML shell, splash, global JS helpers, keyboard shortcuts |
-| `MainLayout` | `Components/Layout/MainLayout.razor` | Header, theme toggle |
+| `MainLayout` | `Components/Layout/MainLayout.razor` | Header (brand links to `/`), theme toggle, Tickets link with ticket-count badge refreshed on navigation |
 | `Dashboard` | `Dashboard.razor`, `Dashboard.razor.cs` | Package/entry lists, tabs, split view, loading, zoom, drag-drop, toasts |
 | `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar (with BIN badge), virtualized text preview, highlighting, scroll status, Quick Links + ticket menu items |
 | `TicketSubmitDialog` | `Components/TicketSubmitDialog.razor(.cs)` | Hoisted in `Dashboard`; manual entry **or pasted complaint text**, multiple editable rows, digit-only normalization feedback, validation, submit progress |
-| `Tickets` | `Components/Pages/Tickets.razor(.cs)` | **Submit Ticket** button (reuses `TicketSubmitDialog`), filterable table, evidence panel (verbatim line/header/context/hash), CSV export, reprocess/delete |
+| `Tickets` | `Components/Pages/Tickets.razor(.cs)` | Auto-processes Pending tickets on open; **Submit Ticket** button, filterable table with 1-based Ticket # and full card/account numbers, accordion rows, per-file evidence cards with an aligned table (parenthesized amounts marked **Reversal**) whose rows expand inline to the raw line; CSV export, reprocess/delete |
 
 ### Dashboard key members (`Dashboard.razor.cs`)
 
@@ -73,7 +73,7 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 | `IdentifierNormalizer` (`Services/IdentifierNormalizer.cs`) | static | `DigitsOnly` (shared with `FindService.BuildFindRegex`), `Normalize` (masked detection), `Matches` (exact or trailing digits), `Mask` |
 | `TicketDb` (`Services/TicketDb.cs`) | Singleton | SQLite store `<app>/Data/tickets.db`; `InsertAsync`, `UpdateAsync`, `ListAsync`, `GetAsync`, `DeleteAsync`, `ExistsDuplicateAsync`, `StatusCountsAsync`; `ReplaceEvidencesAsync` / `GetEvidencesAsync` for the `TicketEvidences` table; WAL, indexes, audit events |
 | `TicketVerificationService` (`Services/TicketVerificationService.cs`) | Scoped | Date-scoped (configured ±N days) bulk extraction via `ReadMatchingTextEntriesAsync`; **auto-opened reports first, then remaining reports**; card-led then account fallback; collects **all** matches; statuses/basis/confidence; evidence + SHA-256 |
-| `TicketService` (`Services/TicketService.cs`) | Scoped | `SubmitAsync` (validate, dedupe, verify, persist), `ReprocessAsync`, `ListAsync`, `DeleteAsync`; `VerifyAndApplyAsync` shared by submit and reprocess |
+| `TicketService` (`Services/TicketService.cs`) | Scoped | `QueueAsync` (validate, dedupe, store as **Pending**), `ProcessPendingAsync` (process-wide lock; verify + persist all pending), `ReprocessAsync`, `ListAsync`, `DeleteAsync`; `VerifyAndApplyAsync` shared by processing and reprocess |
 | `TicketValidator` (`Services/TicketValidator.cs`) | static | `Validate(item)` — the single set of ticket rules, used by `TicketService` and `TicketSubmitDialog` |
 | `TicketTextParser` (`Services/TicketTextParser.cs`) | static | `ParseAll(text)` — splits pasted complaints on blank lines (merging internal blank lines), extracts card/account/date/trace, captures other labels as dialog-only reference text |
 | `ArchiveDateParser` (`Services/ArchiveDateParser.cs`) | static | `TryParseFileNameDate` — the `MM-dd-yyyy` filename date, used by `ArchiveService`, `Dashboard` and `TicketVerificationService` |

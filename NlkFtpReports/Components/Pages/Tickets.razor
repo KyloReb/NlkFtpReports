@@ -19,10 +19,16 @@
         <div class="tk-submit-message">@_submitMessage</div>
     }
 
+    @if (_processingPending)
+    {
+        <div class="tk-submit-message">Verifying @_pendingDone of @_pendingTotal pending ticket(s)…</div>
+    }
+
     <div class="tk-filters">
         <label>Status
             <select @bind="_statusFilter">
                 <option value="">All</option>
+                <option value="Pending">Pending</option>
                 <option value="Verified">Verified</option>
                 <option value="NeedsReview">Needs review</option>
                 <option value="NotFound">Not found</option>
@@ -64,10 +70,13 @@
     }
     else
     {
+        <div class="tk-hint">Click a ticket row to expand its evidence; click it again to collapse it.</div>
         <div class="tk-table-wrap">
             <table class="tk-table">
                 <thead>
                     <tr>
+                        <th></th>
+                        <th>Ticket #</th>
                         <th>Submitted</th>
                         <th>Card</th>
                         <th>Account</th>
@@ -75,7 +84,6 @@
                         <th>Trace</th>
                         <th>Status</th>
                         <th>Match</th>
-                        <th>Confidence</th>
                         <th>Review</th>
                         <th></th>
                     </tr>
@@ -84,14 +92,15 @@
                     @foreach (var t in FilteredTickets)
                     {
                         <tr class="@(_selected?.Id == t.Id ? "selected" : "")" @onclick="() => Select(t)">
-                            <td>@t.SubmittedAtUtc.ToLocalTime().ToString("dd-MM-yyyy HH:mm")</td>
-                            <td><code>@Mask(t.CardEntered)</code></td>
-                            <td><code>@Mask(t.AccountEntered)</code></td>
-                            <td>@t.TransactionDate.ToString("dd-MM-yyyy")</td>
+                            <td class="tk-chevron">@(_selected?.Id == t.Id ? "▾" : "▸")</td>
+                            <td>@DisplayNumber(t)</td>
+                            <td>@t.SubmittedAtUtc.ToLocalTime().ToString("MM/dd/yyyy HH:mm")</td>
+                            <td><code>@t.CardEntered</code></td>
+                            <td><code>@t.AccountEntered</code></td>
+                            <td>@t.TransactionDate.ToString("MM/dd/yyyy")</td>
                             <td>@t.TraceEntered</td>
                             <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
                             <td>@t.MatchBasis</td>
-                            <td>@t.Confidence</td>
                             <td>@(string.IsNullOrWhiteSpace(t.ReviewReason) ? "—" : t.ReviewReason)</td>
                             <td>
                                 <button class="tk-mini" @onclick="() => DeleteAsync(t.Id)"
@@ -108,12 +117,12 @@
     {
         <div class="tk-evidence-summary">
             <div>
-                <strong>Ticket #@_selected.Id</strong>
+                <strong>Ticket #@_selectedNumber</strong>
                 <span class="tk-evidence-sub">
                     @_selected.MatchBasis · @_selected.Confidence · @_selected.Status
                     @if (_selected.VerifiedAtUtc.HasValue)
                     {
-                        <text> · verified @_selected.VerifiedAtUtc.Value.ToLocalTime().ToString("dd-MM-yyyy HH:mm:ss")</text>
+                        <text> · verified @_selected.VerifiedAtUtc.Value.ToLocalTime().ToString("MM/dd/yyyy HH:mm:ss")</text>
                     }
                 </span>
             </div>
@@ -158,24 +167,81 @@
                         }
                     </div>
 
-                    @if (!string.IsNullOrWhiteSpace(group.Lines[0].HeaderLine))
-                    {
-                        <pre class="tk-header">@group.Lines[0].HeaderLine</pre>
+                    @{
+                        var parsed = group.Lines
+                            .Select(l => (Evidence: l, Row: ParseRow(l.MatchedLine)))
+                            .ToList();
                     }
-
-                    @foreach (var ev in group.Lines)
+                    @if (parsed.Any(p => p.Row != null))
                     {
-                        <div class="tk-proof">
-                            <div class="tk-line-label">line @ev.LineNumber</div>
-                            @if (_showContext && !string.IsNullOrWhiteSpace(ev.ContextBefore))
-                            {
-                                <pre class="tk-context">@ev.ContextBefore</pre>
-                            }
-                            <pre class="tk-matched">@HighlightedLine(ev.MatchedLine, ev)</pre>
-                            @if (_showContext && !string.IsNullOrWhiteSpace(ev.ContextAfter))
-                            {
-                                <pre class="tk-context">@ev.ContextAfter</pre>
-                            }
+                        <div class="tk-evidence-table-wrap">
+                            <table class="tk-evidence-table">
+                                <thead>
+                                    <tr>
+                                        <th></th>
+                                        <th>DATE/TIME</th>
+                                        <th>SEQ NO</th>
+                                        <th>TRACE NO</th>
+                                        <th>ATM TRACE</th>
+                                        <th>TRAN CODE</th>
+                                        <th>ACCOUNT NUMBER</th>
+                                        <th>CARD NUMBER</th>
+                                        <th>TRAN AMOUNT</th>
+                                        <th>TRAN FEE</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var p in parsed)
+                                    {
+                                        if (p.Row == null) continue;
+                                        var lineKey = LineKey(p.Evidence);
+                                        var expanded = _expandedRawLines.Contains(lineKey);
+                                        <tr class="tk-row-click @(p.Evidence.IsPrimary ? "primary" : "")"
+                                            @onclick="() => ToggleRaw(p.Evidence)"
+                                            title="Click to show the raw line">
+                                            <td class="tk-chevron">@(expanded ? "▾" : "▸")</td>
+                                            <td>@p.Row.Date.ToString("M/d/yyyy") @p.Row.Time <span class="tk-ev-line">(@p.Evidence.LineNumber)</span></td>
+                                            <td>@HighlightedLine(p.Row.Seq, p.Evidence)</td>
+                                            <td>@HighlightedLine(p.Row.Trace, p.Evidence)</td>
+                                            <td>@p.Row.Atm</td>
+                                            <td>
+                                                @p.Row.Code
+                                                @if (p.Row.IsReversal)
+                                                {
+                                                    <span class="tk-reversal">Reversal</span>
+                                                }
+                                            </td>
+                                            <td>@HighlightedLine(p.Row.Account, p.Evidence)</td>
+                                            <td>@HighlightedLine(p.Row.Card, p.Evidence)</td>
+                                            <td>@p.Row.Amount</td>
+                                            <td>@p.Row.Fee</td>
+                                        </tr>
+                                        @if (expanded)
+                                        {
+                                            <tr class="tk-raw-row">
+                                                <td colspan="10">
+                                                    <div class="tk-line-label">
+                                                        line @p.Evidence.LineNumber
+                                                        @if (p.Row.IsReversal)
+                                                        {
+                                                            <span class="tk-reversal">Reversal</span>
+                                                        }
+                                                    </div>
+                                                    @if (_showContext && !string.IsNullOrWhiteSpace(p.Evidence.ContextBefore))
+                                                    {
+                                                        <pre class="tk-context">@p.Evidence.ContextBefore</pre>
+                                                    }
+                                                    <pre class="tk-raw-line">@p.Evidence.MatchedLine</pre>
+                                                    @if (_showContext && !string.IsNullOrWhiteSpace(p.Evidence.ContextAfter))
+                                                    {
+                                                        <pre class="tk-context">@p.Evidence.ContextAfter</pre>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
                         </div>
                     }
 
@@ -202,7 +268,7 @@
             <div class="tk-evidence">
                 <div class="tk-evidence-head">
                     <div>
-                        <strong>Evidence — Ticket #@_selected.Id</strong>
+                        <strong>Evidence — Ticket #@_selectedNumber</strong>
                         <span class="tk-evidence-sub">
                             @_selected.SourceEntry in @System.IO.Path.GetFileName(_selected.SourceArchive ?? "") · line @_selected.LineNumber
                         </span>

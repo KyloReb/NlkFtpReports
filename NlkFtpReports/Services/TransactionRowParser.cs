@@ -4,7 +4,10 @@ using System.Text.RegularExpressions;
 namespace NlkFtpReports.Services;
 
 /// <summary>Fields extracted from a transaction row in a DATR-style report.</summary>
-public record TransactionRow(DateTime Date, string Trace, string Account, string Card);
+public record TransactionRow(
+    DateTime Date, string Time, string Seq, string Trace, string Atm,
+    string Code, string Account, string Card, string Amount, string Fee,
+    bool IsReversal);
 
 /// <summary>
 /// Parses the fixed transaction-row layout:
@@ -16,7 +19,8 @@ public static class TransactionRowParser
     private static readonly Regex RowPattern = new(
         @"(?<date>\d{1,2}/\d{1,2}/\d{4})\s+(?<time>\d{1,2}:\d{1,2}:\d{2})\s+" +
         @"(?<seq>\d+)\s+(?<trace>\d+)\s+(?<atm>\d+)\s+(?<code>\S+)\s+" +
-        @"(?<account>[\d_-]+)\s+(?<card>[\d_-]+)",
+        @"(?<account>[\d_-]+)\s+(?<card>[\d_-]+)" +
+        @"(?:\s+(?<amount>[\d,.()]+)\s+(?<fee>[\d,.()]+))?",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly string[] DateFormats =
@@ -32,13 +36,25 @@ public static class TransactionRowParser
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             return false;
 
+        var amount = Clean(match.Groups["amount"].Value);
+        var fee = Clean(match.Groups["fee"].Value);
+
         row = new TransactionRow(
             date.Date,
-            IdentifierNormalizer.DigitsOnly(match.Groups["trace"].Value),
-            IdentifierNormalizer.DigitsOnly(match.Groups["account"].Value),
-            IdentifierNormalizer.DigitsOnly(match.Groups["card"].Value));
+            Clean(match.Groups["time"].Value),
+            Clean(match.Groups["seq"].Value),
+            Clean(match.Groups["trace"].Value),
+            Clean(match.Groups["atm"].Value),
+            Clean(match.Groups["code"].Value),
+            Clean(match.Groups["account"].Value),
+            Clean(match.Groups["card"].Value),
+            amount,
+            fee,
+            amount.StartsWith('(') || fee.StartsWith('('));
         return true;
     }
+
+    private static string Clean(string value) => value.Trim();
 
     public static bool IsHeader(string line) =>
         line.Contains("DATE/TIME", StringComparison.OrdinalIgnoreCase) &&

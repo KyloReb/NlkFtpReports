@@ -16,7 +16,9 @@ public partial class Tickets
 
     private List<TicketRecord> _tickets = new();
     private TicketRecord? _selected;
+    private long? _expandedTicketId;
     private List<TicketEvidence> _evidences = new();
+    private readonly HashSet<string> _expandedRawLines = new(StringComparer.OrdinalIgnoreCase);
 
     private List<EvidenceFileGroup> FileGroups =>
         TicketEvidencePresenter.Group(_evidences.Take(50));
@@ -26,6 +28,10 @@ public partial class Tickets
     private string? _loadError;
     private string? _submitMessage;
     private bool _ticketDialogOpen;
+    private bool _processingPending;
+    private int _pendingTotal;
+    private int _pendingDone;
+    private int _selectedNumber;
 
     private string _statusFilter = "";
     private string _basisFilter = "";
@@ -64,7 +70,39 @@ public partial class Tickets
         }
     }
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        await ProcessPendingAsync();
+    }
+
+    private async Task ProcessPendingAsync()
+    {
+        var pendingCount = _tickets.Count(t => t.Status == TicketStatus.Pending);
+        if (pendingCount == 0) return;
+
+        _processingPending = true;
+        _pendingTotal = pendingCount;
+        _pendingDone = 0;
+        StateHasChanged();
+        try
+        {
+            var progress = new Progress<(long Id, int Done, int Total)>(p =>
+            {
+                _pendingDone = p.Done;
+                _pendingTotal = p.Total;
+                _ = InvokeAsync(StateHasChanged);
+            });
+            await TicketSvc.ProcessPendingAsync(progress);
+        }
+        finally
+        {
+            _processingPending = false;
+            await LoadAsync();
+            if (_selected != null)
+                await SelectAsync(_tickets.FirstOrDefault(t => t.Id == _selected.Id), toggle: false);
+        }
+    }
 
     private async Task LoadAsync()
     {
@@ -102,25 +140,36 @@ public partial class Tickets
     private async Task OnTicketSubmitted()
     {
         await LoadAsync();
-        await SelectAsync(_tickets.FirstOrDefault());
+        await SelectAsync(_tickets.FirstOrDefault(), toggle: false);
     }
 
-    private async Task SelectAsync(TicketRecord? ticket)
+    private async Task SelectAsync(TicketRecord? ticket, bool toggle = true)
     {
+        if (ticket != null && toggle && _expandedTicketId == ticket.Id)
+        {
+            _expandedTicketId = null;
+            _selected = null;
+            _evidences.Clear();
+            return;
+        }
+
         _selected = ticket;
+        _selectedNumber = ticket == null ? 0 : DisplayNumber(ticket);
+        _expandedTicketId = ticket?.Id;
         _evidences = ticket == null ? new() : await TicketSvc.GetEvidencesAsync(ticket.Id);
+        _expandedRawLines.Clear();
         _showContext = false;
     }
 
     private Task Select(TicketRecord ticket) => SelectAsync(ticket);
 
-    private static string Mask(string value) =>
-        value.Any(ch => "*xX•●?".Contains(ch))
-            ? value
-            : IdentifierNormalizer.Mask(value);
+    /// <summary>1-based row number in the currently displayed table.</summary>
+    private int DisplayNumber(TicketRecord ticket) =>
+        FilteredTickets.FindIndex(t => t.Id == ticket.Id) + 1;
 
     private static string StatusLabel(TicketStatus status) => status switch
     {
+        TicketStatus.Pending => "Pending",
         TicketStatus.Verified => "Verified",
         TicketStatus.NeedsReview => "Needs review",
         TicketStatus.NotFound => "Not found",
@@ -129,14 +178,30 @@ public partial class Tickets
 
     private static string StatusClass(TicketStatus status) => status switch
     {
+        TicketStatus.Pending => "pending",
         TicketStatus.Verified => "ok",
         TicketStatus.NeedsReview => "warn",
         TicketStatus.NotFound => "missing",
         _ => "fail"
     };
 
+    private static string LineKey(TicketEvidence evidence) =>
+        evidence.SourceEntry + "|" + evidence.LineNumber;
+
+    private void ToggleRaw(TicketEvidence evidence)
+    {
+        var key = LineKey(evidence);
+        if (!_expandedRawLines.Add(key)) _expandedRawLines.Remove(key);
+    }
+
+    private static TransactionRow? ParseRow(string? line) =>
+        !string.IsNullOrWhiteSpace(line) && TransactionRowParser.TryParse(line, out var row)
+            ? row
+            : null;
+
     private static string ReviewNote(TicketRecord t) => t.ReviewReason switch
     {
+        "Pending" => "Queued for verification. It will be processed automatically when this page opens.",
         "AccountBased" => "Matched by account number — please confirm against the source line.",
         "MaskedCard" => "Card was partially masked; matched by its trailing digits.",
         "TraceMismatch" => "Candidate found, but the trace number does not match.",
@@ -235,8 +300,8 @@ public partial class Tickets
             {
                 Csv(t.Id.ToString()),
                 Csv(t.SubmittedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")),
-                Csv(Mask(t.CardEntered)),
-                Csv(Mask(t.AccountEntered)),
+                Csv(t.CardEntered),
+                Csv(t.AccountEntered),
                 Csv(t.TransactionDate.ToString("yyyy-MM-dd")),
                 Csv(t.TraceEntered),
                 Csv(t.Status.ToString()),
@@ -269,7 +334,7 @@ public partial class Tickets
             var id = _selected.Id;
             await TicketSvc.ReprocessAsync(id);
             await LoadAsync();
-            await SelectAsync(_tickets.FirstOrDefault(t => t.Id == id));
+            await SelectAsync(_tickets.FirstOrDefault(t => t.Id == id), toggle: false);
         }
         catch (Exception ex)
         {
