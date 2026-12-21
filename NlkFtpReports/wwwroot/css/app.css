@@ -2551,6 +2551,23 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
+.tk-col-num {
+  width: 56px;
+  text-align: center;
+}
+
+.tk-sort {
+  cursor: pointer;
+  user-select: none;
+}
+
+.tk-sort:hover { color: var(--accent) !important; }
+
+.tk-badge.bank {
+  color: var(--accent);
+  border-color: var(--border-accent);
+}
+
 .tk-badge.pending { color: #9aa7b8; }
 .tk-badge.ok { color: #57c785; }
 .tk-badge.warn { color: #d7a84a; }
@@ -2713,6 +2730,46 @@ span.ln.evidence-hit {
   margin: 4px 0;
   white-space: pre-wrap;
   font-size: 0.62rem;
+}
+
+.tk-snippet {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  max-height: 320px;
+  overflow: auto;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.64rem;
+}
+
+.tk-snippet-head {
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-size: 0.6rem;
+}
+
+.tk-snippet-line {
+  display: flex;
+  gap: 10px;
+  padding: 1px 4px;
+  white-space: pre;
+  color: var(--text-muted);
+}
+
+.tk-snippet-line.hit {
+  background: var(--accent-glow);
+  color: var(--text-primary);
+  border-left: 3px solid var(--accent);
+  padding-left: 3px;
+}
+
+.tk-snippet-no {
+  min-width: 42px;
+  text-align: right;
+  color: var(--accent);
+  user-select: none;
 }
 
 .tk-line-label {

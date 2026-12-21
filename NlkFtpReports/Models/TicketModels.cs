@@ -57,6 +57,8 @@ public class TicketRecord
     public DateTime? VerifiedAtUtc { get; set; }
     public string? FailureReason { get; set; }
     public string SearchedScopes { get; set; } = "";
+    public bool HasReversal { get; set; }
+    public int DailyNumber { get; set; }
 
     /// <summary>All matched lines; persisted separately, not a column here.</summary>
     public List<TicketEvidence> Evidences { get; set; } = new();

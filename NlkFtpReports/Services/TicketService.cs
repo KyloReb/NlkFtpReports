@@ -13,17 +13,38 @@ public class TicketService
     private readonly TicketVerificationService _verification;
     private readonly ILogger<TicketService> _logger;
     private readonly IOptions<NlkFtpSettings> _settings;
+    private readonly IArchiveService _archive;
 
     public TicketService(
         TicketDb db,
         TicketVerificationService verification,
         ILogger<TicketService> logger,
-        IOptions<NlkFtpSettings> settings)
+        IOptions<NlkFtpSettings> settings,
+        IArchiveService archive)
     {
         _db = db;
         _verification = verification;
         _logger = logger;
         _settings = settings;
+        _archive = archive;
+    }
+
+    /// <summary>Reads a small, numbered window of lines around an evidence match.</summary>
+    public async Task<List<(int LineNo, string Text)>> GetEvidenceSnippetAsync(
+        string archivePath, string entryKey, int lineNumber, int radius = 20)
+    {
+        if (string.IsNullOrWhiteSpace(archivePath) || string.IsNullOrWhiteSpace(entryKey))
+            return new();
+
+        var text = await _archive.ReadTextEntryAsync(archivePath, entryKey);
+        if (string.IsNullOrEmpty(text)) return new();
+
+        var lines = text.Split('\n');
+        var (start, end) = TicketEvidencePresenter.SnippetWindow(lineNumber, lines.Length, radius);
+        var result = new List<(int, string)>();
+        for (var i = start; i <= end; i++)
+            result.Add((i, lines[i - 1].TrimEnd('\r')));
+        return result;
     }
 
     public Task<List<TicketRecord>> ListAsync() => _db.ListAsync();
@@ -42,9 +63,24 @@ public class TicketService
         return TicketEvidencePresenter.Order(evidences);
     }
 
-    public Task DeleteAsync(long id) => _db.DeleteAsync(id);
+    public async Task DeleteAsync(long id)
+    {
+        await _db.DeleteAsync(id);
+        RaiseChanged();
+    }
+
+    public async Task ClearAllAsync()
+    {
+        await _db.ClearAllAsync();
+        RaiseChanged();
+    }
 
     private static readonly SemaphoreSlim ProcessingGate = new(1, 1);
+
+    /// <summary>Raised when tickets are added, removed or reprocessed.</summary>
+    public static event Action? Changed;
+
+    private static void RaiseChanged() => Changed?.Invoke();
 
     /// <summary>Stores tickets for later verification. No archive scanning here.</summary>
     public async Task<List<TicketRecord>> QueueAsync(
@@ -57,9 +93,12 @@ public class TicketService
         {
             ct.ThrowIfCancellationRequested();
 
+            var dailyNumber = await _db.NextDailyNumberAsync();
+
             var record = new TicketRecord
             {
                 BatchId = batchId,
+                DailyNumber = dailyNumber,
                 SubmittedAtUtc = DateTime.UtcNow,
                 CardEntered = item.CardNumber ?? "",
                 CardNormalized = IdentifierNormalizer.DigitsOnly(item.CardNumber),
@@ -93,6 +132,7 @@ public class TicketService
             results.Add(record);
         }
 
+        RaiseChanged();
         return results;
     }
 
@@ -125,6 +165,7 @@ public class TicketService
                 done++;
                 progress?.Report((record.Id, done, pending.Count));
             }
+            RaiseChanged();
             return done;
         }
         finally
@@ -160,6 +201,7 @@ public class TicketService
 
         await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
         await _db.UpdateAsync(record);
+        RaiseChanged();
     }
 
     private static void ApplyResult(TicketRecord record, TicketVerificationResult result)
@@ -178,6 +220,8 @@ public class TicketService
         record.EntryHash = result.EntryHash;
         record.SearchedScopes = result.SearchedScopes;
         record.Evidences = result.Evidences;
+        record.HasReversal = result.Evidences.Any(e =>
+            TransactionRowParser.TryParse(e.MatchedLine, out var row) && row.IsReversal);
         record.FailureReason = result.Status == TicketStatus.NotFound
             ? $"No matching transaction ({result.ReviewReason}). Searched {result.SearchedScopes}."
             : null;

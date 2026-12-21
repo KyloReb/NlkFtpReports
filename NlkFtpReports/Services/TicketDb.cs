@@ -80,7 +80,9 @@ public class TicketDb : IDisposable
                 EntryHash       TEXT,
                 VerifiedAtUtc   TEXT,
                 FailureReason   TEXT,
-                SearchedScopes  TEXT NOT NULL DEFAULT ''
+                SearchedScopes  TEXT NOT NULL DEFAULT '',
+                HasReversal     INTEGER NOT NULL DEFAULT 0,
+                DailyNumber     INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS IX_Tickets_Batch   ON Tickets(BatchId);
             CREATE INDEX IF NOT EXISTS IX_Tickets_Date    ON Tickets(TransactionDate);
@@ -129,6 +131,45 @@ public class TicketDb : IDisposable
         reader.Close();
         if (!hasIsDefault)
             Execute("ALTER TABLE TicketEvidences ADD COLUMN IsDefault INTEGER NOT NULL DEFAULT 0");
+
+        using var tickets = _connection.CreateCommand();
+        tickets.CommandText = "PRAGMA table_info(Tickets)";
+        using var ticketReader = tickets.ExecuteReader();
+        var hasReversal = false;
+        while (ticketReader.Read())
+        {
+            if (string.Equals(ticketReader.GetString(1), "HasReversal", StringComparison.OrdinalIgnoreCase))
+                hasReversal = true;
+        }
+        ticketReader.Close();
+
+        if (!hasReversal)
+        {
+            Execute("ALTER TABLE Tickets ADD COLUMN HasReversal INTEGER NOT NULL DEFAULT 0");
+            Execute(@"UPDATE Tickets SET HasReversal=1 WHERE EXISTS (
+                SELECT 1 FROM TicketEvidences e WHERE e.TicketId=Tickets.Id
+                AND (e.MatchedLine LIKE '%(%'))");
+        }
+
+        using var daily = _connection.CreateCommand();
+        daily.CommandText = "PRAGMA table_info(Tickets)";
+        using var dailyReader = daily.ExecuteReader();
+        var hasDailyNumber = false;
+        while (dailyReader.Read())
+        {
+            if (string.Equals(dailyReader.GetString(1), "DailyNumber", StringComparison.OrdinalIgnoreCase))
+                hasDailyNumber = true;
+        }
+        dailyReader.Close();
+
+        if (!hasDailyNumber)
+        {
+            Execute("ALTER TABLE Tickets ADD COLUMN DailyNumber INTEGER NOT NULL DEFAULT 0");
+            Execute(@"UPDATE Tickets SET DailyNumber = (
+                SELECT COUNT(1) FROM Tickets t2
+                WHERE date(t2.SubmittedAtUtc) = date(Tickets.SubmittedAtUtc)
+                  AND t2.Id <= Tickets.Id) WHERE DailyNumber = 0");
+        }
     }
 
     private void Execute(string sql)
@@ -188,7 +229,9 @@ public class TicketDb : IDisposable
             EntryHash = NullableStr(r, "EntryHash"),
             VerifiedAtUtc = DateTime.TryParse(Str(r, "VerifiedAtUtc"), out var v) ? v : null,
             FailureReason = NullableStr(r, "FailureReason"),
-            SearchedScopes = Str(r, "SearchedScopes")
+            SearchedScopes = Str(r, "SearchedScopes"),
+            HasReversal = r.GetInt32(r.GetOrdinal("HasReversal")) == 1,
+            DailyNumber = r.GetInt32(r.GetOrdinal("DailyNumber"))
         };
     }
 
@@ -218,13 +261,15 @@ public class TicketDb : IDisposable
         Add(cmd, "@VerifiedAtUtc", t.VerifiedAtUtc?.ToString("O"));
         Add(cmd, "@FailureReason", t.FailureReason);
         Add(cmd, "@SearchedScopes", t.SearchedScopes);
+        Add(cmd, "@HasReversal", t.HasReversal ? 1 : 0);
+        Add(cmd, "@DailyNumber", t.DailyNumber);
     }
 
     private const string Columns = @"BatchId, SubmittedAtUtc, CardEntered, CardNormalized,
         AccountEntered, AccountNormalized, TraceEntered, TraceNormalized, TransactionDate,
         Status, MatchBasis, Confidence, ReviewReason, MatchedLine, HeaderLine, ContextBefore,
         ContextAfter, LineNumber, SourceArchive, SourceEntry, EntryHash, VerifiedAtUtc,
-        FailureReason, SearchedScopes";
+        FailureReason, SearchedScopes, HasReversal, DailyNumber";
 
     private const string SetColumns = @"BatchId=@BatchId, SubmittedAtUtc=@SubmittedAtUtc,
         CardEntered=@CardEntered, CardNormalized=@CardNormalized,
@@ -235,7 +280,7 @@ public class TicketDb : IDisposable
         HeaderLine=@HeaderLine, ContextBefore=@ContextBefore, ContextAfter=@ContextAfter,
         LineNumber=@LineNumber, SourceArchive=@SourceArchive, SourceEntry=@SourceEntry,
         EntryHash=@EntryHash, VerifiedAtUtc=@VerifiedAtUtc, FailureReason=@FailureReason,
-        SearchedScopes=@SearchedScopes";
+        SearchedScopes=@SearchedScopes, HasReversal=@HasReversal, DailyNumber=@DailyNumber";
 
     public Task<long> InsertAsync(TicketRecord ticket) => Task.Run(() =>
     {
@@ -247,7 +292,7 @@ public class TicketDb : IDisposable
                 "@TraceEntered, @TraceNormalized, @TransactionDate, @Status, @MatchBasis, " +
                 "@Confidence, @ReviewReason, @MatchedLine, @HeaderLine, @ContextBefore, " +
                 "@ContextAfter, @LineNumber, @SourceArchive, @SourceEntry, @EntryHash, " +
-                "@VerifiedAtUtc, @FailureReason, @SearchedScopes);" +
+                "@VerifiedAtUtc, @FailureReason, @SearchedScopes, @HasReversal, @DailyNumber);" +
                 "SELECT last_insert_rowid();";
             WriteParams(cmd, ticket);
             var id = Convert.ToInt64(cmd.ExecuteScalar());
@@ -400,6 +445,35 @@ public class TicketDb : IDisposable
             var list = new List<TicketRecord>();
             while (r.Read()) list.Add(Read(r));
             return list;
+        }
+    });
+
+    /// <summary>Next ticket number for the current local day (resets at midnight).</summary>
+    public Task<int> NextDailyNumberAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            var today = DateTime.Today;
+            var from = today.ToUniversalTime();
+            var to = today.AddDays(1).ToUniversalTime();
+
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(1) FROM Tickets WHERE SubmittedAtUtc >= @From AND SubmittedAtUtc < @To";
+            Add(cmd, "@From", from.ToString("O"));
+            Add(cmd, "@To", to.ToString("O"));
+            return Convert.ToInt32(cmd.ExecuteScalar()) + 1;
+        }
+    });
+
+    /// <summary>Removes every ticket, its evidence and audit rows; resets ID sequences.</summary>
+    public Task ClearAllAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            Execute(@"DELETE FROM TicketEvidences;
+                      DELETE FROM TicketEvents;
+                      DELETE FROM Tickets;
+                      DELETE FROM sqlite_sequence WHERE name IN ('Tickets','TicketEvents','TicketEvidences');");
         }
     });
 

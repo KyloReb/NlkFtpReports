@@ -13,12 +13,15 @@ public partial class Tickets
     [Inject] private TicketService TicketSvc { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private NavigationManager Nav { get; set; } = null!;
+    [Inject] private BinService Bins { get; set; } = null!;
 
     private List<TicketRecord> _tickets = new();
     private TicketRecord? _selected;
     private long? _expandedTicketId;
     private List<TicketEvidence> _evidences = new();
     private readonly HashSet<string> _expandedRawLines = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _openSnippets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<(int LineNo, string Text)>> _snippets = new(StringComparer.OrdinalIgnoreCase);
 
     private List<EvidenceFileGroup> FileGroups =>
         TicketEvidencePresenter.Group(_evidences.Take(50));
@@ -38,6 +41,63 @@ public partial class Tickets
     private string _search = "";
     private DateTime? _from;
     private DateTime? _to;
+    private string _sortColumn = "submitted";
+    private bool _sortDescending = true;
+
+    private List<TicketRecord> SortedTickets
+    {
+        get
+        {
+            var tickets = FilteredTickets;
+            var desc = _sortDescending;
+            IOrderedEnumerable<TicketRecord> ordered = _sortColumn switch
+            {
+                "number" => desc
+                    ? tickets.OrderByDescending(t => t.DailyNumber)
+                    : tickets.OrderBy(t => t.DailyNumber),
+                "submitted" => desc
+                    ? tickets.OrderByDescending(t => t.SubmittedAtUtc)
+                    : tickets.OrderBy(t => t.SubmittedAtUtc),
+                "card" => desc
+                    ? tickets.OrderByDescending(t => t.CardEntered, StringComparer.OrdinalIgnoreCase)
+                    : tickets.OrderBy(t => t.CardEntered, StringComparer.OrdinalIgnoreCase),
+                "account" => desc
+                    ? tickets.OrderByDescending(t => t.AccountEntered, StringComparer.OrdinalIgnoreCase)
+                    : tickets.OrderBy(t => t.AccountEntered, StringComparer.OrdinalIgnoreCase),
+                "txdate" => desc
+                    ? tickets.OrderByDescending(t => t.TransactionDate)
+                    : tickets.OrderBy(t => t.TransactionDate),
+                "trace" => desc
+                    ? tickets.OrderByDescending(t => t.TraceEntered, StringComparer.OrdinalIgnoreCase)
+                    : tickets.OrderBy(t => t.TraceEntered, StringComparer.OrdinalIgnoreCase),
+                "status" => desc
+                    ? tickets.OrderByDescending(t => t.Status.ToString(), StringComparer.OrdinalIgnoreCase)
+                    : tickets.OrderBy(t => t.Status.ToString(), StringComparer.OrdinalIgnoreCase),
+                "bank" => desc
+                    ? tickets.OrderByDescending(t => BankMnemonic(t), StringComparer.OrdinalIgnoreCase)
+                    : tickets.OrderBy(t => BankMnemonic(t), StringComparer.OrdinalIgnoreCase),
+                "review" => desc
+                    ? tickets.OrderByDescending(t => ReviewText(t), StringComparer.OrdinalIgnoreCase)
+                    : tickets.OrderBy(t => ReviewText(t), StringComparer.OrdinalIgnoreCase),
+                _ => tickets.OrderByDescending(t => t.SubmittedAtUtc)
+            };
+            return ordered.ToList();
+        }
+    }
+
+    private void SortBy(string column)
+    {
+        if (_sortColumn == column)
+            _sortDescending = !_sortDescending;
+        else
+        {
+            _sortColumn = column;
+            _sortDescending = column is "submitted" or "number";
+        }
+    }
+
+    private string SortIndicator(string column) =>
+        _sortColumn == column ? (_sortDescending ? " ▾" : " ▴") : "";
 
     private List<TicketRecord> FilteredTickets
     {
@@ -154,18 +214,39 @@ public partial class Tickets
         }
 
         _selected = ticket;
-        _selectedNumber = ticket == null ? 0 : DisplayNumber(ticket);
+        _selectedNumber = ticket?.DailyNumber ?? 0;
         _expandedTicketId = ticket?.Id;
         _evidences = ticket == null ? new() : await TicketSvc.GetEvidencesAsync(ticket.Id);
         _expandedRawLines.Clear();
+        _openSnippets.Clear();
+        _snippets.Clear();
         _showContext = false;
     }
 
     private Task Select(TicketRecord ticket) => SelectAsync(ticket);
 
-    /// <summary>1-based row number in the currently displayed table.</summary>
-    private int DisplayNumber(TicketRecord ticket) =>
-        FilteredTickets.FindIndex(t => t.Id == ticket.Id) + 1;
+    private string BankMnemonic(TicketRecord ticket) =>
+        BinResolver.Resolve(ticket.CardEntered, Bins).Info?.Mnemonic ?? "—";
+
+    private string BankTooltip(TicketRecord ticket)
+    {
+        var info = BinResolver.Resolve(ticket.CardEntered, Bins).Info;
+        if (info == null) return "No BIN match";
+        return string.Join(" · ", new[]
+        {
+            info.Bank,
+            info.Mnemonic,
+            info.CardName,
+            info.CardType
+        }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    }
+
+    private static string ReviewText(TicketRecord ticket)
+    {
+        var reason = string.IsNullOrWhiteSpace(ticket.ReviewReason) ? "—" : ticket.ReviewReason;
+        if (!ticket.HasReversal) return reason;
+        return reason == "—" ? "Reversal" : reason + " · Reversal";
+    }
 
     private static string StatusLabel(TicketStatus status) => status switch
     {
@@ -187,6 +268,28 @@ public partial class Tickets
 
     private static string LineKey(TicketEvidence evidence) =>
         evidence.SourceEntry + "|" + evidence.LineNumber;
+
+    private string SnippetKey(EvidenceFileGroup group) => group.SourceEntry;
+
+    private bool IsSnippetOpen(EvidenceFileGroup group) => _openSnippets.Contains(SnippetKey(group));
+
+    private async Task ToggleSnippetAsync(EvidenceFileGroup group)
+    {
+        var key = SnippetKey(group);
+        if (!_openSnippets.Add(key))
+        {
+            _openSnippets.Remove(key);
+            return;
+        }
+
+        if (!_snippets.ContainsKey(key))
+        {
+            var primary = group.Lines.FirstOrDefault(l => l.IsPrimary) ?? group.Lines[0];
+            _snippets[key] = await TicketSvc.GetEvidenceSnippetAsync(
+                primary.SourceArchive, primary.SourceEntry, primary.LineNumber);
+        }
+        StateHasChanged();
+    }
 
     private void ToggleRaw(TicketEvidence evidence)
     {

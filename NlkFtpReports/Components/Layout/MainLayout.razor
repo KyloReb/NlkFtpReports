@@ -38,6 +38,7 @@
     protected override async Task OnInitializedAsync()
     {
         Nav.LocationChanged += OnLocationChanged;
+        TicketService.Changed += OnTicketsChanged;
         await LoadTicketCountAsync();
     }
 
@@ -48,6 +49,12 @@
     }
 
     private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        await LoadTicketCountAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async void OnTicketsChanged()
     {
         await LoadTicketCountAsync();
         await InvokeAsync(StateHasChanged);
@@ -83,5 +90,6 @@
     public void Dispose()
     {
         Nav.LocationChanged -= OnLocationChanged;
+        TicketService.Changed -= OnTicketsChanged;
     }
 }

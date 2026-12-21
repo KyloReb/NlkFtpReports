@@ -50,6 +50,15 @@ public static class TicketEvidencePresenter
         return groups;
     }
 
+    /// <summary>Line window around a match, clamped to the file bounds.</summary>
+    public static (int Start, int End) SnippetWindow(int line, int totalLines, int radius = 20)
+    {
+        if (totalLines <= 0) return (0, 0);
+        var start = Math.Clamp(line - radius, 1, totalLines);
+        var end = Math.Clamp(line + radius, start, totalLines);
+        return (start, end);
+    }
+
     private static bool IsDatr(TicketEvidence evidence) =>
         FileName(evidence.SourceEntry).StartsWith("DATR", StringComparison.OrdinalIgnoreCase);
 

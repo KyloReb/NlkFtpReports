@@ -51,11 +51,9 @@ public class FindService
         HasBinQuery = false;
         if (_search.RegexMode || string.IsNullOrEmpty(text)) return;
 
-        var digits = new string(text.Where(char.IsDigit).ToArray());
-        if (digits.Length < 6) return;
-
-        HasBinQuery = true;
-        BinInfo = _bins.Lookup(text);
+        var lookup = BinResolver.Resolve(text, _bins);
+        HasBinQuery = lookup.HasQuery;
+        BinInfo = lookup.Info;
     }
 
     /// <summary>

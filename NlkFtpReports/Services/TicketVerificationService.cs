@@ -29,9 +29,10 @@ public class TicketVerificationService
 
     private sealed record Candidate(
         TransactionRow Row, string Line, int LineNumber, string Header,
-        string Before, string After, string Hash, string ArchivePath, string EntryKey);
+        string Before, string After, string Hash, string ArchivePath, string EntryKey,
+        bool IsReversal);
 
-    private sealed record Match(Candidate Candidate, Confidence Confidence, string Reason);
+    private sealed record Match(Candidate Candidate, Confidence Confidence, string Reason, int Priority = 0);
 
     public async Task<TicketVerificationResult> VerifyAsync(
         TicketSubmitItem item, CancellationToken ct = default)
@@ -103,7 +104,7 @@ public class TicketVerificationService
 
                     packageCandidates.Add(new Candidate(
                         row, line, i + 1, header, before, after, hash,
-                        pkg.FullPath, entryKey));
+                        pkg.FullPath, entryKey, row.IsReversal));
                 }
             }
 
@@ -118,37 +119,37 @@ public class TicketVerificationService
                     if (!IdentifierNormalizer.Matches(c.Row.Card, card)) continue;
 
                     if (trace.Digits.Length > 0 &&
-                        !IdentifierNormalizer.Matches(c.Row.Trace, trace))
+                        !IdentifierNormalizer.MatchesIgnoringLeadingZeros(c.Row.Trace, trace))
                     {
-                        needsReview.Add(new Match(c, Confidence.Medium, "TraceMismatch"));
+                        needsReview.Add(new Match(c, Confidence.Medium, "TraceMismatch", 2));
                         continue;
                     }
 
                     if (account.Digits.Length > 0 &&
-                        !IdentifierNormalizer.Matches(c.Row.Account, account))
+                        !IdentifierNormalizer.MatchesIgnoringLeadingZeros(c.Row.Account, account))
                     {
-                        needsReview.Add(new Match(c, Confidence.Medium, "AccountConflict"));
+                        needsReview.Add(new Match(c, Confidence.Medium, "AccountConflict", 2));
                         continue;
                     }
 
                     var confidence = card.IsMasked || trace.Digits.Length == 0
                         ? Confidence.Medium : Confidence.High;
                     var reason = card.IsMasked ? "MaskedCard" : "";
-                    verified.Add(new Match(c, confidence, reason));
+                    verified.Add(new Match(c, confidence, reason, c.IsReversal ? 1 : 0));
                 }
                 else if (account.Digits.Length > 0)
                 {
-                    if (!IdentifierNormalizer.Matches(c.Row.Account, account)) continue;
+                    if (!IdentifierNormalizer.MatchesIgnoringLeadingZeros(c.Row.Account, account)) continue;
 
                     if (trace.Digits.Length > 0 &&
-                        !IdentifierNormalizer.Matches(c.Row.Trace, trace))
+                        !IdentifierNormalizer.MatchesIgnoringLeadingZeros(c.Row.Trace, trace))
                     {
-                        needsReview.Add(new Match(c, Confidence.Low, "TraceMismatch"));
+                        needsReview.Add(new Match(c, Confidence.Low, "TraceMismatch", 2));
                         continue;
                     }
 
                     var confidence = trace.Digits.Length > 0 ? Confidence.Medium : Confidence.Low;
-                    verified.Add(new Match(c, confidence, "AccountBased"));
+                    verified.Add(new Match(c, confidence, "AccountBased", c.IsReversal ? 1 : 0));
                 }
             }
 
@@ -175,15 +176,15 @@ public class TicketVerificationService
         {
             var accountMatches = allCandidates
                 .Where(c => AutoOpenPatternMatcher.IsDefault(c.EntryKey, patterns))
-                .Where(c => IdentifierNormalizer.Matches(c.Row.Account, account))
+                .Where(c => IdentifierNormalizer.MatchesIgnoringLeadingZeros(c.Row.Account, account))
                 .Select(c => new Match(c, Confidence.Low, "AccountCandidate"))
                 .ToList();
 
             if (accountMatches.Count == 0)
             {
                 accountMatches = allCandidates
-                    .Where(c => IdentifierNormalizer.Matches(c.Row.Account, account))
-                    .Select(c => new Match(c, Confidence.Low, "AccountCandidate"))
+                    .Where(c => IdentifierNormalizer.MatchesIgnoringLeadingZeros(c.Row.Account, account))
+                    .Select(c => new Match(c, Confidence.Low, "AccountCandidate", 3))
                     .ToList();
             }
 
@@ -213,7 +214,8 @@ public class TicketVerificationService
         string scope, IReadOnlyList<AutoOpenPattern> patterns)
     {
         var ordered = matches
-            .OrderByDescending(m => AutoOpenPatternMatcher.IsDefault(m.Candidate.EntryKey, patterns))
+            .OrderBy(m => m.Priority)
+            .ThenByDescending(m => AutoOpenPatternMatcher.IsDefault(m.Candidate.EntryKey, patterns))
             .ThenByDescending(m => (int)m.Confidence)
             .ThenBy(m => m.Candidate.LineNumber)
             .ToList();

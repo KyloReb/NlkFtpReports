@@ -31,6 +31,15 @@ public class TicketEvidencePresenterTests
     }
 
     [Fact]
+    public void SnippetWindowClampsToFileBounds()
+    {
+        Assert.Equal((1, 30), TicketEvidencePresenter.SnippetWindow(10, 100, 20));
+        Assert.Equal((1, 23), TicketEvidencePresenter.SnippetWindow(3, 25, 20));
+        Assert.Equal((78, 100), TicketEvidencePresenter.SnippetWindow(98, 100, 20));
+        Assert.Equal((0, 0), TicketEvidencePresenter.SnippetWindow(1, 0, 20));
+    }
+
+    [Fact]
     public void GroupsLinesFromSameFileIntoOneCard()
     {
         var groups = TicketEvidencePresenter.Group(TicketEvidencePresenter.Order(new[]

@@ -76,32 +76,32 @@
                 <thead>
                     <tr>
                         <th></th>
-                        <th>Ticket #</th>
-                        <th>Submitted</th>
-                        <th>Card</th>
-                        <th>Account</th>
-                        <th>Tx date</th>
-                        <th>Trace</th>
-                        <th>Status</th>
-                        <th>Match</th>
-                        <th>Review</th>
+                        <th class="tk-col-num tk-sort" @onclick="@(() => SortBy("number"))"># @(SortIndicator("number"))</th>
+                        <th class="tk-sort" @onclick="@(() => SortBy("submitted"))">Submitted @(SortIndicator("submitted"))</th>
+                        <th class="tk-sort" @onclick="@(() => SortBy("card"))">Card @(SortIndicator("card"))</th>
+                        <th class="tk-sort" @onclick="@(() => SortBy("account"))">Account @(SortIndicator("account"))</th>
+                        <th class="tk-sort" @onclick="@(() => SortBy("txdate"))">Tx date @(SortIndicator("txdate"))</th>
+                        <th class="tk-sort" @onclick="@(() => SortBy("trace"))">Trace @(SortIndicator("trace"))</th>
+                        <th class="tk-sort" @onclick="@(() => SortBy("status"))">Status @(SortIndicator("status"))</th>
+                        <th class="tk-sort" @onclick="@(() => SortBy("bank"))">Bank @(SortIndicator("bank"))</th>
+                        <th class="tk-sort" @onclick="@(() => SortBy("review"))">Review @(SortIndicator("review"))</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var t in FilteredTickets)
+                    @foreach (var t in SortedTickets)
                     {
                         <tr class="@(_selected?.Id == t.Id ? "selected" : "")" @onclick="() => Select(t)">
                             <td class="tk-chevron">@(_selected?.Id == t.Id ? "▾" : "▸")</td>
-                            <td>@DisplayNumber(t)</td>
+                            <td class="tk-col-num">@t.DailyNumber</td>
                             <td>@t.SubmittedAtUtc.ToLocalTime().ToString("MM/dd/yyyy HH:mm")</td>
                             <td><code>@t.CardEntered</code></td>
                             <td><code>@t.AccountEntered</code></td>
                             <td>@t.TransactionDate.ToString("MM/dd/yyyy")</td>
                             <td>@t.TraceEntered</td>
                             <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
-                            <td>@t.MatchBasis</td>
-                            <td>@(string.IsNullOrWhiteSpace(t.ReviewReason) ? "—" : t.ReviewReason)</td>
+                            <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
+                            <td>@ReviewText(t)</td>
                             <td>
                                 <button class="tk-mini" @onclick="() => DeleteAsync(t.Id)"
                                         @onclick:stopPropagation="true" title="Delete ticket">&#x2715;</button>
@@ -253,7 +253,29 @@
                         </div>
                     }
 
+                    @if (IsSnippetOpen(group) && _snippets.TryGetValue(SnippetKey(group), out var snippet))
+                    {
+                        <div class="tk-snippet">
+                            <div class="tk-snippet-head">
+                                Report preview — lines @snippet.FirstOrDefault().LineNo–@snippet.LastOrDefault().LineNo
+                            </div>
+                            @{
+                                var hitLines = group.Lines.Select(l => l.LineNumber).ToHashSet();
+                            }
+                            @foreach (var line in snippet)
+                            {
+                                <div class="tk-snippet-line @(hitLines.Contains(line.LineNo) ? "hit" : "")">
+                                    <span class="tk-snippet-no">@line.LineNo</span>
+                                    <span class="tk-snippet-text">@line.Text</span>
+                                </div>
+                            }
+                        </div>
+                    }
+
                     <div class="tk-evidence-actions">
+                        <button class="tk-btn ghost" @onclick="() => ToggleSnippetAsync(group)">
+                            @(IsSnippetOpen(group) ? "Hide preview" : "Show preview")
+                        </button>
                         <button class="tk-btn primary" @onclick="() => OpenInViewerAsync(group)"
                                 disabled="@(string.IsNullOrWhiteSpace(group.Lines[0].SourceArchive) || string.IsNullOrWhiteSpace(group.SourceEntry) || group.Lines[0].LineNumber <= 0)">
                             Open in viewer

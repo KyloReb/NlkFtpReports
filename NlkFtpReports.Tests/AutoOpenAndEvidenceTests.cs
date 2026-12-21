@@ -62,9 +62,15 @@ public class TicketEvidenceStoreTests
                 Status = TicketStatus.Verified
             };
             ticket.Status = TicketStatus.Pending;
+            ticket.HasReversal = true;
+            ticket.DailyNumber = 7;
             await db.InsertAsync(ticket);
             Assert.Equal(1, await db.CountAsync());
             Assert.Single(await db.ListPendingAsync());
+            var stored = (await db.GetAsync(ticket.Id))!;
+            Assert.True(stored.HasReversal);
+            Assert.Equal(7, stored.DailyNumber);
+            Assert.Equal(2, await db.NextDailyNumberAsync());
 
             await db.ReplaceEvidencesAsync(ticket.Id, new[]
             {

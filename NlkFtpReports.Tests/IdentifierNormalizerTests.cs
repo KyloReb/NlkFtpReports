@@ -55,6 +55,17 @@ public class IdentifierNormalizerTests
     }
 
     [Fact]
+    public void AccountAndTraceMatchIgnoreLeadingZeros()
+    {
+        var account = IdentifierNormalizer.Normalize("0002323913841825");
+        Assert.True(IdentifierNormalizer.MatchesIgnoringLeadingZeros("2323913841825", account));
+        var trace = IdentifierNormalizer.Normalize("020613");
+        Assert.True(IdentifierNormalizer.MatchesIgnoringLeadingZeros("20613", trace));
+        var card = IdentifierNormalizer.Normalize("0005286672320838980");
+        Assert.False(IdentifierNormalizer.Matches("5286672320838980", card));
+    }
+
+    [Fact]
     public void Mask_KeepsLastFour()
     {
         Assert.Equal("••••••••••••0257", IdentifierNormalizer.Mask("0000000075970257"));

@@ -51,6 +51,21 @@ public static class IdentifierNormalizer
             : string.Equals(row, identifier.Digits, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Same as Matches, but leading zeros are insignificant — needed for
+    /// account/trace numbers that reports print without zero padding.
+    /// </summary>
+    public static bool MatchesIgnoringLeadingZeros(string reportDigits, NormalizedIdentifier identifier)
+    {
+        var row = DigitsOnly(reportDigits).TrimStart('0');
+        var input = identifier.Digits.TrimStart('0');
+        if (input.Length == 0) return false;
+
+        return identifier.IsMasked
+            ? input.Length >= MinMaskedDigits && row.EndsWith(input, StringComparison.Ordinal)
+            : string.Equals(row, input, StringComparison.Ordinal);
+    }
+
     /// <summary>Displays a number with all but the last four digits hidden.</summary>
     public static string Mask(string digits, int keep = 4)
     {
