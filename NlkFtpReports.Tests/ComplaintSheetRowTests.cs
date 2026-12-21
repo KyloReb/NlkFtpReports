@@ -167,6 +167,29 @@ public class ComplaintSheetRowTests
     }
 
     [Fact]
+    public void SkipsPlaceholderAccountAndUsesAnotherEvidenceRow()
+    {
+        var ticket = Ticket();
+        ticket.AccountEntered = "";
+        ticket.Evidences.Add(new TicketEvidence
+        {
+            IsPrimary = true,
+            MatchedLine = "12/18/2026 15:44:28   518042  037994  037994    CWD   " +
+                          "0  4748440400368764   19,418.00   30"
+        });
+        ticket.Evidences.Add(new TicketEvidence
+        {
+            MatchedLine = "12/18/2026 15:42:52   518031  037992  037992    BAL   " +
+                          "0407112768  4748440400368764   0.00   0.00"
+        });
+
+        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+
+        Assert.Equal("0407112768", ticket.AccountEntered);
+        Assert.Equal("0407112768", ticket.AccountNormalized);
+    }
+
+    [Fact]
     public void NoEvidenceLeavesIdentifiersUnchanged()
     {
         var ticket = Ticket();

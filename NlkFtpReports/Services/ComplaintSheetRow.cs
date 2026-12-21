@@ -41,25 +41,49 @@ public static class ComplaintSheetRow
     /// </summary>
     public static void FillMissingIdentifiers(TicketRecord ticket)
     {
-        var primary = ticket.Evidences.FirstOrDefault(e => e.IsPrimary)
-                      ?? ticket.Evidences.FirstOrDefault();
-        var line = primary?.MatchedLine ?? ticket.MatchedLine;
-        if (string.IsNullOrWhiteSpace(line) ||
-            !TransactionRowParser.TryParse(line, out var row)) return;
+        // Prefer the primary row, but skip placeholders such as "0"; fall
+        // back to the other evidence rows in their stored order.
+        var rows = new List<TransactionRow>();
+        var primaryLine = (ticket.Evidences.FirstOrDefault(e => e.IsPrimary)
+                           ?? ticket.Evidences.FirstOrDefault())?.MatchedLine
+                          ?? ticket.MatchedLine;
+        if (!string.IsNullOrWhiteSpace(primaryLine) &&
+            TransactionRowParser.TryParse(primaryLine, out var primaryRow))
+            rows.Add(primaryRow);
 
-        if (string.IsNullOrWhiteSpace(ticket.CardEntered) &&
-            !string.IsNullOrWhiteSpace(row.Card))
+        foreach (var evidence in ticket.Evidences)
         {
-            ticket.CardEntered = row.Card;
-            ticket.CardNormalized = IdentifierNormalizer.DigitsOnly(row.Card);
+            if (string.IsNullOrWhiteSpace(evidence.MatchedLine)) continue;
+            if (TransactionRowParser.TryParse(evidence.MatchedLine, out var row))
+                rows.Add(row);
         }
 
-        if (string.IsNullOrWhiteSpace(ticket.AccountEntered) &&
-            !string.IsNullOrWhiteSpace(row.Account))
+        if (string.IsNullOrWhiteSpace(ticket.CardEntered))
         {
-            ticket.AccountEntered = row.Account;
-            ticket.AccountNormalized = IdentifierNormalizer.DigitsOnly(row.Account);
+            var card = rows.Select(r => r.Card).FirstOrDefault(IsPlausible);
+            if (card != null)
+            {
+                ticket.CardEntered = card;
+                ticket.CardNormalized = IdentifierNormalizer.DigitsOnly(card);
+            }
         }
+
+        if (string.IsNullOrWhiteSpace(ticket.AccountEntered))
+        {
+            var account = rows.Select(r => r.Account).FirstOrDefault(IsPlausible);
+            if (account != null)
+            {
+                ticket.AccountEntered = account;
+                ticket.AccountNormalized = IdentifierNormalizer.DigitsOnly(account);
+            }
+        }
+    }
+
+    private static bool IsPlausible(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var digits = IdentifierNormalizer.DigitsOnly(value);
+        return digits.Length >= 4 && digits.Any(c => c != '0');
     }
 
     /// <summary>Builds the 10-cell row written by the Apps Script doPost.</summary>
