@@ -21,6 +21,12 @@ public static class TicketTextParser
         @"(?im)^\s*(?<label>[^:\r\n]+?)\s*:\s*(?<value>.*?)\s*$",
         RegexOptions.Compiled);
 
+    // Some complaint formats print the value after the label with whitespace
+    // instead of a colon, e.g. "CARD NO. 4748 4422 4009 2927".
+    private static readonly Regex SpacedLabelLine = new(
+        @"(?im)^\s*(?<label>(?:card|account|trace)\s*(?:number|no\.?|#)|date)\s*(?<value>\S.*?)\s*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly string[] CardLabels =
         { "card number", "card no.", "card no", "card #", "card#" };
 
@@ -91,10 +97,18 @@ public static class TicketTextParser
         var item = new TicketSubmitItem();
         var reference = new List<string>();
 
-        foreach (Match line in LabeledLine.Matches(block))
+        var fields = new List<(string Label, string Value)>();
+        foreach (var raw in block.Split('\n'))
         {
-            var label = line.Groups["label"].Value.Trim();
-            var value = line.Groups["value"].Value.Trim();
+            var line = raw.TrimEnd('\r');
+            var match = LabeledLine.Match(line);
+            if (!match.Success) match = SpacedLabelLine.Match(line);
+            if (!match.Success) continue;
+            fields.Add((match.Groups["label"].Value.Trim(), match.Groups["value"].Value.Trim()));
+        }
+
+        foreach (var (label, value) in fields)
+        {
             var key = label.ToLowerInvariant();
 
             if (MatchesAny(key, CardLabels))

@@ -60,7 +60,7 @@
                     <label class="tk-field">
                         <span class="tk-label">Card number <em>(preferred)</em></span>
                         <input type="text" @bind="row.CardNumber" @bind:event="oninput"
-                               placeholder="5318 2600 5705 8725  or  ****8725"
+                               placeholder="e.g. 5318 2600 5705 8725  or  ****8725"
                                spellcheck="false" autocomplete="off" />
                         <span class="tk-norm">
                             Reads as: <code>@(IdentifierNormalizer.DigitsOnly(row.CardNumber))</code>
@@ -73,7 +73,7 @@
                     <label class="tk-field">
                         <span class="tk-label">Account no <em>(if no card)</em></span>
                         <input type="text" @bind="row.AccountNo" @bind:event="oninput"
-                               placeholder="0000000075970257" spellcheck="false" autocomplete="off" />
+                               placeholder="e.g. 0000000075970257" spellcheck="false" autocomplete="off" />
                         <span class="tk-norm">
                             Reads as: <code>@(IdentifierNormalizer.DigitsOnly(row.AccountNo))</code>
                         </span>
@@ -85,7 +85,7 @@
                     <label class="tk-field">
                         <span class="tk-label">Trace no <em>(optional)</em></span>
                         <input type="text" @bind="row.TraceNo" @bind:event="oninput"
-                               placeholder="127002" spellcheck="false" autocomplete="off" />
+                               placeholder="e.g. 127002" spellcheck="false" autocomplete="off" />
                         <span class="tk-norm">
                             Reads as: <code>@(IdentifierNormalizer.DigitsOnly(row.TraceNo))</code>
                         </span>

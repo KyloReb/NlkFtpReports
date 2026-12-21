@@ -27,7 +27,7 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 | `MainLayout` | `Components/Layout/MainLayout.razor` | Header (brand links to `/`), theme toggle, Tickets link with ticket-count badge refreshed on navigation |
 | `Dashboard` | `Dashboard.razor`, `Dashboard.razor.cs` | Package/entry lists, tabs, split view, loading, zoom, drag-drop, toasts |
 | `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar (with BIN badge), virtualized text preview, highlighting, scroll status, Quick Links + ticket menu items |
-| `TicketSubmitDialog` | `Components/TicketSubmitDialog.razor(.cs)` | Hoisted in `Dashboard`; manual entry **or pasted complaint text**, multiple editable rows, digit-only normalization feedback, validation, submit progress |
+| `TicketSubmitDialog` | `Components/TicketSubmitDialog.razor(.cs)` | Hoisted in `Dashboard`; manual entry **or pasted complaint text** (colon or whitespace-separated labels such as `CARD NO. 4748 …`), multiple editable rows, digit-only normalization feedback, validation, submit progress |
 | `Tickets` | `Components/Pages/Tickets.razor(.cs)` | Auto-processes Pending tickets on open; sortable columns and a narrow daily **Ticket #** column, bank mnemonic shown as a chip; each file card can show a stable ±20-line **Report preview** instead of redirecting; **Submit Ticket** button, filterable table with 1-based Ticket # and full card/account numbers, accordion rows, per-file evidence cards with an aligned table (parenthesized amounts marked **Reversal**) whose rows expand inline to the raw line; CSV export, reprocess/delete; verified tickets are exported to the complaint sheet at most once (`SheetSent`) |
 
 ### Dashboard key members (`Dashboard.razor.cs`)

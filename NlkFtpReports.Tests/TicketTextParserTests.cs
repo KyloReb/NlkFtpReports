@@ -93,4 +93,37 @@ public class TicketTextParserTests
         Assert.Null(result.Item);
         Assert.NotNull(result.Error);
     }
+
+    private const string CardWithoutColon =
+        "NAME: CLYDE SENTI\n" +
+        "CARD NO. 4748 4422 4009 2927 \n" +
+        "ACCOUNT NO: SA 2245 0061 04\n" +
+        "AMOUNT: 23,400\n" +
+        "DATE: 12/15/26\n" +
+        "CERVANTES BRANCH";
+
+    [Fact]
+    public void ParsesCardLabelWithoutColon()
+    {
+        var result = Assert.Single(TicketTextParser.ParseAll(CardWithoutColon));
+        Assert.NotNull(result.Item);
+        Assert.Equal("4748442240092927", result.Item!.CardNumber);
+        Assert.Equal("2245006104", result.Item.AccountNo);
+        Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
+        Assert.Contains("CLYDE SENTI", result.Item.ReferenceText);
+    }
+
+    [Theory]
+    [InlineData("CARD NUMBER 4748 4422 4009 2927")]
+    [InlineData("CARD NO 4748 4422 4009 2927")]
+    [InlineData("CARD #4748442240092927")]
+    [InlineData("CARD NO.: 4748 4422 4009 2927")]
+    public void ParsesCardLabelVariants(string cardLine)
+    {
+        var text = cardLine + "\nDATE: 12/15/26";
+        var result = Assert.Single(TicketTextParser.ParseAll(text));
+        Assert.NotNull(result.Item);
+        Assert.Equal("4748442240092927", result.Item!.CardNumber);
+        Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
+    }
 }
