@@ -24,11 +24,11 @@ function doPost(e) {
       sheet.getRange(next + i, 1, 1, row.length).setValues([row]);
     });
     return ContentService.createTextOutput(
-      JSON.stringify({ ok: true, start: next, rows: rows.length })
+      JSON.stringify({ ok: true, start: next, rows: rows.length, v: 2 })
     ).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(
-      JSON.stringify({ ok: false, error: String(err) })
+      JSON.stringify({ ok: false, error: String(err), v: 2 })
     ).setMimeType(ContentService.MimeType.JSON);
   }
 }
