@@ -60,7 +60,7 @@ function setup() {
   const max = sheet.getMaxRows();
   if (max > headerRow) sheet.getRange(headerRow + 1, 1, max - headerRow, 14).clearContent();
   return {
-    ok: true, v: 3, fileId: ss.getId(), url: ss.getUrl(),
+    ok: true, v: 4, fileId: ss.getId(), url: ss.getUrl(),
     headerRow: headerRow, firstDataRow: headerRow + 1, header: header
   };
 }
@@ -73,10 +73,10 @@ function text_(obj) {
 function doGet(e) {
   try {
     if (!e || !e.parameter || e.parameter.token !== SETUP_TOKEN)
-      return text_({ ok: false, error: 'unauthorized', v: 3 });
+      return text_({ ok: false, error: 'unauthorized', v: 4 });
     return text_(setup());
   } catch (err) {
-    return text_({ ok: false, error: String(err), v: 3 });
+    return text_({ ok: false, error: String(err), v: 4 });
   }
 }
 
@@ -90,16 +90,24 @@ function doPost(e) {
       ? payload
       : (Array.isArray(payload.rows) ? payload.rows : [payload]);
 
+    // An edit that changes the transaction year clears the old year's row.
+    if (payload && payload.clearRow && payload.clearYear) {
+      const oldSs = findWorkbook_(Number(payload.clearYear));
+      const oldSheet = oldSs.getSheetByName(SHEET_NAME);
+      if (oldSheet) oldSheet.getRange(Number(payload.clearRow), 1, 1, 14).clearContent();
+    }
+
     const ss = findWorkbook_(year);
     const sheet = ss.getSheetByName(SHEET_NAME);
     if (!sheet) throw new Error('Sheet named ' + SHEET_NAME + ' not found');
 
-    const next = nextRow_(sheet, year);
+    // A supplied row means "update this exact row" instead of appending.
+    const next = payload && payload.row ? Number(payload.row) : nextRow_(sheet, year);
     rows.forEach((row, i) => {
       sheet.getRange(next + i, 1, 1, row.length).setValues([row]);
     });
-    return text_({ ok: true, year: year, start: next, rows: rows.length, v: 3 });
+    return text_({ ok: true, year: year, start: next, rows: rows.length, v: 4 });
   } catch (err) {
-    return text_({ ok: false, error: String(err), v: 3 });
+    return text_({ ok: false, error: String(err), v: 4 });
   }
 }

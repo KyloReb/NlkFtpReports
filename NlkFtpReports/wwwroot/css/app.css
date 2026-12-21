@@ -2256,6 +2256,13 @@ mark.fmc-line.fmc-active mark.fmc-match {
   gap: 10px 12px;
 }
 
+.tk-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
 .tk-field {
   display: flex;
   flex-direction: column;

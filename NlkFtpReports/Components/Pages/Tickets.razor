@@ -103,6 +103,8 @@
                             <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
                             <td>@ReviewText(t)</td>
                             <td>
+                                <button class="tk-mini" @onclick="() => OpenEditDialog(t)"
+                                        @onclick:stopPropagation="true" title="Edit ticket">&#x270E;</button>
                                 <button class="tk-mini" @onclick="() => DeleteAsync(t.Id)"
                                         @onclick:stopPropagation="true" title="Delete ticket">&#x2715;</button>
                             </td>
@@ -324,4 +326,45 @@
     <TicketSubmitDialog OnClose="@(() => CloseTicketDialog())"
                         OnToast="@(message => _submitMessage = message)"
                         OnSubmitted="@(e => OnTicketSubmitted())" />
+}
+
+@if (_editing != null && _editModel != null)
+{
+    <div class="tk-backdrop" @onclick="CloseEditDialog"></div>
+    <div class="tk-dialog" role="dialog" aria-modal="true" aria-label="Edit ticket">
+        <div class="tk-head">
+            <h2>Edit ticket #@_editNumber</h2>
+            <button class="tk-close" @onclick="CloseEditDialog" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <div class="tk-grid">
+            <label class="tk-field">
+                <span class="tk-label">Card number</span>
+                <input type="text" @bind="_editModel.CardNumber" @bind:event="oninput" spellcheck="false" />
+            </label>
+            <label class="tk-field">
+                <span class="tk-label">Account no</span>
+                <input type="text" @bind="_editModel.AccountNo" @bind:event="oninput" spellcheck="false" />
+            </label>
+            <label class="tk-field">
+                <span class="tk-label">Date</span>
+                <input type="date" @bind="_editModel.TransactionDate" @bind:format="yyyy-MM-dd" />
+            </label>
+            <label class="tk-field">
+                <span class="tk-label">Trace no</span>
+                <input type="text" @bind="_editModel.TraceNo" @bind:event="oninput" spellcheck="false" />
+            </label>
+            <label class="tk-field">
+                <span class="tk-label">Account name</span>
+                <input type="text" @bind="_editModel.AccountName" @bind:event="oninput" />
+            </label>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_editError))
+        {
+            <div class="tk-error">@_editError</div>
+        }
+        <div class="tk-dialog-actions">
+            <button class="tk-btn ghost" @onclick="CloseEditDialog">Cancel</button>
+            <button class="tk-btn primary" @onclick="SaveEditAsync" disabled="@_editBusy">Save</button>
+        </div>
+    </div>
 }

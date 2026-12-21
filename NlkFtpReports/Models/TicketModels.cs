@@ -66,6 +66,15 @@ public class TicketRecord
     /// <summary>Set once the complaint sheet has accepted this ticket's row.</summary>
     public bool SheetSent { get; set; }
 
+    /// <summary>Row in the complaint workbook where this ticket was written; 0 until sent.</summary>
+    public int SheetRow { get; set; }
+
+    /// <summary>Year of the workbook that received the row.</summary>
+    public int SheetYear { get; set; }
+
+    /// <summary>Set when an edited ticket still needs its sheet row updated.</summary>
+    public bool SheetDirty { get; set; }
+
     /// <summary>All matched lines; persisted separately, not a column here.</summary>
     public List<TicketEvidence> Evidences { get; set; } = new();
 }
@@ -126,4 +135,14 @@ public class TicketVerificationResult
         Status = TicketStatus.Failed,
         ReviewReason = reason
     };
+}
+
+/// <summary>Editable entered fields for an existing ticket.</summary>
+public class TicketEdit
+{
+    public string CardNumber { get; set; } = "";
+    public string AccountNo { get; set; } = "";
+    public DateTime? TransactionDate { get; set; }
+    public string TraceNo { get; set; } = "";
+    public string AccountName { get; set; } = "";
 }

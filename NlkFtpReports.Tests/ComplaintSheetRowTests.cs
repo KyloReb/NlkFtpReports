@@ -124,4 +124,56 @@ public class ComplaintSheetRowTests
     [Fact]
     public void ReturnsNoNameWhenClientDidNotSendOne() =>
         Assert.Null(ComplaintSheetRow.ExtractAccountName("Issuer: LANDBANK\nAmount Debited: 100.00"));
+
+    [Fact]
+    public void FillsMissingAccountFromPrimaryEvidence()
+    {
+        var ticket = Ticket();
+        ticket.AccountEntered = "";
+        ticket.AccountNormalized = "";
+        ticket.Evidences.Add(new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true });
+
+        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+
+        Assert.Equal("0000000075970257", ticket.AccountEntered);
+        Assert.Equal("0000000075970257", ticket.AccountNormalized);
+        Assert.Equal("5318260057058725", ticket.CardEntered);
+    }
+
+    [Fact]
+    public void FillsMissingCardFromPrimaryEvidence()
+    {
+        var ticket = Ticket();
+        ticket.CardEntered = "";
+        ticket.CardNormalized = "";
+        ticket.Evidences.Add(new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true });
+
+        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+
+        Assert.Equal("5318260057058725", ticket.CardEntered);
+        Assert.Equal("5318260057058725", ticket.CardNormalized);
+    }
+
+    [Fact]
+    public void DoesNotOverwriteEnteredIdentifiers()
+    {
+        var ticket = Ticket();
+        ticket.AccountEntered = "9999999999";
+        ticket.Evidences.Add(new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true });
+
+        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+
+        Assert.Equal("9999999999", ticket.AccountEntered);
+    }
+
+    [Fact]
+    public void NoEvidenceLeavesIdentifiersUnchanged()
+    {
+        var ticket = Ticket();
+        ticket.AccountEntered = "";
+
+        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+
+        Assert.Equal("", ticket.AccountEntered);
+    }
 }

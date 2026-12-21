@@ -36,6 +36,12 @@ public partial class Tickets
     private int _pendingDone;
     private int _selectedNumber;
 
+    private TicketRecord? _editing;
+    private TicketEdit? _editModel;
+    private int _editNumber;
+    private string? _editError;
+    private bool _editBusy;
+
     private string _statusFilter = "";
     private string _basisFilter = "";
     private string _search = "";
@@ -455,5 +461,57 @@ public partial class Tickets
         await TicketSvc.DeleteAsync(id);
         if (_selected?.Id == id) await SelectAsync(null);
         await LoadAsync();
+    }
+
+    private void OpenEditDialog(TicketRecord ticket)
+    {
+        _editing = ticket;
+        _editNumber = ticket.DailyNumber;
+        _editModel = new TicketEdit
+        {
+            CardNumber = ticket.CardEntered,
+            AccountNo = ticket.AccountEntered,
+            TransactionDate = ticket.TransactionDate,
+            TraceNo = ticket.TraceEntered,
+            AccountName = ticket.AccountName
+        };
+        _editError = null;
+        StateHasChanged();
+    }
+
+    private void CloseEditDialog()
+    {
+        _editing = null;
+        _editModel = null;
+        _editError = null;
+        StateHasChanged();
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_editing == null || _editModel == null || _editBusy) return;
+        _editBusy = true;
+        _editError = null;
+        StateHasChanged();
+        try
+        {
+            var id = _editing.Id;
+            _editError = await TicketSvc.UpdateEnteredFieldsAsync(id, _editModel);
+            if (_editError == null)
+            {
+                CloseEditDialog();
+                await LoadAsync();
+                await SelectAsync(_tickets.FirstOrDefault(t => t.Id == id), toggle: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            _editError = $"Edit failed: {ex.Message}";
+        }
+        finally
+        {
+            _editBusy = false;
+            StateHasChanged();
+        }
     }
 }

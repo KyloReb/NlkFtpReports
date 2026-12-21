@@ -35,6 +35,33 @@ public static class ComplaintSheetRow
         return null;
     }
 
+    /// <summary>
+    /// Fills a card or account the user did not enter from the primary
+    /// evidence row. Entered values are never overwritten.
+    /// </summary>
+    public static void FillMissingIdentifiers(TicketRecord ticket)
+    {
+        var primary = ticket.Evidences.FirstOrDefault(e => e.IsPrimary)
+                      ?? ticket.Evidences.FirstOrDefault();
+        var line = primary?.MatchedLine ?? ticket.MatchedLine;
+        if (string.IsNullOrWhiteSpace(line) ||
+            !TransactionRowParser.TryParse(line, out var row)) return;
+
+        if (string.IsNullOrWhiteSpace(ticket.CardEntered) &&
+            !string.IsNullOrWhiteSpace(row.Card))
+        {
+            ticket.CardEntered = row.Card;
+            ticket.CardNormalized = IdentifierNormalizer.DigitsOnly(row.Card);
+        }
+
+        if (string.IsNullOrWhiteSpace(ticket.AccountEntered) &&
+            !string.IsNullOrWhiteSpace(row.Account))
+        {
+            ticket.AccountEntered = row.Account;
+            ticket.AccountNormalized = IdentifierNormalizer.DigitsOnly(row.Account);
+        }
+    }
+
     /// <summary>Builds the 10-cell row written by the Apps Script doPost.</summary>
     public static object[] FromTicket(
         TicketRecord ticket,

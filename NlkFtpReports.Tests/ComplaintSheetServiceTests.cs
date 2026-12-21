@@ -43,7 +43,7 @@ public class ComplaintSheetServiceTests
 
         var ok = await service.SendAsync(new[] { new object[] { "", "row" } });
 
-        Assert.False(ok);
+        Assert.False(ok.Ok);
         Assert.False(service.IsConfigured);
         Assert.Equal(0, handler.Calls);
     }
@@ -59,7 +59,7 @@ public class ComplaintSheetServiceTests
             new object[] { "", "", "127002", "19-Dec-26", 635.00m, "card", "account", "name", "REVERSAL", "TST" }
         });
 
-        Assert.True(ok);
+        Assert.True(ok.Ok);
         Assert.Equal(1, handler.Calls);
         Assert.StartsWith("{\"year\":2026,\"rows\":[[", handler.LastJson);
         Assert.Contains("\"19-Dec-26\"", handler.LastJson);
@@ -74,7 +74,7 @@ public class ComplaintSheetServiceTests
 
         var ok = await service.SendAsync(new[] { new object[] { "", "row" } }, 2027);
 
-        Assert.True(ok);
+        Assert.True(ok.Ok);
         Assert.StartsWith("{\"year\":2027,\"rows\":[[", handler.LastJson);
     }
 
@@ -87,8 +87,24 @@ public class ComplaintSheetServiceTests
 
         var ok = await service.SendAsync(new[] { new object[] { "", "row" } });
 
-        Assert.False(ok);
+        Assert.False(ok.Ok);
         Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
+    public async Task UpdatePayloadCarriesTargetRowAndClear()
+    {
+        var handler = new FakeHandler((HttpStatusCode.OK, "{\"ok\":true,\"start\":6,\"v\":4}"));
+        var service = Service("https://example.test/exec", handler);
+
+        var result = await service.SendAsync(
+            new[] { new object[] { "", "row" } }, 2027, 6, 2026, 284);
+
+        Assert.True(result.Ok);
+        Assert.Equal(6, result.StartRow);
+        Assert.Contains("\"row\":6", handler.LastJson);
+        Assert.Contains("\"clearYear\":2026", handler.LastJson);
+        Assert.Contains("\"clearRow\":284", handler.LastJson);
     }
 
     [Fact]
@@ -100,7 +116,7 @@ public class ComplaintSheetServiceTests
 
         var ok = await service.SendAsync(new[] { new object[] { "", "row" } });
 
-        Assert.False(ok);
+        Assert.False(ok.Ok);
         Assert.Equal(2, handler.Calls);
     }
 }

@@ -120,8 +120,9 @@ public class TicketEvidenceStoreTests
                 var stored = (await db.GetAsync(ticket.Id))!;
                 Assert.False(stored.SheetSent);
                 Assert.Equal("JUAN DELA CRUZ", stored.AccountName);
+                Assert.Equal(0, stored.SheetRow);
 
-                await db.MarkSheetSentAsync(ticket.Id);
+                await db.MarkSheetSentAsync(ticket.Id, 12, 2027);
             }
 
             using (var db = new TicketDb(settings))
@@ -129,6 +130,17 @@ public class TicketEvidenceStoreTests
                 var stored = (await db.GetAsync(1))!;
                 Assert.True(stored.SheetSent);
                 Assert.Equal("JUAN DELA CRUZ", stored.AccountName);
+                Assert.Equal(12, stored.SheetRow);
+                Assert.Equal(2027, stored.SheetYear);
+                Assert.False(stored.SheetDirty);
+
+                await db.MarkSheetDirtyAsync(1);
+            }
+
+            using (var db = new TicketDb(settings))
+            {
+                Assert.True((await db.GetAsync(1))!.SheetDirty);
+                Assert.Single(await db.ListDirtyAsync());
             }
         }
         finally

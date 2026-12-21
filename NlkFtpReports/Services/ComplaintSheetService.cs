@@ -4,6 +4,9 @@ using System.Text.Json.Serialization;
 
 namespace NlkFtpReports.Services;
 
+/// <summary>Outcome of a complaint sheet write: success and the row used.</summary>
+public sealed record SheetSendResult(bool Ok, int StartRow);
+
 /// <summary>
 /// Sends processed-ticket rows to the complaint sheet's Apps Script Web App.
 /// The /exec URL comes only from the NLK_COMPLAINT_SHEET_URL environment
@@ -39,22 +42,34 @@ public sealed class ComplaintSheetService
 
     public bool IsConfigured => _url is not null;
 
-    /// <summary>
-    /// POSTs one or more A-J rows. Returns true only when the Web App
-    /// acknowledged the write; returns false when disabled or on any failure.
-    /// </summary>
-    public Task<bool> SendAsync(IReadOnlyList<object[]> rows) => SendAsync(rows, 2026);
+    public Task<SheetSendResult> SendAsync(IReadOnlyList<object[]> rows) => SendAsync(rows, 2026);
+
+    public Task<SheetSendResult> SendAsync(IReadOnlyList<object[]> rows, int year) =>
+        SendAsync(rows, year, 0);
 
     /// <summary>
-    /// POSTs one or more A-J rows, routed to the workbook for the given year.
-    /// Returns true only when the Web App acknowledged the write; returns false
-    /// when disabled or on any failure.
+    /// POSTs rows to the given year's workbook. A positive targetRow updates
+    /// that exact row instead of appending; clearYear/clearRow clear a row in
+    /// another year's workbook first. Never throws to the caller.
     /// </summary>
-    public async Task<bool> SendAsync(IReadOnlyList<object[]> rows, int year)
+    public async Task<SheetSendResult> SendAsync(
+        IReadOnlyList<object[]> rows,
+        int year,
+        int targetRow,
+        int clearYear = 0,
+        int clearRow = 0)
     {
-        if (_url is null || rows.Count == 0) return false;
+        if (_url is null || rows.Count == 0) return new SheetSendResult(false, 0);
 
-        var json = JsonSerializer.Serialize(new { year, rows });
+        var payload = new
+        {
+            year,
+            rows,
+            row = targetRow > 0 ? targetRow : (int?)null,
+            clearYear = clearYear > 0 ? clearYear : (int?)null,
+            clearRow = clearRow > 0 ? clearRow : (int?)null
+        };
+        var json = JsonSerializer.Serialize(payload);
 
         for (var attempt = 1; attempt <= 2; attempt++)
         {
@@ -72,7 +87,9 @@ public sealed class ComplaintSheetService
                 }
 
                 var result = JsonSerializer.Deserialize<SheetResponse>(body, ResponseOptions);
-                if (result is { Ok: true }) return true;
+                if (result is { Ok: true })
+                    return new SheetSendResult(true,
+                        result.StartRow > 0 ? result.StartRow : targetRow);
 
                 _logger.LogWarning("Complaint sheet rejected the payload (attempt {Attempt}): {Error}",
                     attempt, result?.Error ?? body);
@@ -83,7 +100,7 @@ public sealed class ComplaintSheetService
             }
         }
 
-        return false;
+        return new SheetSendResult(false, 0);
     }
 
     private sealed record SheetResponse
@@ -93,5 +110,8 @@ public sealed class ComplaintSheetService
 
         [JsonPropertyName("error")]
         public string? Error { get; init; }
+
+        [JsonPropertyName("start")]
+        public int StartRow { get; init; }
     }
 }

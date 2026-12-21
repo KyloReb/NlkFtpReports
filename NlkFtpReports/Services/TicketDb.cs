@@ -84,7 +84,10 @@ public class TicketDb : IDisposable
                 HasReversal     INTEGER NOT NULL DEFAULT 0,
                 DailyNumber     INTEGER NOT NULL DEFAULT 0,
                 AccountName     TEXT NOT NULL DEFAULT '',
-                SheetSent       INTEGER NOT NULL DEFAULT 0
+                SheetSent       INTEGER NOT NULL DEFAULT 0,
+                SheetRow        INTEGER NOT NULL DEFAULT 0,
+                SheetYear       INTEGER NOT NULL DEFAULT 0,
+                SheetDirty      INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS IX_Tickets_Batch   ON Tickets(BatchId);
             CREATE INDEX IF NOT EXISTS IX_Tickets_Date    ON Tickets(TransactionDate);
@@ -198,6 +201,13 @@ public class TicketDb : IDisposable
         sheetSentReader.Close();
         if (!hasSheetSent)
             Execute("ALTER TABLE Tickets ADD COLUMN SheetSent INTEGER NOT NULL DEFAULT 0");
+
+        if (!HasColumn("Tickets", "SheetRow"))
+            Execute("ALTER TABLE Tickets ADD COLUMN SheetRow INTEGER NOT NULL DEFAULT 0");
+        if (!HasColumn("Tickets", "SheetYear"))
+            Execute("ALTER TABLE Tickets ADD COLUMN SheetYear INTEGER NOT NULL DEFAULT 0");
+        if (!HasColumn("Tickets", "SheetDirty"))
+            Execute("ALTER TABLE Tickets ADD COLUMN SheetDirty INTEGER NOT NULL DEFAULT 0");
     }
 
     private void Execute(string sql)
@@ -205,6 +215,19 @@ public class TicketDb : IDisposable
         using var cmd = _connection.CreateCommand();
         cmd.CommandText = sql;
         cmd.ExecuteNonQuery();
+    }
+
+    private bool HasColumn(string table, string column)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = $"PRAGMA table_info({table})";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     private static void Add(SqliteCommand cmd, string name, object? value) =>
@@ -261,7 +284,10 @@ public class TicketDb : IDisposable
             HasReversal = r.GetInt32(r.GetOrdinal("HasReversal")) == 1,
             DailyNumber = r.GetInt32(r.GetOrdinal("DailyNumber")),
             AccountName = Str(r, "AccountName"),
-            SheetSent = r.GetInt32(r.GetOrdinal("SheetSent")) == 1
+            SheetSent = r.GetInt32(r.GetOrdinal("SheetSent")) == 1,
+            SheetRow = r.GetInt32(r.GetOrdinal("SheetRow")),
+            SheetYear = r.GetInt32(r.GetOrdinal("SheetYear")),
+            SheetDirty = r.GetInt32(r.GetOrdinal("SheetDirty")) == 1
         };
     }
 
@@ -295,13 +321,17 @@ public class TicketDb : IDisposable
         Add(cmd, "@DailyNumber", t.DailyNumber);
         Add(cmd, "@AccountName", t.AccountName);
         Add(cmd, "@SheetSent", t.SheetSent ? 1 : 0);
+        Add(cmd, "@SheetRow", t.SheetRow);
+        Add(cmd, "@SheetYear", t.SheetYear);
+        Add(cmd, "@SheetDirty", t.SheetDirty ? 1 : 0);
     }
 
     private const string Columns = @"BatchId, SubmittedAtUtc, CardEntered, CardNormalized,
         AccountEntered, AccountNormalized, TraceEntered, TraceNormalized, TransactionDate,
         Status, MatchBasis, Confidence, ReviewReason, MatchedLine, HeaderLine, ContextBefore,
         ContextAfter, LineNumber, SourceArchive, SourceEntry, EntryHash, VerifiedAtUtc,
-        FailureReason, SearchedScopes, HasReversal, DailyNumber, AccountName, SheetSent";
+        FailureReason, SearchedScopes, HasReversal, DailyNumber, AccountName, SheetSent,
+        SheetRow, SheetYear, SheetDirty";
 
     private const string SetColumns = @"BatchId=@BatchId, SubmittedAtUtc=@SubmittedAtUtc,
         CardEntered=@CardEntered, CardNormalized=@CardNormalized,
@@ -313,7 +343,8 @@ public class TicketDb : IDisposable
         LineNumber=@LineNumber, SourceArchive=@SourceArchive, SourceEntry=@SourceEntry,
         EntryHash=@EntryHash, VerifiedAtUtc=@VerifiedAtUtc, FailureReason=@FailureReason,
         SearchedScopes=@SearchedScopes, HasReversal=@HasReversal, DailyNumber=@DailyNumber,
-        AccountName=@AccountName, SheetSent=@SheetSent";
+        AccountName=@AccountName, SheetSent=@SheetSent,
+        SheetRow=@SheetRow, SheetYear=@SheetYear, SheetDirty=@SheetDirty";
 
     public Task<long> InsertAsync(TicketRecord ticket) => Task.Run(() =>
     {
@@ -326,7 +357,7 @@ public class TicketDb : IDisposable
                 "@Confidence, @ReviewReason, @MatchedLine, @HeaderLine, @ContextBefore, " +
                 "@ContextAfter, @LineNumber, @SourceArchive, @SourceEntry, @EntryHash, " +
                 "@VerifiedAtUtc, @FailureReason, @SearchedScopes, @HasReversal, @DailyNumber, " +
-                "@AccountName, @SheetSent);" +
+                "@AccountName, @SheetSent, @SheetRow, @SheetYear, @SheetDirty);" +
                 "SELECT last_insert_rowid();";
             WriteParams(cmd, ticket);
             var id = Convert.ToInt64(cmd.ExecuteScalar());
@@ -350,15 +381,46 @@ public class TicketDb : IDisposable
     });
 
     /// <summary>Marks a ticket as successfully written to the complaint sheet.</summary>
-    public Task MarkSheetSentAsync(long id) => Task.Run(() =>
+    public Task MarkSheetSentAsync(long id) => MarkSheetSentAsync(id, 0, 0);
+
+    /// <summary>Records the exact sheet row and year that received this ticket.</summary>
+    public Task MarkSheetSentAsync(long id, int row, int year) => Task.Run(() =>
     {
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "UPDATE Tickets SET SheetSent=1 WHERE Id=@Id";
+            cmd.CommandText = "UPDATE Tickets SET SheetSent=1, SheetRow=@Row, SheetYear=@Year, SheetDirty=0 WHERE Id=@Id";
+            Add(cmd, "@Id", id);
+            Add(cmd, "@Row", row);
+            Add(cmd, "@Year", year);
+            cmd.ExecuteNonQuery();
+            AddEvent(id, $"Complaint sheet row {row} sent ({year})");
+        }
+    });
+
+    /// <summary>Flags a ticket whose sheet row must be updated again.</summary>
+    public Task MarkSheetDirtyAsync(long id) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE Tickets SET SheetDirty=1 WHERE Id=@Id";
             Add(cmd, "@Id", id);
             cmd.ExecuteNonQuery();
-            AddEvent(id, "Complaint sheet row sent");
+        }
+    });
+
+    /// <summary>Tickets waiting for a sheet row retry after a failed update.</summary>
+    public Task<List<TicketRecord>> ListDirtyAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM Tickets WHERE SheetDirty=1 ORDER BY Id";
+            using var r = cmd.ExecuteReader();
+            var list = new List<TicketRecord>();
+            while (r.Read()) list.Add(Read(r));
+            return list;
         }
     });
 

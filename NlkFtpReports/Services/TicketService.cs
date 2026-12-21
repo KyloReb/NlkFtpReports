@@ -173,6 +173,11 @@ public class TicketService
                 done++;
                 progress?.Report((record.Id, done, pending.Count));
             }
+
+            // Retry rows whose update failed on a previous load.
+            foreach (var dirty in await _db.ListDirtyAsync())
+                await SendToSheetIfNeededAsync(dirty);
+
             RaiseChanged();
             return done;
         }
@@ -214,35 +219,92 @@ public class TicketService
     }
 
     /// <summary>
+    /// Updates the entered fields of an existing ticket, re-verifies it and
+    /// updates its existing sheet row in place. Returns null on success or a
+    /// validation error message.
+    /// </summary>
+    public async Task<string?> UpdateEnteredFieldsAsync(long id, TicketEdit edit)
+    {
+        var record = await _db.GetAsync(id);
+        if (record == null) return "Ticket not found.";
+
+        var item = new TicketSubmitItem
+        {
+            CardNumber = edit.CardNumber,
+            AccountNo = edit.AccountNo,
+            Date = edit.TransactionDate,
+            TraceNo = edit.TraceNo
+        };
+
+        var error = TicketValidator.Validate(item);
+        if (error != null) return error;
+
+        record.CardEntered = edit.CardNumber ?? "";
+        record.CardNormalized = IdentifierNormalizer.DigitsOnly(edit.CardNumber);
+        record.AccountEntered = edit.AccountNo ?? "";
+        record.AccountNormalized = IdentifierNormalizer.DigitsOnly(edit.AccountNo);
+        record.TraceEntered = edit.TraceNo ?? "";
+        record.TraceNormalized = IdentifierNormalizer.DigitsOnly(edit.TraceNo);
+        record.TransactionDate = edit.TransactionDate?.Date ?? default;
+        record.AccountName = edit.AccountName ?? "";
+
+        if (record.SheetSent) record.SheetDirty = true;
+
+        await VerifyAndApplyAsync(record, item, default);
+        await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
+        await _db.UpdateAsync(record);
+        await SendToSheetIfNeededAsync(record);
+        RaiseChanged();
+        return null;
+    }
+
+    /// <summary>
     /// Writes an eligible, not-yet-sent ticket to the complaint sheet. Any
     /// failure is logged and swallowed: sheet export must never affect the
     /// verification result, and a failed row remains unsent for the next retry.
     /// </summary>
     private async Task SendToSheetIfNeededAsync(TicketRecord record)
     {
-        if (record.SheetSent || !_sheet.IsConfigured) return;
+        if (!_sheet.IsConfigured) return;
+        if (record.SheetSent && !record.SheetDirty) return;
         if (record.Status is not (TicketStatus.Verified or TicketStatus.NeedsReview or TicketStatus.NotFound))
             return;
 
         try
         {
-            var evidences = await GetEvidencesAsync(record.Id);
+            var evidences = record.Evidences.Count > 0
+                ? record.Evidences
+                : await GetEvidencesAsync(record.Id);
             var row = ComplaintSheetRow.FromTicket(record, evidences, _bins, record.AccountName);
             var year = record.TransactionDate.Year >= 2000
                 ? record.TransactionDate.Year
                 : DateTime.Today.Year;
-            if (await _sheet.SendAsync(new[] { row }, year))
+
+            var targetRow = record.SheetRow;
+            var clearYear = targetRow > 0 && record.SheetYear != year ? record.SheetYear : 0;
+            var clearRow = clearYear > 0 ? targetRow : 0;
+
+            var result = await _sheet.SendAsync(new[] { row }, year, targetRow, clearYear, clearRow);
+            if (result.Ok)
             {
-                await _db.MarkSheetSentAsync(record.Id);
+                var writtenRow = result.StartRow > 0 ? result.StartRow : targetRow;
+                await _db.MarkSheetSentAsync(record.Id, writtenRow, year);
                 record.SheetSent = true;
+                record.SheetRow = writtenRow;
+                record.SheetYear = year;
+                record.SheetDirty = false;
             }
             else
             {
+                await _db.MarkSheetDirtyAsync(record.Id);
+                record.SheetDirty = true;
                 _logger.LogWarning("Complaint sheet send failed for ticket {TicketId}", record.Id);
             }
         }
         catch (Exception ex)
         {
+            try { await _db.MarkSheetDirtyAsync(record.Id); } catch { /* best effort */ }
+            record.SheetDirty = true;
             _logger.LogError(ex, "Complaint sheet export failed for ticket {TicketId}", record.Id);
         }
     }
@@ -263,6 +325,7 @@ public class TicketService
         record.EntryHash = result.EntryHash;
         record.SearchedScopes = result.SearchedScopes;
         record.Evidences = result.Evidences;
+        ComplaintSheetRow.FillMissingIdentifiers(record);
         record.HasReversal = result.Evidences.Any(e =>
             TransactionRowParser.TryParse(e.MatchedLine, out var row) && row.IsReversal);
         record.FailureReason = result.Status == TicketStatus.NotFound
