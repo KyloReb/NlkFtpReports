@@ -19,6 +19,7 @@ builder.Services.AddSingleton<BinService>();
 builder.Services.AddSingleton<TicketDb>();
 builder.Services.AddScoped<TicketVerificationService>();
 builder.Services.AddScoped<TicketService>();
+builder.Services.AddSingleton<ComplaintSheetService>();
 
 // ── Blazor Interactive Server ──
 builder.Services.AddRazorComponents()

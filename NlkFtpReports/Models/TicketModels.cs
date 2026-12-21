@@ -60,6 +60,12 @@ public class TicketRecord
     public bool HasReversal { get; set; }
     public int DailyNumber { get; set; }
 
+    /// <summary>Cardholder name captured from a pasted complaint, when provided.</summary>
+    public string AccountName { get; set; } = "";
+
+    /// <summary>Set once the complaint sheet has accepted this ticket's row.</summary>
+    public bool SheetSent { get; set; }
+
     /// <summary>All matched lines; persisted separately, not a column here.</summary>
     public List<TicketEvidence> Evidences { get; set; } = new();
 }

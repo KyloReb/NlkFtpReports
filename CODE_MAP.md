@@ -28,7 +28,7 @@ The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive c
 | `Dashboard` | `Dashboard.razor`, `Dashboard.razor.cs` | Package/entry lists, tabs, split view, loading, zoom, drag-drop, toasts |
 | `ViewerPanel` | `ViewerPanel.razor`, `ViewerPanel.razor.cs` | Find bar (with BIN badge), virtualized text preview, highlighting, scroll status, Quick Links + ticket menu items |
 | `TicketSubmitDialog` | `Components/TicketSubmitDialog.razor(.cs)` | Hoisted in `Dashboard`; manual entry **or pasted complaint text**, multiple editable rows, digit-only normalization feedback, validation, submit progress |
-| `Tickets` | `Components/Pages/Tickets.razor(.cs)` | Auto-processes Pending tickets on open; sortable columns and a narrow daily **Ticket #** column, bank mnemonic shown as a chip; each file card can show a stable ±20-line **Report preview** instead of redirecting; **Submit Ticket** button, filterable table with 1-based Ticket # and full card/account numbers, accordion rows, per-file evidence cards with an aligned table (parenthesized amounts marked **Reversal**) whose rows expand inline to the raw line; CSV export, reprocess/delete |
+| `Tickets` | `Components/Pages/Tickets.razor(.cs)` | Auto-processes Pending tickets on open; sortable columns and a narrow daily **Ticket #** column, bank mnemonic shown as a chip; each file card can show a stable ±20-line **Report preview** instead of redirecting; **Submit Ticket** button, filterable table with 1-based Ticket # and full card/account numbers, accordion rows, per-file evidence cards with an aligned table (parenthesized amounts marked **Reversal**) whose rows expand inline to the raw line; CSV export, reprocess/delete; verified tickets are exported to the complaint sheet at most once (`SheetSent`) |
 
 ### Dashboard key members (`Dashboard.razor.cs`)
 
@@ -81,6 +81,8 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 | `AutoOpenPatternMatcher` (`Services/AutoOpenPatternMatcher.cs`) | static | `Matches` / `IsDefault` — shared definition of the default auto-opened reports from `AutoOpenPatterns`; used by `Dashboard.AutoOpenKeyReports` and ticket verification |
 | `TicketEvidencePresenter` (`Services/TicketEvidencePresenter.cs`) | static | `Order` (default DATR first, then other defaults, then by file/line), `Group` (one card per report file) and `SnippetWindow` (clamped ±N line preview window) |
 | `TransactionRowParser` (`Services/TransactionRowParser.cs`) | static | `TryParse(line)` and `IsHeader(line)` — DATR-style transaction rows |
+| `ComplaintSheetService` (`Services/ComplaintSheetService.cs`) | Singleton | `SendAsync(rows)` — POSTs A–J rows to the Web App URL from `NLK_COMPLAINT_SHEET_URL`; blank URL skips with no HTTP; one retry and error logging; never throws. `MarkSheetSentAsync` lives on `TicketDb` |
+| `ComplaintSheetRow` (`Services/ComplaintSheetRow.cs`) | static | `FromTicket(ticket, evidences, bins, accountName)` builds the 10-cell row (blank A/B, `dd-MMM-yy` date, positive amount, REVERSAL/pending/not found findings, shared `BinResolver` mnemonic) and `ExtractAccountName(referenceText)` |
 
 `FindService` is shared by both `ViewerPanel` instances in a circuit, so the find text and results are common to left and right panels. `SearchService` is a singleton shared by the two viewer find bars only; the sidebar filters are independent literal searches. `BinService` is a singleton shared app-wide and exposes `BinInfo`/`HasBinQuery` through `FindService`.
 
@@ -129,6 +131,9 @@ Find bar `oninput` → `OnFindInput` (suppress render, restart 180 ms timer) →
 ### Ticket verification
 Viewer Quick Links → **Submit Ticket** → `Dashboard.OpenTicketDialog` → `TicketSubmitDialog.SubmitAsync` → `TicketService.SubmitAsync` (validate → dedupe → `TicketVerificationService.VerifyAsync` → `TicketDb.InsertAsync`). Identifier fields are reduced to digits by `IdentifierNormalizer` (same rule as the find bar); masked cards match trailing digits. Verification scans archives within `NlkFtpSettings.TicketDateWindowDays` (±3), closest date first, extracts reports in one `unrar x` pass per archive, checks `AutoOpenPatterns` matches first and the remaining reports afterwards, parses transaction rows, and prefers card over account. **All** matching lines are stored as evidence (verbatim line, header, ±2 context, line number, source, SHA-256); `/tickets` shows up to 50, grouped into one card per file, with auto-opened DATR reports first and lines in line-number order. Deleting a ticket also deletes its evidence rows and stored fingerprints. Each evidence row deep-links to `/?archive=…&entry=…&line=…`; `Dashboard` selects the exact entry (file-name fallback) and highlights the line.
 
+### Complaint sheet export
+`TicketService.QueueAsync` extracts the cardholder name from the dialog-only `ReferenceText` into the persisted `AccountName`. After `_db.UpdateAsync` in `ProcessPendingAsync` and `ReprocessAsync`, `ComplaintSheetRow.FromTicket` maps eligible tickets (Verified / NeedsReview / NotFound, not already `SheetSent`) to an A–J row and `ComplaintSheetService.SendAsync` POSTs one row per ticket to the Apps Script Web App. Only a successful response calls `TicketDb.MarkSheetSentAsync`; failures are logged and remain unsent for the next `/tickets` load, and never affect verification. The Apps Script (`tools/complaint-sheet-apps-script.gs`, deployment `NlkFtp`) writes at row 283 on the first send and appends below `getLastRow()` thereafter. The `/exec` URL is a machine-level env var and is never stored in the repo.
+
 ---
 
 ## 6. JavaScript interop map
@@ -171,6 +176,7 @@ Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `f
 - Normal startup: scheduled task `NlkFtpReports`, triggers At Startup + At Logon, S4U principal (no stored password), `IgnoreNew`, restart on failure, no time limit; action `dotnet NlkFtpReports.dll --urls http://0.0.0.0:5080` from `C:\NlkFtpReports`.
 - `Start-Network.bat` in that folder kills the listener on port 5080 and starts the same command. It does **not** build — publish first, with the app stopped. It is now a manual fallback only.
 - Password: `NLK_ARCHIVE_PASSWORD`, default `nlk01`. WinRAR path: `C:\Program Files\WinRAR\UnRAR.exe`.
+- Complaint sheet: `NLK_COMPLAINT_SHEET_URL` (machine-level env var, Web App `/exec` URL — never committed). Unset disables sending. Set it as a **system** variable so the S4U scheduled task inherits it, then restart the app. Deploy from **Tools → Script editor** (older Sheets UI) → New deployment → Web app, Execute as: Me, Anyone.
 - Publish: `dotnet publish NlkFtpReports/NlkFtpReports.csproj -c Release -o C:\NlkFtpReports`.
 - `App.razor` appends `?v=<app.css timestamp>` to the stylesheet URL so browser caching cannot serve stale CSS after a deploy. Critical virtual-window positioning is also inline in `ViewerPanel.razor` as a fallback.
 - Firewall: enabled inbound Allow rule "NlkFtpReports 5080", all profiles, program Any, edge traversal blocked (LAN only, no login).

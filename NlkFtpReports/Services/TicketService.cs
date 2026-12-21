@@ -14,19 +14,25 @@ public class TicketService
     private readonly ILogger<TicketService> _logger;
     private readonly IOptions<NlkFtpSettings> _settings;
     private readonly IArchiveService _archive;
+    private readonly ComplaintSheetService _sheet;
+    private readonly BinService _bins;
 
     public TicketService(
         TicketDb db,
         TicketVerificationService verification,
         ILogger<TicketService> logger,
         IOptions<NlkFtpSettings> settings,
-        IArchiveService archive)
+        IArchiveService archive,
+        ComplaintSheetService sheet,
+        BinService bins)
     {
         _db = db;
         _verification = verification;
         _logger = logger;
         _settings = settings;
         _archive = archive;
+        _sheet = sheet;
+        _bins = bins;
     }
 
     /// <summary>Reads a small, numbered window of lines around an evidence match.</summary>
@@ -107,6 +113,7 @@ public class TicketService
                 TraceEntered = item.TraceNo ?? "",
                 TraceNormalized = IdentifierNormalizer.DigitsOnly(item.TraceNo),
                 TransactionDate = item.Date?.Date ?? default,
+                AccountName = ComplaintSheetRow.ExtractAccountName(item.ReferenceText) ?? "",
                 Status = TicketStatus.Pending
             };
 
@@ -161,6 +168,7 @@ public class TicketService
                 await VerifyAndApplyAsync(record, item, ct);
                 await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
                 await _db.UpdateAsync(record);
+                await SendToSheetIfNeededAsync(record);
 
                 done++;
                 progress?.Report((record.Id, done, pending.Count));
@@ -201,7 +209,39 @@ public class TicketService
 
         await _db.ReplaceEvidencesAsync(record.Id, record.Evidences);
         await _db.UpdateAsync(record);
+        await SendToSheetIfNeededAsync(record);
         RaiseChanged();
+    }
+
+    /// <summary>
+    /// Writes an eligible, not-yet-sent ticket to the complaint sheet. Any
+    /// failure is logged and swallowed: sheet export must never affect the
+    /// verification result, and a failed row remains unsent for the next retry.
+    /// </summary>
+    private async Task SendToSheetIfNeededAsync(TicketRecord record)
+    {
+        if (record.SheetSent || !_sheet.IsConfigured) return;
+        if (record.Status is not (TicketStatus.Verified or TicketStatus.NeedsReview or TicketStatus.NotFound))
+            return;
+
+        try
+        {
+            var evidences = await GetEvidencesAsync(record.Id);
+            var row = ComplaintSheetRow.FromTicket(record, evidences, _bins, record.AccountName);
+            if (await _sheet.SendAsync(new[] { row }))
+            {
+                await _db.MarkSheetSentAsync(record.Id);
+                record.SheetSent = true;
+            }
+            else
+            {
+                _logger.LogWarning("Complaint sheet send failed for ticket {TicketId}", record.Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Complaint sheet export failed for ticket {TicketId}", record.Id);
+        }
     }
 
     private static void ApplyResult(TicketRecord record, TicketVerificationResult result)

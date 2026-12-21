@@ -97,10 +97,19 @@ flowchart LR
 | **Ticket submission** | Quick Links → Submit Ticket. Enter card (preferred) or account, date picker and optional trace, or switch to **Paste text** and paste complaint blocks (blank line between complaints). Submitting **queues** tickets as Pending; they are verified automatically when you open Processed Tickets |
 | **Transaction verification** | Card-led lookup across archives near the entered date (±3 days by default, closest first). Reports matching `AutoOpenPatterns` are checked **first**, with the remaining reports as fallback. Account is used only when no card was supplied; a card that fails never silently falls back, but an account candidate is shown for review |
 | **Processed tickets** | `/tickets` — verifies pending tickets on open; sortable table with a daily-resetting Ticket # (first ticket of each local day is #1), full card/account numbers, `MM/dd/yyyy` dates and a bank mnemonic chip, plus stored evidence: **all** matched lines (up to 50 shown), grouped one card per report file titled with the file name, auto-opened DATR reports first and lines in order. Each card shows an aligned parsed transaction table (verbatim text available on demand), ±2 context, source archive/entry, SHA-256 fingerprint and verification time; click a ticket row to expand/collapse its evidence accordion, and "Show preview" opens a stable ±20-line report snippet inside the card (highlighting the matched lines) — "Open in viewer" remains available as a secondary link to the full report. **Submit Ticket** reuses the viewer dialog; CSV export and reprocess included. The navbar Tickets link shows the total ticket count. Deleting a ticket removes its evidence and fingerprints |
+| **Complaint sheet export** | Verified tickets (Verified / Needs review / Not found) are written automatically to the POS COMPLAINT 2026 Google Sheet after verification on `/tickets` and after reprocessing; the first row is 283, then rows append below the last used row. Sending is disabled unless `NLK_COMPLAINT_SHEET_URL` is set. A ticket is sent at most once (`SheetSent` flag); failures stay unsent and retry on the next `/tickets` load. Full card/account numbers are sent over HTTPS. |
 
 ### Ticket storage and verification notes
 
 Tickets are stored in SQLite at `<app>/Data/tickets.db` (`NlkFtpSettings:TicketDbPath`), created on startup with WAL journaling. Trigger codes are `Verified`, `NeedsReview`, `NotFound` and `Failed`, each with a match basis (Card/Account), confidence and review reason. To keep verification fast, reports are extracted once per archive with a single wildcard `unrar x` pass rather than one process per file, the archive closest to the ticket date is scanned first, and archive/report filenames are filtered by date before parsing rows. Rows whose amount/fee is parenthesized (a reversal) keep those values as printed and are badged **Reversal** in the evidence table; tickets with any reversal also show `· Reversal` in the Review column. Exact-trace rows outrank rows with a different trace, so a later line with the correct trace becomes the verified evidence. The table's Bank column uses the same BIN lookup as the viewer find bar.
+
+### Complaint sheet export
+
+Processed tickets are written automatically to the **POS COMPLAINT 2026** sheet (`gid=1170874549`) after verification on `/tickets` and after reprocessing. The first write is at **row 283**; subsequent rows append below the last used row. Only Verified, Needs review and Not found tickets are sent — Pending and Failed never are — and each ticket is sent at most once: `SheetSent` is set only after a successful POST, so a failed send stays unsent and retries on the next `/tickets` load. Nothing is written at all while `NLK_COMPLAINT_SHEET_URL` is unset.
+
+Columns A–J are: A blank (the sheet has its own numbering), B blank, C trace number, D transaction date as `dd-MMM-yy` (e.g. `19-Dec-26`, not the app's `MM/dd/yyyy`), E the primary evidence row's TRAN AMOUNT as a positive number with parentheses stripped (`(635.00)` → `635.00`), F full card number, G full account number, H cardholder name captured from a pasted complaint's `Name:` / `Cardholder's name:` line (blank when the client did not send one), I Findings, and J the bank mnemonic from the shared `BinResolver` (blank when no BIN matches). Findings is `REVERSAL` if any evidence line is a reversal (overrides everything), otherwise `pending` for Verified / Needs review and `not found` for Not found. `pending` is intentional: the sheet is corrected later after checking banknet.
+
+**Deployment (done by the operator, not committed):** the receiver is a Google Apps Script Web App named `NlkFtp`, with source in `tools/complaint-sheet-apps-script.gs`. In the older Sheets UI open **Tools → Script editor** (not Extensions → Apps Script), paste the script, then **Deploy → New deployment → Web app** with *Execute as: Me* and *Who has access: Anyone*, authorize, and copy the `/exec` URL. Store that URL in a **machine-level** environment variable `NLK_COMPLAINT_SHEET_URL` on the deployment machine (a user-session variable is not inherited by the `S4U` scheduled task), then restart the app. Each new deployment yields a new URL, so redeploying requires updating the variable. The URL is a bearer credential and must never be committed. Sending full card/account numbers to Google over HTTPS is an accepted risk.
 
 ---
 
@@ -136,7 +145,8 @@ NlkFtpReports/
 │   ├── bins.csv                      # Normalized lookup table (shipped with the app)
 │   └── bins.xlsx                     # Excel view with Bin formatted as Text (keeps leading zeros)
 ├── tools/
-│   └── build-bins.ps1                # Regenerates bins.csv and bins.xlsx from the raw export
+│   ├── build-bins.ps1                # Regenerates bins.csv and bins.xlsx from the raw export
+│   └── complaint-sheet-apps-script.gs # Web App doPost receiver for the complaint sheet export
 └── wwwroot/
     ├── css/app.css                   # All global styles
     ├── favicon.png
@@ -270,6 +280,7 @@ All modifiable settings are in `appsettings.json` under `NlkFtpSettings`; code k
 | `TicketDateWindowDays` | `appsettings.json:NlkFtpSettings` | `3` — archives within ±3 days of the ticket date |
 | `TicketReportPrefixes` | `appsettings.json:NlkFtpSettings` | `DATR`, `DREJ`, `DUNR`, `DABN`, `DTNS` |
 | Archive password | `NLK_ARCHIVE_PASSWORD` environment variable | `nlk01` (fallback, warning logged once) |
+| Complaint sheet Web App | `NLK_COMPLAINT_SHEET_URL` environment variable | unset — complaint sheet export disabled |
 
 The watcher copies every downloaded `NLK_Reports_*.rar` / `.zip` into `BackupDirectory` so it survives deletion from Downloads. `.rar` files are also copied into the year/month folders and trigger a refresh; `.zip` files are backed up and appear in the package list from the backup folder. The package list deduplicates by filename, preferring the year-folder copy. `.zip` entries are listed/read with built-in `ZipArchive` (no password support); `.rar` uses `UnRAR.exe`.
 

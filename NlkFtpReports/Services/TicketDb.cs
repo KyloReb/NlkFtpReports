@@ -82,7 +82,9 @@ public class TicketDb : IDisposable
                 FailureReason   TEXT,
                 SearchedScopes  TEXT NOT NULL DEFAULT '',
                 HasReversal     INTEGER NOT NULL DEFAULT 0,
-                DailyNumber     INTEGER NOT NULL DEFAULT 0
+                DailyNumber     INTEGER NOT NULL DEFAULT 0,
+                AccountName     TEXT NOT NULL DEFAULT '',
+                SheetSent       INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS IX_Tickets_Batch   ON Tickets(BatchId);
             CREATE INDEX IF NOT EXISTS IX_Tickets_Date    ON Tickets(TransactionDate);
@@ -170,6 +172,32 @@ public class TicketDb : IDisposable
                 WHERE date(t2.SubmittedAtUtc) = date(Tickets.SubmittedAtUtc)
                   AND t2.Id <= Tickets.Id) WHERE DailyNumber = 0");
         }
+
+        using var accountName = _connection.CreateCommand();
+        accountName.CommandText = "PRAGMA table_info(Tickets)";
+        using var accountNameReader = accountName.ExecuteReader();
+        var hasAccountName = false;
+        while (accountNameReader.Read())
+        {
+            if (string.Equals(accountNameReader.GetString(1), "AccountName", StringComparison.OrdinalIgnoreCase))
+                hasAccountName = true;
+        }
+        accountNameReader.Close();
+        if (!hasAccountName)
+            Execute("ALTER TABLE Tickets ADD COLUMN AccountName TEXT NOT NULL DEFAULT ''");
+
+        using var sheetSent = _connection.CreateCommand();
+        sheetSent.CommandText = "PRAGMA table_info(Tickets)";
+        using var sheetSentReader = sheetSent.ExecuteReader();
+        var hasSheetSent = false;
+        while (sheetSentReader.Read())
+        {
+            if (string.Equals(sheetSentReader.GetString(1), "SheetSent", StringComparison.OrdinalIgnoreCase))
+                hasSheetSent = true;
+        }
+        sheetSentReader.Close();
+        if (!hasSheetSent)
+            Execute("ALTER TABLE Tickets ADD COLUMN SheetSent INTEGER NOT NULL DEFAULT 0");
     }
 
     private void Execute(string sql)
@@ -231,7 +259,9 @@ public class TicketDb : IDisposable
             FailureReason = NullableStr(r, "FailureReason"),
             SearchedScopes = Str(r, "SearchedScopes"),
             HasReversal = r.GetInt32(r.GetOrdinal("HasReversal")) == 1,
-            DailyNumber = r.GetInt32(r.GetOrdinal("DailyNumber"))
+            DailyNumber = r.GetInt32(r.GetOrdinal("DailyNumber")),
+            AccountName = Str(r, "AccountName"),
+            SheetSent = r.GetInt32(r.GetOrdinal("SheetSent")) == 1
         };
     }
 
@@ -263,13 +293,15 @@ public class TicketDb : IDisposable
         Add(cmd, "@SearchedScopes", t.SearchedScopes);
         Add(cmd, "@HasReversal", t.HasReversal ? 1 : 0);
         Add(cmd, "@DailyNumber", t.DailyNumber);
+        Add(cmd, "@AccountName", t.AccountName);
+        Add(cmd, "@SheetSent", t.SheetSent ? 1 : 0);
     }
 
     private const string Columns = @"BatchId, SubmittedAtUtc, CardEntered, CardNormalized,
         AccountEntered, AccountNormalized, TraceEntered, TraceNormalized, TransactionDate,
         Status, MatchBasis, Confidence, ReviewReason, MatchedLine, HeaderLine, ContextBefore,
         ContextAfter, LineNumber, SourceArchive, SourceEntry, EntryHash, VerifiedAtUtc,
-        FailureReason, SearchedScopes, HasReversal, DailyNumber";
+        FailureReason, SearchedScopes, HasReversal, DailyNumber, AccountName, SheetSent";
 
     private const string SetColumns = @"BatchId=@BatchId, SubmittedAtUtc=@SubmittedAtUtc,
         CardEntered=@CardEntered, CardNormalized=@CardNormalized,
@@ -280,7 +312,8 @@ public class TicketDb : IDisposable
         HeaderLine=@HeaderLine, ContextBefore=@ContextBefore, ContextAfter=@ContextAfter,
         LineNumber=@LineNumber, SourceArchive=@SourceArchive, SourceEntry=@SourceEntry,
         EntryHash=@EntryHash, VerifiedAtUtc=@VerifiedAtUtc, FailureReason=@FailureReason,
-        SearchedScopes=@SearchedScopes, HasReversal=@HasReversal, DailyNumber=@DailyNumber";
+        SearchedScopes=@SearchedScopes, HasReversal=@HasReversal, DailyNumber=@DailyNumber,
+        AccountName=@AccountName, SheetSent=@SheetSent";
 
     public Task<long> InsertAsync(TicketRecord ticket) => Task.Run(() =>
     {
@@ -292,7 +325,8 @@ public class TicketDb : IDisposable
                 "@TraceEntered, @TraceNormalized, @TransactionDate, @Status, @MatchBasis, " +
                 "@Confidence, @ReviewReason, @MatchedLine, @HeaderLine, @ContextBefore, " +
                 "@ContextAfter, @LineNumber, @SourceArchive, @SourceEntry, @EntryHash, " +
-                "@VerifiedAtUtc, @FailureReason, @SearchedScopes, @HasReversal, @DailyNumber);" +
+                "@VerifiedAtUtc, @FailureReason, @SearchedScopes, @HasReversal, @DailyNumber, " +
+                "@AccountName, @SheetSent);" +
                 "SELECT last_insert_rowid();";
             WriteParams(cmd, ticket);
             var id = Convert.ToInt64(cmd.ExecuteScalar());
@@ -312,6 +346,19 @@ public class TicketDb : IDisposable
             Add(cmd, "@Id", ticket.Id);
             cmd.ExecuteNonQuery();
             AddEvent(ticket.Id, $"Updated: {ticket.Status}");
+        }
+    });
+
+    /// <summary>Marks a ticket as successfully written to the complaint sheet.</summary>
+    public Task MarkSheetSentAsync(long id) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE Tickets SET SheetSent=1 WHERE Id=@Id";
+            Add(cmd, "@Id", id);
+            cmd.ExecuteNonQuery();
+            AddEvent(id, "Complaint sheet row sent");
         }
     });
 
