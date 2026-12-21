@@ -228,7 +228,10 @@ public class TicketService
         {
             var evidences = await GetEvidencesAsync(record.Id);
             var row = ComplaintSheetRow.FromTicket(record, evidences, _bins, record.AccountName);
-            if (await _sheet.SendAsync(new[] { row }))
+            var year = record.TransactionDate.Year >= 2000
+                ? record.TransactionDate.Year
+                : DateTime.Today.Year;
+            if (await _sheet.SendAsync(new[] { row }, year))
             {
                 await _db.MarkSheetSentAsync(record.Id);
                 record.SheetSent = true;

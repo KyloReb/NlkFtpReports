@@ -43,11 +43,18 @@ public sealed class ComplaintSheetService
     /// POSTs one or more A-J rows. Returns true only when the Web App
     /// acknowledged the write; returns false when disabled or on any failure.
     /// </summary>
-    public async Task<bool> SendAsync(IReadOnlyList<object[]> rows)
+    public Task<bool> SendAsync(IReadOnlyList<object[]> rows) => SendAsync(rows, 2026);
+
+    /// <summary>
+    /// POSTs one or more A-J rows, routed to the workbook for the given year.
+    /// Returns true only when the Web App acknowledged the write; returns false
+    /// when disabled or on any failure.
+    /// </summary>
+    public async Task<bool> SendAsync(IReadOnlyList<object[]> rows, int year)
     {
         if (_url is null || rows.Count == 0) return false;
 
-        var json = JsonSerializer.Serialize(rows);
+        var json = JsonSerializer.Serialize(new { year, rows });
 
         for (var attempt = 1; attempt <= 2; attempt++)
         {

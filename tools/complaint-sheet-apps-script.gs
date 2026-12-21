@@ -1,34 +1,99 @@
+const SHEET_ID = '1arzsQd-YR1UA3ssMdZZ__8pXdhHjoRNh9s5z2nrdNcE';
+const TEMPLATE_NAME = 'POS COMPLAINT 2026';
+const SHEET_NAME = 'Kith';
+const START_ROW_2026 = 283;
+const SETUP_TOKEN = 'nlk-setup-2027';
+
+function findHeaderRow_(sheet) {
+  const last = Math.max(1, sheet.getLastRow());
+  const values = sheet.getRange(1, 2, last, 13).getValues();
+  let header = 1;
+  for (let i = 0; i < values.length; i++) {
+    const text = values[i].join(' ').toLowerCase();
+    if (text.includes('trace') || text.includes('amount') || text.includes('advised bank')) header = i + 1;
+  }
+  return header;
+}
+
+function findWorkbook_(year) {
+  const name = 'POS COMPLAINT ' + year;
+  const files = DriveApp.getFilesByName(name);
+  if (files.hasNext()) return SpreadsheetApp.open(files.next());
+  if (year === 2026) return SpreadsheetApp.openById(SHEET_ID);
+
+  const template = DriveApp.getFilesByName(TEMPLATE_NAME);
+  if (!template.hasNext()) throw new Error('Template workbook not found: ' + TEMPLATE_NAME);
+  const ss = SpreadsheetApp.open(template.next().makeCopy(name));
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) throw new Error('Kith tab not found in ' + name);
+  const headerRow = findHeaderRow_(sheet);
+  const max = sheet.getMaxRows();
+  if (max > headerRow) sheet.getRange(headerRow + 1, 1, max - headerRow, 14).clearContent();
+  return ss;
+}
+
+function nextRow_(sheet, year) {
+  const max = sheet.getMaxRows();
+  let next = 0;
+  if (max >= 1) {
+    const values = sheet.getRange(1, 2, max, 9).getValues();
+    for (let i = 0; i < values.length; i++) {
+      if (values[i].some(v => v !== '' && v !== null)) next = i + 2;
+    }
+  }
+  if (next === 0) {
+    const header = findHeaderRow_(sheet);
+    next = year === 2026 ? Math.max(START_ROW_2026, header + 1) : header + 1;
+  }
+  return next;
+}
+
+function setup() {
+  const ss = findWorkbook_(2027);
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  const headerRow = findHeaderRow_(sheet);
+  const header = sheet.getRange(headerRow, 1, 1, 14).getValues()[0];
+  return {
+    ok: true, v: 3, fileId: ss.getId(), url: ss.getUrl(),
+    headerRow: headerRow, firstDataRow: headerRow + 1, header: header
+  };
+}
+
+function text_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  try {
+    if (!e || !e.parameter || e.parameter.token !== SETUP_TOKEN)
+      return text_({ ok: false, error: 'unauthorized', v: 3 });
+    return text_(setup());
+  } catch (err) {
+    return text_({ ok: false, error: String(err), v: 3 });
+  }
+}
+
 function doPost(e) {
   try {
-    const SHEET_ID = '1arzsQd-YR1UA3ssMdZZ__8pXdhHjoRNh9s5z2nrdNcE';
-    const SHEET_NAME = 'Kith';
-    const START_ROW = 283;
-    const ss = SpreadsheetApp.openById(SHEET_ID);
+    const payload = JSON.parse(e.postData.contents);
+    if (payload && payload.action === 'setup') return text_(setup());
+
+    const year = payload && payload.year ? Number(payload.year) : 2026;
+    const rows = Array.isArray(payload)
+      ? payload
+      : (Array.isArray(payload.rows) ? payload.rows : [payload]);
+
+    const ss = findWorkbook_(year);
     const sheet = ss.getSheetByName(SHEET_NAME);
     if (!sheet) throw new Error('Sheet named ' + SHEET_NAME + ' not found');
-    const payload = JSON.parse(e.postData.contents);
-    const rows = Array.isArray(payload) ? payload : [payload];
 
-    // Column A is pre-numbered in the sheet, so getLastRow() cannot be used:
-    // find the last row with actual data in columns B-J instead.
-    let next = START_ROW;
-    const maxRow = sheet.getMaxRows();
-    if (maxRow >= START_ROW) {
-      const values = sheet.getRange(START_ROW, 2, maxRow - START_ROW + 1, 9).getValues();
-      for (let i = 0; i < values.length; i++) {
-        if (values[i].some(v => v !== '' && v !== null)) next = START_ROW + i + 1;
-      }
-    }
-
+    const next = nextRow_(sheet, year);
     rows.forEach((row, i) => {
       sheet.getRange(next + i, 1, 1, row.length).setValues([row]);
     });
-    return ContentService.createTextOutput(
-      JSON.stringify({ ok: true, start: next, rows: rows.length, v: 2 })
-    ).setMimeType(ContentService.MimeType.JSON);
+    return text_({ ok: true, year: year, start: next, rows: rows.length, v: 3 });
   } catch (err) {
-    return ContentService.createTextOutput(
-      JSON.stringify({ ok: false, error: String(err), v: 2 })
-    ).setMimeType(ContentService.MimeType.JSON);
+    return text_({ ok: false, error: String(err), v: 3 });
   }
 }

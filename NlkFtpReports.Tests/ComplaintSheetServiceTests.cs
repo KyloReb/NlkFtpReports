@@ -61,9 +61,21 @@ public class ComplaintSheetServiceTests
 
         Assert.True(ok);
         Assert.Equal(1, handler.Calls);
-        Assert.StartsWith("[[", handler.LastJson);
+        Assert.StartsWith("{\"year\":2026,\"rows\":[[", handler.LastJson);
         Assert.Contains("\"19-Dec-26\"", handler.LastJson);
         Assert.Contains("635.00", handler.LastJson);
+    }
+
+    [Fact]
+    public async Task PayloadCarriesTransactionYear()
+    {
+        var handler = new FakeHandler((HttpStatusCode.OK, "{\"ok\":true,\"v\":3}"));
+        var service = Service("https://example.test/exec", handler);
+
+        var ok = await service.SendAsync(new[] { new object[] { "", "row" } }, 2027);
+
+        Assert.True(ok);
+        Assert.StartsWith("{\"year\":2027,\"rows\":[[", handler.LastJson);
     }
 
     [Fact]
