@@ -40,6 +40,7 @@ public class TicketTextParserTests
         Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
         Assert.Equal("", result.Item.TraceNo);
         Assert.Contains("ARTEMIO L. CLARIDAD", result.Item.ReferenceText);
+        Assert.Equal("ARTEMIO L. CLARIDAD", result.Item.AccountName);
         Assert.Contains("LANDBANK", result.Item.ReferenceText);
     }
 
@@ -53,6 +54,7 @@ public class TicketTextParserTests
         Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
         Assert.Equal("", result.Item.TraceNo);
         Assert.Contains("01110002", result.Item.ReferenceText);
+        Assert.Equal("Montinod, Christian Hannah V.", result.Item.AccountName);
     }
 
     [Fact]
@@ -92,6 +94,25 @@ public class TicketTextParserTests
         var result = Assert.Single(TicketTextParser.ParseAll("Name: Nobody\nDate: December 15, 2026"));
         Assert.Null(result.Item);
         Assert.NotNull(result.Error);
+    }
+
+    [Fact]
+    public void PastedNameFillsAccountNameField()
+    {
+        const string sample =
+            "Name: MERLINA D. ALABA\n" +
+            "Amount Debited: ₱4,218.00\n" +
+            "Account No.: 1285-0382-31\n" +
+            "Issuer: LANDBANK\n" +
+            "\n" +
+            "Date of Debit: DECEMBER 15, 2026";
+
+        var result = Assert.Single(TicketTextParser.ParseAll(sample));
+
+        Assert.NotNull(result.Item);
+        Assert.Equal("MERLINA D. ALABA", result.Item!.AccountName);
+        Assert.Equal("1285038231", result.Item.AccountNo);
+        Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
     }
 
     private const string CardWithoutColon =

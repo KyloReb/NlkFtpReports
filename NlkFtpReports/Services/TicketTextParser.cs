@@ -143,6 +143,7 @@ public static class TicketTextParser
                 "No recognizable date was found in one pasted block.");
 
         item.ReferenceText = string.Join("\n", reference);
+        item.AccountName = ComplaintSheetRow.ExtractAccountName(item.ReferenceText) ?? "";
         return new TicketTextParseResult(item, null);
     }
 
