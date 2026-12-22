@@ -89,8 +89,26 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @{
+                        DateTime? currentDay = null;
+                        var showDays = _sortColumn == "txdate";
+                    }
                     @foreach (var t in SortedTickets)
                     {
+                        var day = t.TransactionDate.Date;
+                        if (showDays && (currentDay == null || currentDay.Value != day))
+                        {
+                            currentDay = day;
+                            var collapsed = IsDayCollapsed(day);
+                            <tr class="tk-day-divider @(collapsed ? "collapsed" : "")" @onclick="() => ToggleDay(day)">
+                                <td colspan="11">
+                                    <span class="tk-day-caret">@(collapsed ? "▸" : "▾")</span>
+                                    <span class="tk-day-label">@DayLabel(day)</span>
+                                    <span class="tk-day-count">@DayCount(day) ticket(s)</span>
+                                </td>
+                            </tr>
+                        }
+                        if (showDays && IsDayCollapsed(day)) continue;
                         <tr class="@(_selected?.Id == t.Id ? "selected" : "")" @onclick="() => Select(t)">
                             <td class="tk-chevron">@(_selected?.Id == t.Id ? "▾" : "▸")</td>
                             <td class="tk-col-num">@t.DailyNumber</td>

@@ -2562,6 +2562,34 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-table tbody tr.selected { background: var(--accent-glow); }
 .tk-table code { color: var(--text-muted); }
 
+.tk-day-divider td {
+  padding: 6px 10px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tk-day-caret {
+  display: inline-block;
+  width: 18px;
+  color: var(--accent);
+}
+
+.tk-day-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-primary);
+}
+
+.tk-day-count {
+  margin-left: 10px;
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+.tk-day-divider.collapsed td { background: transparent; border-bottom: none; }
+
 .tk-badge {
   padding: 2px 7px;
   border-radius: 20px;

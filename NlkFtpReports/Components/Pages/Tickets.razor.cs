@@ -47,8 +47,9 @@ public partial class Tickets
     private string _search = "";
     private DateTime? _from;
     private DateTime? _to;
-    private string _sortColumn = "submitted";
+    private string _sortColumn = "txdate";
     private bool _sortDescending = true;
+    private readonly HashSet<DateTime> _collapsedDays = new();
 
     private List<TicketRecord> SortedTickets
     {
@@ -104,6 +105,27 @@ public partial class Tickets
 
     private string SortIndicator(string column) =>
         _sortColumn == column ? (_sortDescending ? " ▾" : " ▴") : "";
+
+    private bool IsDayCollapsed(DateTime day) => _collapsedDays.Contains(day.Date);
+
+    private void ToggleDay(DateTime day)
+    {
+        day = day.Date;
+        if (!_collapsedDays.Add(day)) _collapsedDays.Remove(day);
+        StateHasChanged();
+    }
+
+    private static string DayLabel(DateTime date)
+    {
+        var day = date.Date;
+        var prefix = day == DateTime.Today ? "Today — "
+                   : day == DateTime.Today.AddDays(-1) ? "Yesterday — "
+                   : "";
+        return prefix + day.ToString("dddd, MMMM d, yyyy");
+    }
+
+    private int DayCount(DateTime day) =>
+        SortedTickets.Count(t => t.TransactionDate.Date == day.Date);
 
     private List<TicketRecord> FilteredTickets
     {
