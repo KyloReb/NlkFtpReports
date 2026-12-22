@@ -102,7 +102,7 @@
                             currentDay = day;
                             var collapsed = IsDayCollapsed(day);
                             <tr class="tk-day-divider @(collapsed ? "collapsed" : "")"
-                                role="button" tabindex="0" aria-expanded="@(!collapsed)"
+                                role="button" tabindex="0" aria-expanded="@(collapsed ? "false" : "true")"
                                 @onclick="() => ToggleDay(day)"
                                 @onkeydown="e => OnDayKeyDown(e, day)">
                                 <td colspan="11">
