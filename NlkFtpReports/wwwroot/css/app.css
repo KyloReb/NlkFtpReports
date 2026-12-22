@@ -3137,6 +3137,160 @@ span.ln.evidence-hit {
   margin-top: 12px;
 }
 
+/* ── Tickets: BSS compare strip ────────────────────────────────────── */
+.tk-bss {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tk-bss-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.tk-bss-title {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.tk-bss-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tk-bss-actions .tk-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  text-decoration: none;
+}
+
+.tk-bss-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+
+.tk-bss-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+}
+
+.tk-bss-msg {
+  margin-top: 8px;
+  font-size: 0.6rem;
+  color: var(--accent-ink);
+}
+
+.tk-bss-label {
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tk-bss-value {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.72rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-bss-copy {
+  flex-shrink: 0;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--accent-ink);
+  font-size: 0.56rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tk-bss-copy:hover { background: var(--accent-glow); }
+.tk-bss-copy:disabled { opacity: 0.4; cursor: default; }
+
+.tk-bss-copy:focus-visible,
+.tk-bss-actions .tk-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ── Tickets: compact compare window ───────────────────────────────── */
+.tk-compare {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  padding: 14px 16px 20px;
+  box-sizing: border-box;
+}
+
+.tk-compare-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tk-compare-head h1 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.tk-compare-card {
+  padding: 4px 12px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.tk-compare-card .tk-bss {
+  margin-top: 0;
+  padding-top: 8px;
+  border-top: 0;
+}
+
+.tk-compare-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.tk-compare-pos {
+  font-size: 0.6rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 700px) {
   .app-header { padding: 0 10px; gap: 6px; }
   .header-brand { min-width: 0; }

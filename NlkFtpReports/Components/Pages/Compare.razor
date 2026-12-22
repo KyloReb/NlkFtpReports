@@ -1,0 +1,31 @@
+@page "/tickets/compare"
+
+<div class="tk-compare">
+    <div class="tk-compare-head">
+        <div>
+            <h1>@(_ticket != null ? $"Ticket #{_ticket.DailyNumber}" : "Compare for BSS")</h1>
+            <p class="tk-page-sub">BSS Dispute Inquiry lookup values</p>
+        </div>
+        <a href="/tickets" class="tk-btn ghost">&#x2190; Tickets</a>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="tk-loading"><span class="tk-spinner"></span>Loading ticket...</div>
+    }
+    else if (_ticket == null)
+    {
+        <div class="tk-error">No tickets available to compare.</div>
+    }
+    else
+    {
+        <div class="tk-compare-card">
+            <TicketBssStrip Ticket="_ticket" MatchedRow="_matchedRow" />
+        </div>
+        <div class="tk-compare-nav">
+            <button type="button" class="tk-btn ghost" @onclick="PrevAsync" disabled="@(!HasPrev)">&#x2190; Prev</button>
+            <span class="tk-compare-pos">@(_index + 1) of @_tickets.Count</span>
+            <button type="button" class="tk-btn ghost" @onclick="NextAsync" disabled="@(!HasNext)">Next &#x2192;</button>
+        </div>
+    }
+</div>

@@ -321,3 +321,19 @@ Access: `http://localhost:5080` on this machine, `http://172.31.0.152:5080` from
 Open items (pinned, not implemented):
 - `172.31.0.152` is DHCP and can change. Prefer a DHCP reservation for MAC `64-82-14-33-D0-FD`. The PC name `DESKTOP-7I5S48F` also resolves to the VirtualBox host-only adapter `192.168.56.1`, so it is not a reliable URL from other devices.
 - The site is unavailable whenever this laptop is powered off, sleeping, or hibernating. Options deferred: keep it awake, host the published folder on an always-on LAN device, Wake-on-LAN, or cloud hosting (least suitable for card data).
+
+### BSS compare overlay
+
+The ticket detail includes a **Compare in BSS** strip (Date `MM/dd/yyyy` for both Transaction From/To, full unmasked Card, Account, Trace) with per-field Copy buttons, a labeled **Copy for BSS** block, and a **Pop out** window at `/tickets/compare?ticket=<id>`. Because a browser window can be closed or replaced while working in the BSS / BancNet Business Support System, a small always-on-top desktop overlay is available instead:
+
+- The app exposes a read-only LAN snapshot at `GET /api/bss-compare` (JSON, or `?format=text` for the overlay), plus `?ticket=<id>` to resolve any ticket and `?step=-1|1` to move to the previous/next ticket in the default transaction-date order. Selecting a ticket on `/tickets` or `/tickets/compare` updates the snapshot via `BssCompareState` using the same `TicketEvidencePresenter.BssFields` resolver.
+- Run `tools\start-bss-overlay.cmd` once on the Windows desktop where you use BSS. It launches `tools\bss-compare-overlay.ps1` in a WinForms `TopMost` window (no extra software needed) that polls the endpoint every second, stays above BSS regardless of browser tabs, and shows the four live values plus `Prev` / `Next` buttons and a `(i of total)` position indicator.
+- The `×` button **hides the overlay to the system tray** rather than closing it; the tray icon restores it and has an explicit **Exit**. A loopback-only agent on `127.0.0.1:5081` (`-AgentPort` / `NLK_BSS_OVERLAY_AGENT_PORT`) serves `GET /show`, so the **Show overlay** button on `/tickets` restores the window even after it is hidden. If the tray agent has been exited, run `tools\start-bss-overlay.cmd` again.
+- Copy from the overlay's buttons or use the global hotkeys while BSS has focus, then `Ctrl+V`:
+  - `Ctrl+Alt+D` — Date (From/To)
+  - `Ctrl+Alt+C` — Card Number
+  - `Ctrl+Alt+A` — Account No
+  - `Ctrl+Alt+T` — Trace No
+  - `Ctrl+Alt+←` / `Ctrl+Alt+→` — previous / next ticket
+- On the same PC as the app, the default endpoint `http://127.0.0.1:5080/api/bss-compare` works as-is. On another LAN PC, copy the `tools\` files there and set `NLK_BSS_COMPARE_URL=http://172.31.0.152:5080/api/bss-compare` (or pass `-Url <endpoint>` to the script / `.cmd`).
+- No ticket data is stored by the overlay; it only keeps the last response in memory and reconnects automatically if the app restarts.

@@ -9,10 +9,11 @@ Quick lookup index for this repository. Grep this file first when looking for a 
 | Item | Location | Notes |
 |---|---|---|
 | Main page | `Components/Pages/Dashboard.razor` | `@page "/"` |
-| Processed tickets | `Components/Pages/Tickets.razor` | `@page "/tickets"`; table, filters, evidence, "Open in viewer" deep link |
+| Processed tickets | `Components/Pages/Tickets.razor` | `@page "/tickets"`; table, filters, evidence, "Open in viewer" deep link, BSS compare strip |
+| Compare for BSS | `Components/Pages/Compare.razor` | `@page "/tickets/compare?ticket=<id>"`; compact pop-out window with copy fields and Prev/Next |
 | Render mode | `Components/App.razor` | `Routes @rendermode="RenderMode.InteractiveServer"` |
 | Splash screen | `Components/App.razor` | `#fmc-preloader`, removed after 1.5 s |
-| Global JS | `Components/App.razor` | `window.fmcFind`, `window.NlkTheme`, `window.nlkCopy`, `window.nlkDownload`, drag/resize handlers |
+| Global JS | `Components/App.razor` | `window.fmcFind`, `window.NlkTheme`, `window.nlkCopy`, `window.nlkShowBssOverlay`, `window.nlkDownload`, drag/resize handlers |
 | Header/theme | `Components/Layout/MainLayout.razor` | Calls `NlkTheme.get/set/apply` |
 
 The page is a three-pane layout in `Dashboard.razor`: package sidebar, archive contents tree, and viewer body. `Dashboard.razor` renders up to two `ViewerPanel` components (lines 269 and 282 area) for split view.
@@ -70,6 +71,7 @@ Constants: `Overscan = 40`, `RenderCount = 160`, `TopPadding = 20`, `MaxResultsS
 | `ArchiveWatcherService` (`Services/ArchiveWatcherService.cs`) | Singleton | `Start`, `OnNewArchiveArrived`, `CopyToBackup`; watches `DownloadsDirectory` for `NLK_Reports_*.rar/.zip`, copies all into `BackupDirectory`, `.rar` also into monthly folders |
 | `BinService` (`Services/BinService.cs`) | Singleton | `Count`, `Lookup(text)`; loads `Data/bins.csv` once, resolves the first 6 digits to an issuing bank; `FindService` calls it from `UpdateBin` |
 | `DiagnosticsEndpoint` (`Services/DiagnosticsEndpoint.cs`) | endpoint | `/diagnostics` HTML page, `/health` health check |
+| `BssCompareState` (`Services/BssCompareState.cs`) | Singleton | `Current`, `Set(ticket, matchedRow)` — BSS lookup snapshot (Date `MM/dd/yyyy`, full unmasked Card, Account, Trace) via `TicketEvidencePresenter.BssFields`; exposed at `GET /api/bss-compare` (JSON or `?format=text`, `?ticket=<id>`, `?step=-1|1`), polled by `tools/bss-compare-overlay.ps1` |
 | `IdentifierNormalizer` (`Services/IdentifierNormalizer.cs`) | static | `DigitsOnly` (shared with `FindService.BuildFindRegex`), `Normalize` (masked detection), `Matches` (exact or trailing digits), `Mask` |
 | `TicketDb` (`Services/TicketDb.cs`) | Singleton | SQLite store `<app>/Data/tickets.db`; `InsertAsync`, `UpdateAsync`, `ListAsync`, `GetAsync`, `DeleteAsync`, `ExistsDuplicateAsync`, `StatusCountsAsync`; `NextDailyNumberAsync` uses `datetime(SubmittedAtUtc)` so offset timestamps are counted in the right local day, plus a one-time `TicketMeta` marker that renumbers old tickets; `MarkSheetSentAsync(id, row, year)`, `MarkSheetDirtyAsync`, `ListDirtyAsync`; `ReplaceEvidencesAsync` / `GetEvidencesAsync`; WAL, indexes, audit events |
 | `TicketVerificationService` (`Services/TicketVerificationService.cs`) | Scoped | Date-scoped (configured ±N days) bulk extraction; **auto-opened reports first**; card-led then account fallback; exact-trace rows outrank mismatches and non-reversal rows outrank reversals; collects **all** matches; evidence + SHA-256 |

@@ -223,6 +223,12 @@
             document.execCommand('copy');
             document.body.removeChild(ta);
         };
+        window.nlkShowBssOverlay = function (port) {
+            var url = 'http://127.0.0.1:' + (port || 5081) + '/show';
+            return fetch(url, { mode: 'no-cors', cache: 'no-store' })
+                .then(function () { return true; })
+                .catch(function () { return false; });
+        };
         window.nlkDownload = function (fileName, text) {
             var blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
             var url = URL.createObjectURL(blob);

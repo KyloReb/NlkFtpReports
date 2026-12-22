@@ -84,6 +84,48 @@ public static class TicketEvidencePresenter
     public static string? PrimaryLine(IEnumerable<TicketEvidence> evidences) =>
         PrimaryEvidence(evidences)?.MatchedLine;
 
+    /// <summary>
+    /// Values needed to compare a ticket in the BSS Dispute Inquiry form:
+    /// Date (MM/dd/yyyy), full unmasked card, account and trace. Read from the
+    /// resolved matched row first, falling back to entered fields so tickets
+    /// with no match still produce usable lookup values.
+    /// </summary>
+    public static (string Date, string Card, string Account, string Trace) BssFields(
+        TicketRecord? ticket, TransactionRow? matchedRow)
+    {
+        var date = matchedRow != null && matchedRow.Date != default
+            ? matchedRow.Date
+            : ticket?.TransactionDate ?? default;
+        var dateText = date != default
+            ? date.ToString("MM/dd/yyyy", System.Globalization.CultureInfo.InvariantCulture)
+            : "";
+
+        return (
+            dateText,
+            FirstUnmasked(matchedRow?.Card, ticket?.CardEntered),
+            FirstNonBlank(matchedRow?.Account, ticket?.AccountEntered),
+            FirstNonBlank(matchedRow?.Trace, ticket?.TraceEntered));
+    }
+
+    private static string FirstUnmasked(params string?[] values)
+    {
+        foreach (var value in values)
+        {
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            if (IdentifierNormalizer.Normalize(value).IsMasked) continue;
+            var digits = IdentifierNormalizer.DigitsOnly(value);
+            if (digits.Length >= 4 && digits.Any(c => c != '0')) return value.Trim();
+        }
+        return "";
+    }
+
+    private static string FirstNonBlank(params string?[] values)
+    {
+        foreach (var value in values)
+            if (!string.IsNullOrWhiteSpace(value)) return value.Trim();
+        return "";
+    }
+
     private static bool SameTransaction(TransactionRow a, TransactionRow b) =>
         a.Date == b.Date && a.Time == b.Time &&
         string.Equals(a.Seq, b.Seq, StringComparison.Ordinal) &&

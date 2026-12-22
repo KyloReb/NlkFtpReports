@@ -234,6 +234,10 @@ A transparent backdrop plus a centered 10px-corner panel on `bg-elevated`, hairl
 
 A 36×28px pill in the header that swaps between dark and light. It has a hover border change and a subtle scale response; the choice persists to localStorage.
 
+### BSS Compare Strip
+
+A compact hairline-separated row inside the ticket detail, and the standalone `/tickets/compare` pop-out window, exposing Date (From/To, `MM/dd/yyyy`), Card, Account and Trace as monospace values with per-field Copy buttons and a labeled **Copy for BSS** block. Missing values show `—` with their copy buttons disabled; feedback is an inline "Copied" label. A native anchor with a named target opens the pop-out window without triggering popup blockers.
+
 ## Do's and Don'ts
 
 ### Do:

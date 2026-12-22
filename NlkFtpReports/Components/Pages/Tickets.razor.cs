@@ -14,6 +14,7 @@ public partial class Tickets
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private NavigationManager Nav { get; set; } = null!;
     [Inject] private BinService Bins { get; set; } = null!;
+    [Inject] private BssCompareState CompareState { get; set; } = null!;
 
     private List<TicketRecord> _tickets = new();
     private TicketRecord? _selected;
@@ -246,6 +247,7 @@ public partial class Tickets
         _selectedNumber = ticket?.DailyNumber ?? 0;
         _expandedTicketId = ticket?.Id;
         _evidences = ticket == null ? new() : await TicketSvc.GetEvidencesAsync(ticket.Id);
+        CompareState.Set(ticket, SelectedRow);
         _expandedRawLines.Clear();
         _openSnippets.Clear();
         _snippets.Clear();

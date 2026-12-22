@@ -1,0 +1,112 @@
+@inject IJSRuntime JS
+
+<div class="tk-bss">
+    <div class="tk-bss-head">
+        <span class="tk-bss-title">Compare in BSS</span>
+        <div class="tk-bss-actions">
+            <button type="button" class="tk-btn ghost" @onclick="CopyAllAsync" disabled="@(!HasAny)">
+                @(_copied == 'a' ? "Copied" : "Copy for BSS")
+            </button>
+            @if (ShowPopOut)
+            {
+                <button type="button" class="tk-btn ghost" @onclick="ShowOverlayAsync">Show overlay</button>
+            }
+            @if (ShowPopOut && Ticket != null)
+            {
+                <a class="tk-btn ghost" href="@($"/tickets/compare?ticket={Ticket.Id}")"
+                   target="nlkBssCompare" rel="noopener">Pop out &#x2197;</a>
+            }
+        </div>
+    </div>
+    @if (_overlayMessage != null)
+    {
+        <div class="tk-bss-msg">@_overlayMessage</div>
+    }
+    <div class="tk-bss-fields">
+        <div class="tk-bss-field">
+            <span class="tk-bss-label">Date (From/To)</span>
+            <code class="tk-bss-value">@Display(Fields.Date)</code>
+            <button type="button" class="tk-bss-copy" title="Copy Date (From/To)"
+                    aria-label="Copy Date (From/To)" disabled="@IsEmpty(Fields.Date)"
+                    @onclick="() => CopyAsync('d', Fields.Date)">@CopyLabel('d')</button>
+        </div>
+        <div class="tk-bss-field">
+            <span class="tk-bss-label">Card</span>
+            <code class="tk-bss-value">@Display(Fields.Card)</code>
+            <button type="button" class="tk-bss-copy" title="Copy Card Number"
+                    aria-label="Copy Card Number" disabled="@IsEmpty(Fields.Card)"
+                    @onclick="() => CopyAsync('c', Fields.Card)">@CopyLabel('c')</button>
+        </div>
+        <div class="tk-bss-field">
+            <span class="tk-bss-label">Account</span>
+            <code class="tk-bss-value">@Display(Fields.Account)</code>
+            <button type="button" class="tk-bss-copy" title="Copy Account No"
+                    aria-label="Copy Account No" disabled="@IsEmpty(Fields.Account)"
+                    @onclick="() => CopyAsync('n', Fields.Account)">@CopyLabel('n')</button>
+        </div>
+        <div class="tk-bss-field">
+            <span class="tk-bss-label">Trace</span>
+            <code class="tk-bss-value">@Display(Fields.Trace)</code>
+            <button type="button" class="tk-bss-copy" title="Copy Trace No"
+                    aria-label="Copy Trace No" disabled="@IsEmpty(Fields.Trace)"
+                    @onclick="() => CopyAsync('t', Fields.Trace)">@CopyLabel('t')</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public TicketRecord? Ticket { get; set; }
+    [Parameter] public TransactionRow? MatchedRow { get; set; }
+    [Parameter] public bool ShowPopOut { get; set; }
+
+    private char? _copied;
+    private string? _overlayMessage;
+
+    private (string Date, string Card, string Account, string Trace) Fields =>
+        TicketEvidencePresenter.BssFields(Ticket, MatchedRow);
+
+    private bool HasAny =>
+        !string.IsNullOrEmpty(Fields.Date) || !string.IsNullOrEmpty(Fields.Card) ||
+        !string.IsNullOrEmpty(Fields.Account) || !string.IsNullOrEmpty(Fields.Trace);
+
+    private static string Display(string value) => string.IsNullOrEmpty(value) ? "—" : value;
+    private static bool IsEmpty(string value) => string.IsNullOrEmpty(value);
+    private string CopyLabel(char key) => _copied == key ? "Copied" : "Copy";
+
+    private async Task CopyAsync(char key, string value)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+        await CopyTextAsync(value);
+        _copied = key;
+        StateHasChanged();
+        await Task.Delay(1500);
+        if (_copied == key) { _copied = null; StateHasChanged(); }
+    }
+
+    private async Task CopyAllAsync()
+    {
+        var f = Fields;
+        var text = $"Date (From/To): {f.Date}\nCard: {f.Card}\nAccount: {f.Account}\nTrace: {f.Trace}";
+        await CopyTextAsync(text);
+        _copied = 'a';
+        StateHasChanged();
+        await Task.Delay(1500);
+        if (_copied == 'a') { _copied = null; StateHasChanged(); }
+    }
+
+    private async Task ShowOverlayAsync()
+    {
+        var ok = false;
+        try { ok = await JS.InvokeAsync<bool>("nlkShowBssOverlay", 5081); } catch { }
+        _overlayMessage = ok
+            ? "Overlay shown on this PC — use Ctrl+Alt+D/C/A/T to copy, Left/Right to step."
+            : "Overlay not running on this PC — run tools\\start-bss-overlay.cmd once.";
+        StateHasChanged();
+    }
+
+    private async Task CopyTextAsync(string text)
+    {
+        try { await JS.InvokeVoidAsync("nlkCopy", text); }
+        catch { /* clipboard unavailable */ }
+    }
+}

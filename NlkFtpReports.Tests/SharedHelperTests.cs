@@ -153,10 +153,10 @@ public class TransactionRowParserTests
 
 public class PrimaryEvidenceTests
 {
-    private const string GhlLine =
+    internal const string GhlLine =
         "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
         "109651139417      416296******1872               0.00   FLT    10.00       0.00";
-    private const string DatrLine =
+    internal const string DatrLine =
         "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
         "109651139417      4162960188571872             0.00           0.00";
 
@@ -207,5 +207,101 @@ public class PrimaryEvidenceTests
         var bins = new BinService(NullLogger<BinService>.Instance, new ConfigurationBuilder().Build());
         var row = ComplaintSheetRow.FromTicket(ticket, evidences, bins, null);
         Assert.Equal(0m, row[4]);
+    }
+}
+
+public class BssFieldsTests
+{
+    private const string GhlLine =
+        "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
+        "109651139417      416296******1872               0.00   FLT    10.00       0.00";
+    private const string DatrLine =
+        "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
+        "109651139417      4162960188571872             0.00           0.00";
+
+    [Fact]
+    public void FormatsMmDdYyyyAndReadsResolvedTraceWhenEnteredTraceIsBlank()
+    {
+        var ticket = new TicketRecord
+        {
+            TransactionDate = new DateTime(2026, 12, 9),
+            CardEntered = "4162960188571872",
+            AccountEntered = "109651139417",
+            TraceEntered = ""
+        };
+        Assert.True(TransactionRowParser.TryParse(DatrLine, out var row));
+        var fields = TicketEvidencePresenter.BssFields(ticket, row);
+        Assert.Equal("12/09/2026", fields.Date);
+        Assert.Equal("4162960188571872", fields.Card);
+        Assert.Equal("109651139417", fields.Account);
+        Assert.Equal("018940", fields.Trace);
+    }
+
+    [Fact]
+    public void SkipsMaskedValuesAndUsesReconciledCard()
+    {
+        var ticket = new TicketRecord
+        {
+            TransactionDate = new DateTime(2026, 12, 9),
+            CardEntered = "4162960188571872",
+            AccountEntered = "109651139417"
+        };
+        Assert.True(TransactionRowParser.TryParse(GhlLine, out var row));
+        var fields = TicketEvidencePresenter.BssFields(ticket, row);
+        Assert.Equal("4162960188571872", fields.Card);
+        Assert.Equal("018940", fields.Trace);
+    }
+
+    [Fact]
+    public void NotFoundFallsBackToEnteredFields()
+    {
+        var ticket = new TicketRecord
+        {
+            TransactionDate = new DateTime(2026, 12, 16),
+            CardEntered = "",
+            AccountEntered = "1285038231",
+            TraceEntered = ""
+        };
+        var fields = TicketEvidencePresenter.BssFields(ticket, null);
+        Assert.Equal("12/16/2026", fields.Date);
+        Assert.Equal("", fields.Card);
+        Assert.Equal("1285038231", fields.Account);
+        Assert.Equal("", fields.Trace);
+    }
+
+    [Fact]
+    public void MissingValuesReturnEmptyStrings()
+    {
+        var fields = TicketEvidencePresenter.BssFields(new TicketRecord(), null);
+        Assert.Equal(("", "", "", ""), fields);
+    }
+}
+
+public class BssCompareStateTests
+{
+    [Fact]
+    public void SnapshotCarriesResolvedBssFields()
+    {
+        Assert.True(TransactionRowParser.TryParse(PrimaryEvidenceTests.DatrLine, out var row));
+        var ticket = new TicketRecord
+        {
+            Id = 5,
+            DailyNumber = 2,
+            Status = TicketStatus.Verified,
+            TransactionDate = new DateTime(2026, 12, 9),
+            CardEntered = "4162960188571872",
+            AccountEntered = "109651139417"
+        };
+        var state = new BssCompareState();
+        var snapshot = state.Set(ticket, row);
+
+        Assert.Equal(5, snapshot.TicketId);
+        Assert.Equal(2, snapshot.DailyNumber);
+        Assert.Equal("Verified", snapshot.Status);
+        Assert.Equal("12/09/2026", snapshot.Date);
+        Assert.Equal("4162960188571872", snapshot.Card);
+        Assert.Equal("109651139417", snapshot.Account);
+        Assert.Equal("018940", snapshot.Trace);
+        Assert.Same(snapshot, state.Current);
     }
 }
