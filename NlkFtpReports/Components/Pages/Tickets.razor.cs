@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using NlkFtpReports.Models;
 using NlkFtpReports.Services;
@@ -126,6 +127,11 @@ public partial class Tickets
 
     private int DayCount(DateTime day) =>
         SortedTickets.Count(t => t.TransactionDate.Date == day.Date);
+
+    private void OnDayKeyDown(KeyboardEventArgs e, DateTime day)
+    {
+        if (e.Key == "Enter" || e.Key == " ") ToggleDay(day);
+    }
 
     private List<TicketRecord> FilteredTickets
     {

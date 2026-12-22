@@ -25,8 +25,8 @@
     }
 
     <div class="tk-filters">
-        <label>Status
-            <select @bind="_statusFilter">
+        <label for="tk-status">Status
+            <select id="tk-status" @bind="_statusFilter">
                 <option value="">All</option>
                 <option value="Pending">Pending</option>
                 <option value="Verified">Verified</option>
@@ -35,18 +35,18 @@
                 <option value="Failed">Failed</option>
             </select>
         </label>
-        <label>Match
-            <select @bind="_basisFilter">
+        <label for="tk-basis">Match
+            <select id="tk-basis" @bind="_basisFilter">
                 <option value="">All</option>
                 <option value="Card">Card</option>
                 <option value="Account">Account</option>
                 <option value="None">None</option>
             </select>
         </label>
-        <label>From <input type="date" @bind="_from" /></label>
-        <label>To <input type="date" @bind="_to" /></label>
-        <label class="tk-search">Search
-            <input type="text" @bind="_search" @bind:event="oninput"
+        <label for="tk-from">From <input id="tk-from" type="date" @bind="_from" /></label>
+        <label for="tk-to">To <input id="tk-to" type="date" @bind="_to" /></label>
+        <label class="tk-search" for="tk-search">Search
+            <input id="tk-search" type="text" @bind="_search" @bind:event="oninput"
                    placeholder="Card, account, trace..." />
         </label>
         <span class="tk-count">@FilteredTickets.Count ticket(s)</span>
@@ -71,11 +71,12 @@
     else
     {
         <div class="tk-hint">Click a ticket row to expand its evidence; click it again to collapse it.</div>
+        <div class="tk-scroll-hint">Scroll the table sideways to see all columns →</div>
         <div class="tk-table-wrap">
             <table class="tk-table">
                 <thead>
                     <tr>
-                        <th></th>
+                        <th aria-label="Expand ticket"></th>
                         <th class="tk-col-num tk-sort" @onclick="@(() => SortBy("number"))"># @(SortIndicator("number"))</th>
                         <th class="tk-sort" @onclick="@(() => SortBy("submitted"))">Submitted @(SortIndicator("submitted"))</th>
                         <th class="tk-sort" @onclick="@(() => SortBy("card"))">Card @(SortIndicator("card"))</th>
@@ -85,7 +86,7 @@
                         <th class="tk-sort" @onclick="@(() => SortBy("status"))">Status @(SortIndicator("status"))</th>
                         <th class="tk-sort" @onclick="@(() => SortBy("bank"))">Bank @(SortIndicator("bank"))</th>
                         <th class="tk-sort" @onclick="@(() => SortBy("review"))">Review @(SortIndicator("review"))</th>
-                        <th></th>
+                        <th aria-label="Row actions"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -100,7 +101,10 @@
                         {
                             currentDay = day;
                             var collapsed = IsDayCollapsed(day);
-                            <tr class="tk-day-divider @(collapsed ? "collapsed" : "")" @onclick="() => ToggleDay(day)">
+                            <tr class="tk-day-divider @(collapsed ? "collapsed" : "")"
+                                role="button" tabindex="0" aria-expanded="@(!collapsed)"
+                                @onclick="() => ToggleDay(day)"
+                                @onkeydown="e => OnDayKeyDown(e, day)">
                                 <td colspan="11">
                                     <span class="tk-day-caret">@(collapsed ? "▸" : "▾")</span>
                                     <span class="tk-day-label">@DayLabel(day)</span>
