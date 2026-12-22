@@ -39,4 +39,13 @@ public class TicketFiltersTests
     [Fact]
     public void ClearRangeReturnsAllTickets() =>
         Assert.Equal(2, TicketFilters.Apply(Tickets, "", "", null, null, "", "submitted").Count);
+
+    [Fact]
+    public void HideProcessedExcludesOnlyProcessedTickets()
+    {
+        var tickets = new List<TicketRecord>(Tickets);
+        tickets[0].BssProcessed = true;
+        var result = TicketFilters.Apply(tickets, "", "", null, null, "", "txdate", hideProcessed: true);
+        Assert.Equal(new[] { 2L }, result.Select(t => t.Id));
+    }
 }

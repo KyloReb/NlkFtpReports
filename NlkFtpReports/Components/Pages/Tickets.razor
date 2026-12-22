@@ -51,6 +51,8 @@
             <button type="button" class="@(_dateBasis == "txdate" ? "active" : "")"
                     @onclick="SetTxDateBasis">Tx date</button>
             <button type="button" class="tk-clear-dates" @onclick="ClearDates">Clear dates</button>
+            <button type="button" class="tk-hide-processed @(_hideProcessed ? "active" : "")"
+                    @onclick="ToggleHideProcessed">Hide processed</button>
         </div>
         <label class="tk-search" for="tk-search">Search
             <input id="tk-search" type="text" @bind="_search" @bind:event="oninput"
@@ -138,7 +140,7 @@
                             <td>@t.TraceEntered</td>
                             <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
                             <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
-                            <td>@ReviewText(t)</td>
+                            <td>@ReviewDisplay(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }</td>
                             <td>
                                 <button class="tk-mini" @onclick="() => OpenEditDialog(t)"
                                         @onclick:stopPropagation="true" title="Edit ticket">&#x270E;</button>
@@ -215,7 +217,8 @@
                     }
                 </section>
             </div>
-            <TicketBssStrip Ticket="_selected" MatchedRow="SelectedRow" ShowPopOut="true" />
+            <TicketBssStrip Ticket="_selected" MatchedRow="SelectedRow" ShowPopOut="true"
+                            OnProcessedChanged="OnProcessedChanged" />
             <div class="tk-evidence-actions">
                 <button class="tk-btn ghost" @onclick="() => _showContext = !_showContext">
                     @(_showContext ? "Hide context" : "Show context")

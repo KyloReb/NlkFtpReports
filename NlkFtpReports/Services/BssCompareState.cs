@@ -12,7 +12,8 @@ public sealed record BssCompareSnapshot(
     string Account,
     string Trace,
     DateTime UpdatedAtUtc,
-    string Remarks = "");
+    string Remarks = "",
+    bool Processed = false);
 
 /// <summary>
 /// Holds the lookup values for the ticket currently selected in the UI so a
@@ -40,7 +41,8 @@ public sealed class BssCompareState
             fields.Account,
             fields.Trace,
             DateTime.UtcNow,
-            ticket?.Remarks ?? "");
+            ticket?.Remarks ?? "",
+            ticket?.BssProcessed ?? false);
 
         lock (_gate) _current = snapshot;
         return snapshot;
@@ -53,6 +55,17 @@ public sealed class BssCompareState
         {
             if (_current == null) return null;
             _current = _current with { Remarks = remarks, UpdatedAtUtc = DateTime.UtcNow };
+            return _current;
+        }
+    }
+
+    /// <summary>Refreshes the processed flag on the current snapshot.</summary>
+    public BssCompareSnapshot? SetProcessed(bool processed)
+    {
+        lock (_gate)
+        {
+            if (_current == null) return null;
+            _current = _current with { Processed = processed, UpdatedAtUtc = DateTime.UtcNow };
             return _current;
         }
     }

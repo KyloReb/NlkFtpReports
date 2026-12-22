@@ -52,6 +52,11 @@ public class TicketRecord
     /// <summary>Trace shown in BSS for this dispute, when entered by the operator.</summary>
     public string? BssTrace { get; set; }
 
+    /// <summary>Operator has finished comparing this ticket in BSS.</summary>
+    public bool BssProcessed { get; set; }
+
+    public DateTime? BssProcessedAtUtc { get; set; }
+
     public TicketStatus Status { get; set; }
     public MatchBasis MatchBasis { get; set; }
     public Confidence Confidence { get; set; }

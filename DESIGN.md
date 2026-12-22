@@ -208,7 +208,7 @@ Compact, square-ish with 6px corners and 7px 13px padding; 0.68rem semibold. Pri
 
 ### Badges and chips
 
-Pills with 2px 7px padding and 0.6rem bold text. Status badges carry semantic color on their matching 10–12% tint background and always include a word. Bank mnemonics use Gold Ink on a hairline accent border; BIN chips use a blue tint with the BIN code in Gold Ink.
+Pills with 2px 7px padding and 0.6rem bold text. Status badges carry semantic color on their matching 10–12% tint background and always include a word; the **Processed** badge uses Verified Green on `--success-bg` with a hairline border. Bank mnemonics use Gold Ink on a hairline accent border; BIN chips use a blue tint with the BIN code in Gold Ink.
 
 ### Inputs and filters
 
@@ -236,7 +236,7 @@ A 36×28px pill in the header that swaps between dark and light. It has a hover 
 
 ### BSS Compare Strip
 
-A compact hairline-separated row inside the ticket detail, and the standalone `/tickets/compare` pop-out window, exposing Date (From/To, `MM/dd/yyyy`), Card, Account and Trace as monospace values with per-field Copy buttons and a labeled **Copy for BSS** block. Missing values show `—` with their copy buttons disabled; feedback is an inline "Copied" label. A native anchor with a named target opens the pop-out window without triggering popup blockers.
+A compact hairline-separated row inside the ticket detail exposing Date (From/To, `MM/dd/yyyy`), Card, Account and Trace as monospace values with per-field Copy buttons, plus **Mark processed** and **Show overlay** actions. Missing values show `—` with their copy buttons disabled; feedback is an inline "Copied" label.
 
 ## Do's and Don'ts
 

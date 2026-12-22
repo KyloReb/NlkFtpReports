@@ -2559,6 +2559,10 @@ mark.fmc-line.fmc-active mark.fmc-match {
   color: var(--text-muted);
 }
 
+.tk-date-basis .tk-hide-processed {
+  margin-left: 8px;
+}
+
 .tk-hint {
   margin-bottom: 8px;
   font-size: 0.65rem;
@@ -2757,6 +2761,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 
 .tk-badge.pending { color: var(--text-muted); background: var(--bg-surface); border-color: var(--border-subtle); }
 .tk-badge.ok { color: var(--success); background: var(--success-bg); }
+.tk-badge.processed { color: var(--success); background: var(--success-bg); border-color: var(--border-subtle); }
 .tk-badge.warn { color: var(--warning); background: var(--warning-bg); }
 .tk-badge.missing,
 .tk-badge.fail { color: var(--error); background: var(--error-bg); }

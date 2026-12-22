@@ -1,20 +1,16 @@
 @inject IJSRuntime JS
+@inject TicketService TicketSvc
 
 <div class="tk-bss">
     <div class="tk-bss-head">
         <span class="tk-bss-title">Compare in BSS</span>
         <div class="tk-bss-actions">
-            <button type="button" class="tk-btn ghost" @onclick="CopyAllAsync" disabled="@(!HasAny)">
-                @(_copied == 'a' ? "Copied" : "Copy for BSS")
-            </button>
             @if (ShowPopOut)
             {
+                <button type="button" class="tk-btn ghost" @onclick="ToggleProcessedAsync">
+                    @(Ticket?.BssProcessed == true ? "Processed ✓" : "Mark processed")
+                </button>
                 <button type="button" class="tk-btn ghost" @onclick="ShowOverlayAsync">Show overlay</button>
-            }
-            @if (ShowPopOut && Ticket != null)
-            {
-                <a class="tk-btn ghost" href="@($"/tickets/compare?ticket={Ticket.Id}")"
-                   target="nlkBssCompare" rel="noopener">Pop out &#x2197;</a>
             }
         </div>
     </div>
@@ -62,16 +58,13 @@
     [Parameter] public TicketRecord? Ticket { get; set; }
     [Parameter] public TransactionRow? MatchedRow { get; set; }
     [Parameter] public bool ShowPopOut { get; set; }
+    [Parameter] public EventCallback<bool> OnProcessedChanged { get; set; }
 
     private char? _copied;
     private string? _overlayMessage;
 
     private (string Date, string Card, string Account, string Trace) Fields =>
         TicketEvidencePresenter.BssFields(Ticket, MatchedRow);
-
-    private bool HasAny =>
-        !string.IsNullOrEmpty(Fields.Date) || !string.IsNullOrEmpty(Fields.Card) ||
-        !string.IsNullOrEmpty(Fields.Account) || !string.IsNullOrEmpty(Fields.Trace);
 
     private static string Display(string value) => string.IsNullOrEmpty(value) ? "—" : value;
     private static bool IsEmpty(string value) => string.IsNullOrEmpty(value);
@@ -87,15 +80,18 @@
         if (_copied == key) { _copied = null; StateHasChanged(); }
     }
 
-    private async Task CopyAllAsync()
+    private async Task ToggleProcessedAsync()
     {
-        var f = Fields;
-        var text = $"Date (From/To): {f.Date}\nCard: {f.Card}\nAccount: {f.Account}\nTrace: {f.Trace}";
-        await CopyTextAsync(text);
-        _copied = 'a';
-        StateHasChanged();
-        await Task.Delay(1500);
-        if (_copied == 'a') { _copied = null; StateHasChanged(); }
+        if (Ticket == null) return;
+        var next = !Ticket.BssProcessed;
+        var ok = await TicketSvc.SetBssProcessedAsync(Ticket.Id, next);
+        if (ok)
+        {
+            Ticket.BssProcessed = next;
+            Ticket.BssProcessedAtUtc = next ? DateTime.UtcNow : null;
+            await OnProcessedChanged.InvokeAsync(next);
+            StateHasChanged();
+        }
     }
 
     private async Task ShowOverlayAsync()

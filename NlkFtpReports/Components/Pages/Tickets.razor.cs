@@ -49,6 +49,7 @@ public partial class Tickets
     private DateTime? _from;
     private DateTime? _to;
     private string _dateBasis = "txdate";
+    private bool _hideProcessed;
     private string _sortColumn = "txdate";
     private bool _sortDescending = true;
     private readonly HashSet<DateTime> _collapsedDays = new();
@@ -133,7 +134,15 @@ public partial class Tickets
         SortedTickets.Count(t => t.TransactionDate.Date == day.Date);
 
     private List<TicketRecord> FilteredTickets => TicketFilters.Apply(
-        _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis);
+        _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis, _hideProcessed);
+
+    private void ToggleHideProcessed()
+    {
+        _hideProcessed = !_hideProcessed;
+        StateHasChanged();
+    }
+
+    private void OnProcessedChanged(bool processed) => StateHasChanged();
 
     private void SetSubmittedBasis()
     {
@@ -277,6 +286,9 @@ public partial class Tickets
             info.CardType
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
+
+    private static string ReviewDisplay(TicketRecord ticket) =>
+        ticket.BssProcessed && ReviewText(ticket) == "—" ? "" : ReviewText(ticket);
 
     private static string ReviewText(TicketRecord ticket)
     {

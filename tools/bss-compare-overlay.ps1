@@ -15,7 +15,8 @@
 
     Hotkeys: Ctrl+Alt+D/C/A/T copy Date/Card/Account/Trace;
              Ctrl+Alt+Left/Right step Prev/Next;
-             Ctrl+Alt+S capture the foreground BSS window (Payable only).
+             Ctrl+Alt+S capture the foreground BSS window (Payable only);
+             Ctrl+Alt+P toggle the processed flag for the current ticket.
 #>
 param(
     [string]$Url = $env:NLK_BSS_COMPARE_URL,
@@ -235,9 +236,11 @@ namespace BssCompareOverlay
         private readonly string[] _data = new string[4];
         private readonly Label _head, _conn, _status;
         private readonly TextBox _bssAmount, _bssTrace;
+        private readonly Button _processedBtn;
         private System.Threading.Timer _poll;
         private string _last = "";
         private string _remarks = "";
+        private bool _processed;
         private long _ticketId;
         private int _copied = -1;
 
@@ -353,7 +356,10 @@ namespace BssCompareOverlay
             successful.Click += (s, e) => Classify("Successful");
             var shot = MakeButton("Screenshot", 174, 262, 80, 24);
             shot.Click += (s, e) => CaptureScreenshot();
+            _processedBtn = MakeButton("Mark processed", 260, 262, 98, 24);
+            _processedBtn.Click += (s, e) => ToggleProcessed();
             Controls.Add(payable); Controls.Add(successful); Controls.Add(shot);
+            Controls.Add(_processedBtn);
 
             _status = new Label {
                 Location = new Point(12, 292), Size = new Size(346, 16),
@@ -374,7 +380,7 @@ namespace BssCompareOverlay
             FormClosed += (s, e) =>
             {
                 if (_poll != null) _poll.Dispose();
-                for (int id = 1; id <= 7; id++) UnregisterHotKey(Handle, id);
+                for (int id = 1; id <= 8; id++) UnregisterHotKey(Handle, id);
             };
             HandleCreated += (s, e) =>
             {
@@ -385,6 +391,7 @@ namespace BssCompareOverlay
                 RegisterHotKey(Handle, 5, MOD_CONTROL | MOD_ALT, 0x25); // Left
                 RegisterHotKey(Handle, 6, MOD_CONTROL | MOD_ALT, 0x27); // Right
                 RegisterHotKey(Handle, 7, MOD_CONTROL | MOD_ALT, 0x53); // S
+                RegisterHotKey(Handle, 8, MOD_CONTROL | MOD_ALT, 0x50); // P
                 _poll = new System.Threading.Timer(_ => Poll(), null, 0, 1000);
             };
         }
@@ -466,6 +473,8 @@ namespace BssCompareOverlay
                     _remarks = meta[6];
                     _status.Text = "Remarks: " + (string.IsNullOrEmpty(_remarks) ? "-" : _remarks);
                 }
+                if (meta.Length >= 8) _processed = meta[7] == "1";
+                _processedBtn.Text = _processed ? "Processed OK" : "Mark processed";
                 _head.Text = meta.Length >= 6 && meta[0] != "0"
                     ? "Ticket #" + meta[1] + " - " + meta[2] + " (" + meta[4] + " of " + meta[5] + ")"
                     : "BSS Compare - no selected ticket";
@@ -527,6 +536,37 @@ namespace BssCompareOverlay
             catch (Exception ex)
             {
                 SetStatus("Classification failed: " + ex.Message);
+            }
+        }
+
+        private void ToggleProcessed()
+        {
+            if (_ticketId <= 0) { SetStatus("Select a ticket first."); return; }
+            var desired = !_processed;
+            var json = "{\"ticketId\":" + _ticketId + ",\"processed\":" +
+                       (desired ? "true" : "false") + "}";
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(_baseUrl + "/processed");
+                req.Method = "POST";
+                req.ContentType = "application/json";
+                req.Timeout = 2000;
+                req.ReadWriteTimeout = 2000;
+                var bytes = Encoding.UTF8.GetBytes(json);
+                req.ContentLength = bytes.Length;
+                using (var stream = req.GetRequestStream())
+                    stream.Write(bytes, 0, bytes.Length);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var reader = new StreamReader(resp.GetResponseStream()))
+                    reader.ReadToEnd();
+                _processed = desired;
+                _processedBtn.Text = _processed ? "Processed OK" : "Mark processed";
+                SetStatus(_processed ? "Marked processed." : "Processed flag cleared.");
+                _last = "";
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Processed update failed: " + ex.Message);
             }
         }
 
@@ -646,6 +686,7 @@ namespace BssCompareOverlay
                 else if (id == 5) Step(-1);
                 else if (id == 6) Step(1);
                 else if (id == 7) CaptureScreenshot();
+                else if (id == 8) ToggleProcessed();
                 return;
             }
             base.WndProc(ref m);

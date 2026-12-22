@@ -57,6 +57,17 @@ public class TicketService
 
     public Task<int> CountAsync() => _db.CountAsync();
 
+    /// <summary>Marks or clears a ticket as processed after BSS comparison.</summary>
+    public async Task<bool> SetBssProcessedAsync(long id, bool processed)
+    {
+        var record = await _db.GetAsync(id);
+        if (record == null) return false;
+        await _db.SetBssProcessedAsync(id, processed);
+        record.BssProcessed = processed;
+        record.BssProcessedAtUtc = processed ? DateTime.UtcNow : null;
+        return true;
+    }
+
     /// <summary>Validates and records the operator's BSS classification for a ticket.</summary>
     public async Task<BssClassificationResult> ClassifyBssAsync(
         long id, string classification, decimal? bssAmount, string? bssTrace)

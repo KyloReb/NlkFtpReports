@@ -94,7 +94,9 @@ public class TicketDb : IDisposable
                 Amount          TEXT,
                 Remarks         TEXT NOT NULL DEFAULT '',
                 BssAmount       TEXT,
-                BssTrace        TEXT
+                BssTrace        TEXT,
+                BssProcessed    INTEGER NOT NULL DEFAULT 0,
+                BssProcessedAtUtc TEXT
             );
             CREATE INDEX IF NOT EXISTS IX_Tickets_Batch   ON Tickets(BatchId);
             CREATE INDEX IF NOT EXISTS IX_Tickets_Date    ON Tickets(TransactionDate);
@@ -223,6 +225,10 @@ public class TicketDb : IDisposable
             Execute("ALTER TABLE Tickets ADD COLUMN BssAmount TEXT");
         if (!HasColumn("Tickets", "BssTrace"))
             Execute("ALTER TABLE Tickets ADD COLUMN BssTrace TEXT");
+        if (!HasColumn("Tickets", "BssProcessed"))
+            Execute("ALTER TABLE Tickets ADD COLUMN BssProcessed INTEGER NOT NULL DEFAULT 0");
+        if (!HasColumn("Tickets", "BssProcessedAtUtc"))
+            Execute("ALTER TABLE Tickets ADD COLUMN BssProcessedAtUtc TEXT");
     }
 
     private void Execute(string sql)
@@ -418,7 +424,10 @@ public class TicketDb : IDisposable
             Remarks = Str(r, "Remarks"),
             BssAmount = decimal.TryParse(Str(r, "BssAmount"), NumberStyles.Number,
                 CultureInfo.InvariantCulture, out var bssAmount) ? bssAmount : null,
-            BssTrace = NullableStr(r, "BssTrace")
+            BssTrace = NullableStr(r, "BssTrace"),
+            BssProcessed = r.GetInt32(r.GetOrdinal("BssProcessed")) == 1,
+            BssProcessedAtUtc = DateTime.TryParse(Str(r, "BssProcessedAtUtc"), out var processedAt)
+                ? processedAt : null
         };
     }
 
@@ -459,6 +468,8 @@ public class TicketDb : IDisposable
         Add(cmd, "@Remarks", t.Remarks);
         Add(cmd, "@BssAmount", t.BssAmount?.ToString(CultureInfo.InvariantCulture));
         Add(cmd, "@BssTrace", t.BssTrace);
+        Add(cmd, "@BssProcessed", t.BssProcessed ? 1 : 0);
+        Add(cmd, "@BssProcessedAtUtc", t.BssProcessedAtUtc?.ToString("O"));
     }
 
     private const string Columns = @"BatchId, SubmittedAtUtc, CardEntered, CardNormalized,
@@ -466,7 +477,8 @@ public class TicketDb : IDisposable
         Status, MatchBasis, Confidence, ReviewReason, MatchedLine, HeaderLine, ContextBefore,
         ContextAfter, LineNumber, SourceArchive, SourceEntry, EntryHash, VerifiedAtUtc,
         FailureReason, SearchedScopes, HasReversal, DailyNumber, AccountName, SheetSent,
-        SheetRow, SheetYear, SheetDirty, Amount, Remarks, BssAmount, BssTrace";
+        SheetRow, SheetYear, SheetDirty, Amount, Remarks, BssAmount, BssTrace,
+        BssProcessed, BssProcessedAtUtc";
 
     private const string SetColumns = @"BatchId=@BatchId, SubmittedAtUtc=@SubmittedAtUtc,
         CardEntered=@CardEntered, CardNormalized=@CardNormalized,
@@ -480,7 +492,8 @@ public class TicketDb : IDisposable
         SearchedScopes=@SearchedScopes, HasReversal=@HasReversal, DailyNumber=@DailyNumber,
         AccountName=@AccountName, SheetSent=@SheetSent,
         SheetRow=@SheetRow, SheetYear=@SheetYear, SheetDirty=@SheetDirty, Amount=@Amount,
-        Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace";
+        Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace,
+        BssProcessed=@BssProcessed, BssProcessedAtUtc=@BssProcessedAtUtc";
 
     public Task<long> InsertAsync(TicketRecord ticket) => Task.Run(() =>
     {
@@ -494,7 +507,7 @@ public class TicketDb : IDisposable
                 "@ContextAfter, @LineNumber, @SourceArchive, @SourceEntry, @EntryHash, " +
                 "@VerifiedAtUtc, @FailureReason, @SearchedScopes, @HasReversal, @DailyNumber, " +
                 "@AccountName, @SheetSent, @SheetRow, @SheetYear, @SheetDirty, @Amount, " +
-                "@Remarks, @BssAmount, @BssTrace);" +
+                "@Remarks, @BssAmount, @BssTrace, @BssProcessed, @BssProcessedAtUtc);" +
                 "SELECT last_insert_rowid();";
             WriteParams(cmd, ticket);
             var id = Convert.ToInt64(cmd.ExecuteScalar());
@@ -549,6 +562,22 @@ public class TicketDb : IDisposable
             Add(cmd, "@BssTrace", bssTrace);
             cmd.ExecuteNonQuery();
             AddEvent(id, $"BSS classification: {remarks}");
+        }
+    });
+
+    /// <summary>Marks (or clears) a ticket as processed after BSS comparison.</summary>
+    public Task SetBssProcessedAsync(long id, bool processed) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE Tickets SET BssProcessed=@Processed, " +
+                              "BssProcessedAtUtc=@ProcessedAt WHERE Id=@Id";
+            Add(cmd, "@Id", id);
+            Add(cmd, "@Processed", processed ? 1 : 0);
+            Add(cmd, "@ProcessedAt", processed ? DateTime.UtcNow.ToString("O") : null);
+            cmd.ExecuteNonQuery();
+            AddEvent(id, processed ? "BSS comparison processed" : "BSS processed flag cleared");
         }
     });
 
