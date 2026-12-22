@@ -110,8 +110,11 @@ public static class ComplaintSheetRow
         var primary = evidences.FirstOrDefault(e => e.IsPrimary) ?? evidences.FirstOrDefault();
         var matchedLine = primary?.MatchedLine ?? ticket.MatchedLine;
 
-        object amount = "";
-        if (!string.IsNullOrWhiteSpace(matchedLine) &&
+        object amount = ticket.Amount.HasValue
+            ? (object)Math.Abs(ticket.Amount.Value)
+            : "";
+        if (!ticket.Amount.HasValue &&
+            !string.IsNullOrWhiteSpace(matchedLine) &&
             TransactionRowParser.TryParse(matchedLine, out var row))
         {
             var cleaned = row.Amount.Replace("(", "").Replace(")", "")

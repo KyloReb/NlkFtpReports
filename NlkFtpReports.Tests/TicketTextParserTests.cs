@@ -97,6 +97,21 @@ public class TicketTextParserTests
     }
 
     [Fact]
+    public void PastedAmountFillsAmountField()
+    {
+        const string sample =
+            "Name: MERLINA D. ALABA\n" +
+            "Amount Debited: ₱4,218.00\n" +
+            "Account No.: 1285-0382-31\n" +
+            "Date of Debit: DECEMBER 15, 2026";
+
+        var result = Assert.Single(TicketTextParser.ParseAll(sample));
+
+        Assert.NotNull(result.Item);
+        Assert.Equal("₱4,218.00", result.Item!.Amount);
+    }
+
+    [Fact]
     public void PastedNameFillsAccountNameField()
     {
         const string sample =

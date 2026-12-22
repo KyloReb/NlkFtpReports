@@ -113,6 +113,9 @@ public class TicketService
                 TraceEntered = item.TraceNo ?? "",
                 TraceNormalized = IdentifierNormalizer.DigitsOnly(item.TraceNo),
                 TransactionDate = item.Date?.Date ?? default,
+                Amount = AmountParser.TryParse(item.Amount, out var parsedAmount)
+                    ? parsedAmount
+                    : null,
                 AccountName = !string.IsNullOrWhiteSpace(item.AccountName)
                     ? item.AccountName.Trim()
                     : (ComplaintSheetRow.ExtractAccountName(item.ReferenceText) ?? ""),
@@ -252,6 +255,9 @@ public class TicketService
         record.TraceEntered = edit.TraceNo ?? "";
         record.TraceNormalized = IdentifierNormalizer.DigitsOnly(edit.TraceNo);
         record.TransactionDate = edit.TransactionDate?.Date ?? default;
+        record.Amount = AmountParser.TryParse(edit.Amount, out var parsedAmount)
+            ? parsedAmount
+            : null;
         record.AccountName = edit.AccountName ?? "";
 
         if (record.SheetSent) record.SheetDirty = true;

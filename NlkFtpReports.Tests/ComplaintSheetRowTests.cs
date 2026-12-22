@@ -67,6 +67,18 @@ public class ComplaintSheetRowTests
     }
 
     [Fact]
+    public void SubmittedAmountOverridesEvidenceAmount()
+    {
+        var ticket = Ticket();
+        ticket.Amount = 999.50m;
+        var evidences = new[] { new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true } };
+
+        var row = ComplaintSheetRow.FromTicket(ticket, evidences, CreateBins(), null);
+
+        Assert.Equal(999.50m, row[4]);
+    }
+
+    [Fact]
     public void ReversalOverridesFindingsAndStripsParentheses()
     {
         var ticket = Ticket();

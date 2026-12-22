@@ -236,6 +236,11 @@ public partial class Tickets
     private string BankMnemonic(TicketRecord ticket) =>
         BinResolver.Resolve(ticket.CardEntered, Bins).Info?.Mnemonic ?? "—";
 
+    private string BankFullName(TicketRecord ticket) =>
+        BinResolver.Resolve(ticket.CardEntered, Bins).Info?.Bank ?? "—";
+
+    private TransactionRow? SelectedRow => ParseRow(_selected?.MatchedLine);
+
     private string BankTooltip(TicketRecord ticket)
     {
         var info = BinResolver.Resolve(ticket.CardEntered, Bins).Info;
@@ -475,7 +480,8 @@ public partial class Tickets
             AccountNo = ticket.AccountEntered,
             TransactionDate = ticket.TransactionDate,
             TraceNo = ticket.TraceEntered,
-            AccountName = ticket.AccountName
+            AccountName = ticket.AccountName,
+            Amount = ticket.Amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? ""
         };
         _editError = null;
         StateHasChanged();

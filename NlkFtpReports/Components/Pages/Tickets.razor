@@ -132,6 +132,26 @@
             {
                 <div class="tk-review-note">@ReviewNote(_selected)</div>
             }
+            <div class="tk-detail-grid">
+                <div><span>Name</span><strong>@(string.IsNullOrWhiteSpace(_selected.AccountName) ? "—" : _selected.AccountName)</strong></div>
+                <div><span>Bank</span><strong>@BankFullName(_selected)</strong></div>
+                @if (SelectedRow != null)
+                {
+                    <div><span>Date/Time</span><strong>@SelectedRow.Date.ToString("MM/dd/yyyy") @SelectedRow.Time</strong></div>
+                    <div><span>Seq No</span><strong>@SelectedRow.Seq</strong></div>
+                    <div><span>Trace No</span><strong>@SelectedRow.Trace</strong></div>
+                    <div><span>ATM Trace</span><strong>@SelectedRow.Atm</strong></div>
+                    <div><span>Tran Code</span><strong>@SelectedRow.Code</strong></div>
+                    <div><span>Account Number</span><strong>@SelectedRow.Account</strong></div>
+                    <div><span>Card Number</span><strong>@SelectedRow.Card</strong></div>
+                    <div><span>Tran Amount</span><strong>@SelectedRow.Amount</strong></div>
+                    <div><span>Tran Fee</span><strong>@SelectedRow.Fee</strong></div>
+                }
+                else
+                {
+                    <div><span>Matched row</span><strong>—</strong></div>
+                }
+            </div>
             <div class="tk-evidence-actions">
                 <button class="tk-btn ghost" @onclick="() => _showContext = !_showContext">
                     @(_showContext ? "Hide context" : "Show context")
@@ -360,6 +380,11 @@
             <label class="tk-field">
                 <span class="tk-label">Account name</span>
                 <input type="text" @bind="_editModel.AccountName" @bind:event="oninput" disabled="@_editBusy" />
+            </label>
+            <label class="tk-field">
+                <span class="tk-label">Amount</span>
+                <input type="text" @bind="_editModel.Amount" @bind:event="oninput" disabled="@_editBusy"
+                       placeholder="e.g. 4,218.00" />
             </label>
         </div>
         @if (!string.IsNullOrWhiteSpace(_editError))

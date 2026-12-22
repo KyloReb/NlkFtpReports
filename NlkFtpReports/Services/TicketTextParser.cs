@@ -39,6 +39,9 @@ public static class TicketTextParser
     private static readonly string[] TraceLabels =
         { "trace number", "trace no.", "trace no", "trace #", "trace#" };
 
+    private static readonly string[] AmountLabels =
+        { "amount", "amount debited", "amount paid", "amount charged" };
+
     private static readonly string[] DateFormats =
     {
         "MMMM d, yyyy", "MMMM d yyyy", "MMMM dd, yyyy", "MMMM dd yyyy",
@@ -127,6 +130,10 @@ public static class TicketTextParser
             else if (MatchesAny(key, TraceLabels))
             {
                 item.TraceNo = IdentifierNormalizer.DigitsOnly(value);
+            }
+            else if (MatchesAny(key, AmountLabels))
+            {
+                if (string.IsNullOrWhiteSpace(item.Amount)) item.Amount = value;
             }
             else
             {

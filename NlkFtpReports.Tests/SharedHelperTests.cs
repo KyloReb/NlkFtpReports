@@ -42,6 +42,26 @@ public class TicketValidatorTests
         }));
 }
 
+public class AmountParserTests
+{
+    [Theory]
+    [InlineData("₱4,218.00", 4218.00)]
+    [InlineData("23,400", 23400)]
+    [InlineData("(635.00)", 635.00)]
+    [InlineData(" 1 234.56 ", 1234.56)]
+    public void ParsesAmounts(string input, decimal expected)
+    {
+        Assert.True(AmountParser.TryParse(input, out var amount));
+        Assert.Equal(expected, amount);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("")]
+    public void ReturnsFalseForInvalid(string input) =>
+        Assert.False(AmountParser.TryParse(input, out _));
+}
+
 public class ArchiveDateParserTests
 {
     [Theory]

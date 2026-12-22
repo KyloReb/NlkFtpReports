@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 using NlkFtpReports.Models;
@@ -89,7 +90,8 @@ public class TicketDb : IDisposable
                 SheetSent       INTEGER NOT NULL DEFAULT 0,
                 SheetRow        INTEGER NOT NULL DEFAULT 0,
                 SheetYear       INTEGER NOT NULL DEFAULT 0,
-                SheetDirty      INTEGER NOT NULL DEFAULT 0
+                SheetDirty      INTEGER NOT NULL DEFAULT 0,
+                Amount          TEXT
             );
             CREATE INDEX IF NOT EXISTS IX_Tickets_Batch   ON Tickets(BatchId);
             CREATE INDEX IF NOT EXISTS IX_Tickets_Date    ON Tickets(TransactionDate);
@@ -210,6 +212,8 @@ public class TicketDb : IDisposable
             Execute("ALTER TABLE Tickets ADD COLUMN SheetYear INTEGER NOT NULL DEFAULT 0");
         if (!HasColumn("Tickets", "SheetDirty"))
             Execute("ALTER TABLE Tickets ADD COLUMN SheetDirty INTEGER NOT NULL DEFAULT 0");
+        if (!HasColumn("Tickets", "Amount"))
+            Execute("ALTER TABLE Tickets ADD COLUMN Amount TEXT");
     }
 
     private void Execute(string sql)
@@ -399,7 +403,9 @@ public class TicketDb : IDisposable
             SheetSent = r.GetInt32(r.GetOrdinal("SheetSent")) == 1,
             SheetRow = r.GetInt32(r.GetOrdinal("SheetRow")),
             SheetYear = r.GetInt32(r.GetOrdinal("SheetYear")),
-            SheetDirty = r.GetInt32(r.GetOrdinal("SheetDirty")) == 1
+            SheetDirty = r.GetInt32(r.GetOrdinal("SheetDirty")) == 1,
+            Amount = decimal.TryParse(Str(r, "Amount"), NumberStyles.Number,
+                CultureInfo.InvariantCulture, out var amount) ? amount : null
         };
     }
 
@@ -436,6 +442,7 @@ public class TicketDb : IDisposable
         Add(cmd, "@SheetRow", t.SheetRow);
         Add(cmd, "@SheetYear", t.SheetYear);
         Add(cmd, "@SheetDirty", t.SheetDirty ? 1 : 0);
+        Add(cmd, "@Amount", t.Amount?.ToString(CultureInfo.InvariantCulture));
     }
 
     private const string Columns = @"BatchId, SubmittedAtUtc, CardEntered, CardNormalized,
@@ -443,7 +450,7 @@ public class TicketDb : IDisposable
         Status, MatchBasis, Confidence, ReviewReason, MatchedLine, HeaderLine, ContextBefore,
         ContextAfter, LineNumber, SourceArchive, SourceEntry, EntryHash, VerifiedAtUtc,
         FailureReason, SearchedScopes, HasReversal, DailyNumber, AccountName, SheetSent,
-        SheetRow, SheetYear, SheetDirty";
+        SheetRow, SheetYear, SheetDirty, Amount";
 
     private const string SetColumns = @"BatchId=@BatchId, SubmittedAtUtc=@SubmittedAtUtc,
         CardEntered=@CardEntered, CardNormalized=@CardNormalized,
@@ -456,7 +463,7 @@ public class TicketDb : IDisposable
         EntryHash=@EntryHash, VerifiedAtUtc=@VerifiedAtUtc, FailureReason=@FailureReason,
         SearchedScopes=@SearchedScopes, HasReversal=@HasReversal, DailyNumber=@DailyNumber,
         AccountName=@AccountName, SheetSent=@SheetSent,
-        SheetRow=@SheetRow, SheetYear=@SheetYear, SheetDirty=@SheetDirty";
+        SheetRow=@SheetRow, SheetYear=@SheetYear, SheetDirty=@SheetDirty, Amount=@Amount";
 
     public Task<long> InsertAsync(TicketRecord ticket) => Task.Run(() =>
     {
@@ -469,7 +476,7 @@ public class TicketDb : IDisposable
                 "@Confidence, @ReviewReason, @MatchedLine, @HeaderLine, @ContextBefore, " +
                 "@ContextAfter, @LineNumber, @SourceArchive, @SourceEntry, @EntryHash, " +
                 "@VerifiedAtUtc, @FailureReason, @SearchedScopes, @HasReversal, @DailyNumber, " +
-                "@AccountName, @SheetSent, @SheetRow, @SheetYear, @SheetDirty);" +
+                "@AccountName, @SheetSent, @SheetRow, @SheetYear, @SheetDirty, @Amount);" +
                 "SELECT last_insert_rowid();";
             WriteParams(cmd, ticket);
             var id = Convert.ToInt64(cmd.ExecuteScalar());

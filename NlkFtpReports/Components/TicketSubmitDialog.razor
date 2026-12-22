@@ -84,6 +84,11 @@
                                placeholder="e.g. Cardholder name" />
                     </label>
                     <label class="tk-field">
+                        <span class="tk-label">Amount</span>
+                        <input type="text" @bind="row.Amount" @bind:event="oninput"
+                               placeholder="e.g. 4,218.00" />
+                    </label>
+                    <label class="tk-field">
                         <span class="tk-label">Date <em>*</em></span>
                         <input type="date" @bind="row.Date" @bind:format="yyyy-MM-dd" />
                     </label>

@@ -40,6 +40,9 @@ public class TicketRecord
     public string TraceNormalized { get; set; } = "";
     public DateTime TransactionDate { get; set; }
 
+    /// <summary>Submitted amount; null means use the evidence row's amount.</summary>
+    public decimal? Amount { get; set; }
+
     public TicketStatus Status { get; set; }
     public MatchBasis MatchBasis { get; set; }
     public Confidence Confidence { get; set; }
@@ -87,6 +90,7 @@ public class TicketSubmitItem
     public DateTime? Date { get; set; }
     public string TraceNo { get; set; } = "";
     public string AccountName { get; set; } = "";
+    public string Amount { get; set; } = "";
     public string? ValidationError { get; set; }
 
     /// <summary>Dialog-only reference text from a pasted complaint; not persisted.</summary>
@@ -146,4 +150,5 @@ public class TicketEdit
     public DateTime? TransactionDate { get; set; }
     public string TraceNo { get; set; } = "";
     public string AccountName { get; set; } = "";
+    public string Amount { get; set; } = "";
 }

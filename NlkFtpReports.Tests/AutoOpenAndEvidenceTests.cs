@@ -113,13 +113,15 @@ public class TicketEvidenceStoreTests
                     SubmittedAtUtc = DateTime.UtcNow,
                     TransactionDate = new DateTime(2026, 12, 19),
                     Status = TicketStatus.Verified,
-                    AccountName = "JUAN DELA CRUZ"
+                    AccountName = "JUAN DELA CRUZ",
+                    Amount = 123.45m
                 };
                 await db.InsertAsync(ticket);
 
                 var stored = (await db.GetAsync(ticket.Id))!;
                 Assert.False(stored.SheetSent);
                 Assert.Equal("JUAN DELA CRUZ", stored.AccountName);
+                Assert.Equal(123.45m, stored.Amount);
                 Assert.Equal(0, stored.SheetRow);
 
                 await db.MarkSheetSentAsync(ticket.Id, 12, 2027);
