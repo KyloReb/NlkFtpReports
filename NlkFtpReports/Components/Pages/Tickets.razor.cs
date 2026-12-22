@@ -145,8 +145,8 @@ public partial class Tickets
     private async Task ProcessPendingAsync()
     {
         var pendingCount = _tickets.Count(t => t.Status == TicketStatus.Pending);
-        if (pendingCount == 0) return;
-
+        // Always call the service: it also retries edited tickets whose sheet
+        // row update failed earlier, even when nothing is Pending.
         _processingPending = true;
         _pendingTotal = pendingCount;
         _pendingDone = 0;
