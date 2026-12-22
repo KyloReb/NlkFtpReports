@@ -2505,6 +2505,34 @@ mark.fmc-line.fmc-active mark.fmc-match {
   color: var(--text-muted);
 }
 
+.tk-date-basis {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.tk-date-basis button {
+  padding: 6px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tk-date-basis button.active {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+  color: var(--text-primary);
+}
+
+.tk-date-basis .tk-clear-dates {
+  margin-left: 4px;
+  color: var(--text-muted);
+}
+
 .tk-hint {
   margin-bottom: 8px;
   font-size: 0.65rem;
@@ -2754,6 +2782,36 @@ span.ln.evidence-hit {
 .tk-detail-empty {
   font-size: 0.72rem;
   color: var(--text-muted);
+}
+
+.tk-detail-row > td {
+  padding: 0;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border-accent);
+}
+
+.tk-detail-content {
+  padding: 16px 18px 18px;
+}
+
+.tk-detail-content .tk-evidence-summary {
+  padding: 14px 16px;
+  font-size: 0.78rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+}
+
+.tk-detail-content .tk-detail-label {
+  font-size: 0.62rem;
+}
+
+.tk-detail-content .tk-detail-value {
+  font-size: 0.82rem;
+}
+
+.tk-detail-content .tk-detail-sections {
+  margin-top: 14px;
+  padding-top: 14px;
 }
 
 .tk-review-note.tk-warn {

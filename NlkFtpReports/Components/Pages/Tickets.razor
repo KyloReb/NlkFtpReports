@@ -43,8 +43,15 @@
                 <option value="None">None</option>
             </select>
         </label>
-        <label for="tk-from">From <input id="tk-from" type="date" @bind="_from" /></label>
-        <label for="tk-to">To <input id="tk-to" type="date" @bind="_to" /></label>
+        <label for="tk-from">From <input id="tk-from" type="date" @bind="_from" @bind:format="yyyy-MM-dd" /></label>
+        <label for="tk-to">To <input id="tk-to" type="date" @bind="_to" @bind:format="yyyy-MM-dd" /></label>
+        <div class="tk-date-basis" role="group" aria-label="Date filter basis">
+            <button type="button" class="@(_dateBasis == "submitted" ? "active" : "")"
+                    @onclick="SetSubmittedBasis">Submitted</button>
+            <button type="button" class="@(_dateBasis == "txdate" ? "active" : "")"
+                    @onclick="SetTxDateBasis">Tx date</button>
+            <button type="button" class="tk-clear-dates" @onclick="ClearDates">Clear dates</button>
+        </div>
         <label class="tk-search" for="tk-search">Search
             <input id="tk-search" type="text" @bind="_search" @bind:event="oninput"
                    placeholder="Card, account, trace..." />
@@ -131,14 +138,11 @@
                                         @onclick:stopPropagation="true" title="Delete ticket">&#x2715;</button>
                             </td>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-
-    @if (_selected != null)
-    {
+                        @if (_selected?.Id == t.Id)
+                        {
+                            <tr class="tk-detail-row">
+                                <td colspan="11">
+                                    <div class="tk-detail-content">
         <div class="tk-evidence-summary">
             <div>
                 <strong>Ticket #@_selectedNumber</strong>
@@ -389,7 +393,16 @@
                 </div>
             </div>
         }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
     }
+
 </div>
 
 @if (_ticketDialogOpen)

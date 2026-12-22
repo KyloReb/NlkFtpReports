@@ -48,6 +48,7 @@ public partial class Tickets
     private string _search = "";
     private DateTime? _from;
     private DateTime? _to;
+    private string _dateBasis = "submitted";
     private string _sortColumn = "txdate";
     private bool _sortDescending = true;
     private readonly HashSet<DateTime> _collapsedDays = new();
@@ -133,35 +134,26 @@ public partial class Tickets
         if (e.Key == "Enter" || e.Key == " ") ToggleDay(day);
     }
 
-    private List<TicketRecord> FilteredTickets
+    private List<TicketRecord> FilteredTickets => TicketFilters.Apply(
+        _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis);
+
+    private void SetSubmittedBasis()
     {
-        get
-        {
-            IEnumerable<TicketRecord> q = _tickets;
+        _dateBasis = "submitted";
+        StateHasChanged();
+    }
 
-            if (!string.IsNullOrWhiteSpace(_statusFilter) &&
-                Enum.TryParse<TicketStatus>(_statusFilter, out var status))
-                q = q.Where(t => t.Status == status);
+    private void SetTxDateBasis()
+    {
+        _dateBasis = "txdate";
+        StateHasChanged();
+    }
 
-            if (!string.IsNullOrWhiteSpace(_basisFilter) &&
-                Enum.TryParse<MatchBasis>(_basisFilter, out var basis))
-                q = q.Where(t => t.MatchBasis == basis);
-
-            if (_from.HasValue) q = q.Where(t => t.TransactionDate.Date >= _from.Value.Date);
-            if (_to.HasValue) q = q.Where(t => t.TransactionDate.Date <= _to.Value.Date);
-
-            if (!string.IsNullOrWhiteSpace(_search))
-            {
-                var s = _search.Trim();
-                q = q.Where(t =>
-                    t.CardEntered.Contains(s, StringComparison.OrdinalIgnoreCase) ||
-                    t.AccountEntered.Contains(s, StringComparison.OrdinalIgnoreCase) ||
-                    t.TraceEntered.Contains(s, StringComparison.OrdinalIgnoreCase) ||
-                    t.SourceEntry?.Contains(s, StringComparison.OrdinalIgnoreCase) == true);
-            }
-
-            return q.ToList();
-        }
+    private void ClearDates()
+    {
+        _from = null;
+        _to = null;
+        StateHasChanged();
     }
 
     protected override async Task OnInitializedAsync()
