@@ -9,7 +9,7 @@
   --border-accent: rgba(240, 208, 96, 0.25);
   --text-primary: #e8e8f0;
   --text-secondary: #8888a0;
-  --text-muted: #555570;
+  --text-muted: #9494ae;
   --accent: #f0d060;
   --accent-glow: rgba(240, 208, 96, 0.15);
   --accent-gradient: linear-gradient(135deg, #f0d060, #d4a843);
@@ -41,15 +41,15 @@
   --border-accent: rgba(180, 140, 40, 0.25);
   --text-primary: #1a1a22;
   --text-secondary: #555570;
-  --text-muted: #8888a0;
+  --text-muted: #5f5f79;
   --accent: #c8962e;
   --accent-glow: rgba(200, 150, 46, 0.12);
   --accent-gradient: linear-gradient(135deg, #c8962e, #a07820);
-  --success: #3d7a30;
+  --success: #356d28;
   --success-bg: rgba(61, 122, 48, 0.1);
-  --error: #c03040;
+  --error: #b02838;
   --error-bg: rgba(192, 48, 64, 0.1);
-  --warning: #c08030;
+  --warning: #8c5418;
   --warning-bg: rgba(192, 128, 48, 0.1);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.1);
@@ -232,7 +232,11 @@ body {
   cursor: pointer;
   font-size: 0.7rem;
   font-weight: 500;
-  padding: 0 4px;
+  padding: 6px 8px;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   line-height: 1;
   transition: color var(--transition-fast);
   text-decoration: none !important;
@@ -2262,7 +2266,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
   cursor: pointer;
 }
 
-.tk-remove:hover { color: #e06c75; }
+.tk-remove:hover { color: var(--error); }
 
 .tk-grid {
   display: grid;
@@ -2337,7 +2341,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 
 .tk-mask-note {
   margin-left: 6px;
-  color: #d7a84a;
+  color: var(--warning);
 }
 
 .tk-error,
@@ -2345,9 +2349,9 @@ mark.fmc-line.fmc-active mark.fmc-match {
   margin-top: 10px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid #b85c5c;
-  background: rgba(184, 92, 92, 0.12);
-  color: #e8a0a0;
+  border: 1px solid var(--error);
+  background: var(--error-bg);
+  color: var(--text-primary);
   font-size: 0.68rem;
 }
 
@@ -2373,10 +2377,10 @@ mark.fmc-line.fmc-active mark.fmc-match {
   font-weight: 700;
 }
 
-.tk-verified .tk-status { color: #57c785; }
-.tk-needsreview .tk-status { color: #d7a84a; }
-.tk-notfound .tk-status { color: #e06c75; }
-.tk-failed .tk-status { color: #e06c75; }
+.tk-verified .tk-status { color: var(--success); }
+.tk-needsreview .tk-status { color: var(--warning); }
+.tk-notfound .tk-status { color: var(--error); }
+.tk-failed .tk-status { color: var(--error); }
 
 .tk-result-detail { color: var(--text-muted); }
 
@@ -2682,11 +2686,11 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border-color: var(--border-accent);
 }
 
-.tk-badge.pending { color: #9aa7b8; }
-.tk-badge.ok { color: #57c785; }
-.tk-badge.warn { color: #d7a84a; }
+.tk-badge.pending { color: var(--text-muted); }
+.tk-badge.ok { color: var(--success); }
+.tk-badge.warn { color: var(--warning); }
 .tk-badge.missing,
-.tk-badge.fail { color: #e06c75; }
+.tk-badge.fail { color: var(--error); }
 
 span.ln.evidence-hit {
   background: rgba(215, 168, 74, 0.32);
@@ -2854,10 +2858,10 @@ span.ln.evidence-hit {
   display: inline-block;
   margin-left: 6px;
   padding: 1px 6px;
-  border: 1px solid #b85c5c;
+  border: 1px solid var(--error);
   border-radius: 8px;
-  background: rgba(184, 92, 92, 0.15);
-  color: #e8a0a0;
+  background: var(--error-bg);
+  color: var(--error);
   font-family: inherit;
   font-size: 0.56rem;
   font-weight: 700;
@@ -3076,5 +3080,26 @@ span.ln.evidence-hit {
     text-overflow: ellipsis;
   }
   .header-badge, .header-subtitle { display: none; }
-  .diag-btn { padding: 4px 6px; font-size: 0.65rem; }
+  .diag-btn { padding: 6px 6px; min-height: 26px; font-size: 0.65rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-list,
+  .skeleton,
+  .ql-popover,
+  .toast,
+  .toast.leaving,
+  .preloader-content,
+  .preloader-logo {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* Keep loading feedback, but slow it down instead of removing it. */
+  .tk-spinner,
+  .spinner,
+  .spinner-mini,
+  .search-spinner {
+    animation-duration: 1.8s !important;
+  }
 }
