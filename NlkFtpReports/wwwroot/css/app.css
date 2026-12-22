@@ -3191,6 +3191,7 @@ span.ln.evidence-hit {
   background: var(--bg-primary);
 }
 
+.tk-bss-remark,
 .tk-bss-msg {
   margin-top: 8px;
   font-size: 0.6rem;

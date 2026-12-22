@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Always-on-top desktop overlay showing the BSS Dispute Inquiry lookup values
-    for the ticket currently selected in NlkFtpReports.
+    for the ticket currently selected in NlkFtpReports, classifying disputes
+    (Payable / Successful) and saving Payable screenshots to POSDWD.
 
 .USAGE
     powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\bss-compare-overlay.ps1
@@ -13,7 +14,8 @@
     "Show overlay" button on /tickets can restore the window.
 
     Hotkeys: Ctrl+Alt+D/C/A/T copy Date/Card/Account/Trace;
-             Ctrl+Alt+Left/Right step to Prev/Next ticket.
+             Ctrl+Alt+Left/Right step Prev/Next;
+             Ctrl+Alt+S capture the foreground BSS window (Payable only).
 #>
 param(
     [string]$Url = $env:NLK_BSS_COMPARE_URL,
@@ -53,11 +55,14 @@ if (-not ('BssCompareOverlay.Runner' -as [type])) {
     Add-Type -ReferencedAssemblies 'System.Windows.Forms', 'System.Drawing' -TypeDefinition @'
 using System;
 using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -184,25 +189,71 @@ namespace BssCompareOverlay
         }
     }
 
+    internal sealed class ClientPrompt : Form
+    {
+        private readonly TextBox _box = new TextBox();
+        public string ClientName { get { return _box.Text.Trim(); } }
+
+        public ClientPrompt()
+        {
+            Text = "Subscriber / client name";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterScreen;
+            MinimizeBox = false;
+            MaximizeBox = false;
+            ClientSize = new Size(340, 108);
+            BackColor = Color.FromArgb(11, 11, 18);
+            ForeColor = Color.FromArgb(232, 232, 240);
+
+            var lab = new Label {
+                Location = new Point(14, 14), Size = new Size(312, 18),
+                Text = "Subscriber or client name (e.g. DCCCO):"
+            };
+            _box.Location = new Point(14, 38);
+            _box.Size = new Size(312, 22);
+            var ok = new Button {
+                Location = new Point(188, 70), Size = new Size(68, 26),
+                DialogResult = DialogResult.OK, Text = "OK"
+            };
+            var cancel = new Button {
+                Location = new Point(262, 70), Size = new Size(64, 26),
+                DialogResult = DialogResult.Cancel, Text = "Cancel"
+            };
+            AcceptButton = ok;
+            CancelButton = cancel;
+            Controls.Add(lab); Controls.Add(_box); Controls.Add(ok); Controls.Add(cancel);
+        }
+    }
+
     internal sealed class OverlayForm : Form
     {
+        private const string ScreenshotDir = @"C:\Users\Administrator\Desktop\POSDWD";
         private readonly string _url;
+        private readonly string _baseUrl;
         private readonly Label[] _values = new Label[4];
         private readonly Button[] _buttons = new Button[4];
         private readonly string[] _data = new string[4];
-        private readonly Label _head, _conn;
+        private readonly Label _head, _conn, _status;
+        private readonly TextBox _bssAmount, _bssTrace;
         private System.Threading.Timer _poll;
         private string _last = "";
+        private string _remarks = "";
+        private long _ticketId;
         private int _copied = -1;
 
         [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect { public int Left, Top, Right, Bottom; }
         private const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002;
         private const int WM_HOTKEY = 0x0312;
 
         public OverlayForm(string url)
         {
             _url = url;
+            _baseUrl = url.Split('?')[0];
             Text = "BSS Compare";
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
             TopMost = true;
@@ -210,7 +261,7 @@ namespace BssCompareOverlay
             StartPosition = FormStartPosition.Manual;
             var area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(Math.Max(area.Left, area.Right - 390), area.Top + 36);
-            ClientSize = new Size(370, 258);
+            ClientSize = new Size(370, 332);
             BackColor = Color.FromArgb(11, 11, 18);
             ForeColor = Color.FromArgb(232, 232, 240);
             Font = new Font("Consolas", 9.5F);
@@ -246,7 +297,7 @@ namespace BssCompareOverlay
                     BackColor = Color.FromArgb(26, 26, 46),
                     ForeColor = Color.FromArgb(232, 232, 240),
                     Padding = new Padding(4, 2, 0, 0),
-                    Text = "—"
+                    Text = "-"
                 };
                 var btn = new Button {
                     Location = new Point(306, y), Size = new Size(52, 26),
@@ -263,38 +314,67 @@ namespace BssCompareOverlay
                 Controls.Add(lab); Controls.Add(val); Controls.Add(btn);
             }
 
-            var prev = new Button {
-                Location = new Point(12, 206), Size = new Size(64, 22),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(26, 26, 46),
-                ForeColor = Color.FromArgb(240, 208, 96),
-                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Text = "< Prev"
-            };
+            var prev = MakeButton("< Prev", 12, 206, 64, 22);
             prev.Click += (s, e) => Step(-1);
-            var next = new Button {
-                Location = new Point(294, 206), Size = new Size(64, 22),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(26, 26, 46),
-                ForeColor = Color.FromArgb(240, 208, 96),
-                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Text = "Next >"
-            };
+            var next = MakeButton("Next >", 294, 206, 64, 22);
             next.Click += (s, e) => Step(1);
             Controls.Add(prev); Controls.Add(next);
 
+            var amountLab = new Label {
+                Location = new Point(12, 238), Size = new Size(76, 16),
+                ForeColor = Color.FromArgb(148, 148, 174),
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Text = "BSS Amount"
+            };
+            _bssAmount = new TextBox {
+                Location = new Point(90, 234), Size = new Size(96, 20),
+                BackColor = Color.FromArgb(26, 26, 46),
+                ForeColor = Color.FromArgb(232, 232, 240),
+                Font = new Font("Consolas", 9F)
+            };
+            var traceLab = new Label {
+                Location = new Point(194, 238), Size = new Size(42, 16),
+                ForeColor = Color.FromArgb(148, 148, 174),
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Text = "Trace"
+            };
+            _bssTrace = new TextBox {
+                Location = new Point(238, 234), Size = new Size(120, 20),
+                BackColor = Color.FromArgb(26, 26, 46),
+                ForeColor = Color.FromArgb(232, 232, 240),
+                Font = new Font("Consolas", 9F)
+            };
+            Controls.Add(amountLab); Controls.Add(_bssAmount);
+            Controls.Add(traceLab); Controls.Add(_bssTrace);
+
+            var payable = MakeButton("Payable", 12, 262, 72, 24);
+            payable.Click += (s, e) => Classify("Payable");
+            var successful = MakeButton("Successful", 90, 262, 78, 24);
+            successful.Click += (s, e) => Classify("Successful");
+            var shot = MakeButton("Screenshot", 174, 262, 80, 24);
+            shot.Click += (s, e) => CaptureScreenshot();
+            Controls.Add(payable); Controls.Add(successful); Controls.Add(shot);
+
+            _status = new Label {
+                Location = new Point(12, 292), Size = new Size(346, 16),
+                ForeColor = Color.FromArgb(240, 208, 96),
+                Font = new Font("Segoe UI", 8F),
+                Text = "Remarks: -"
+            };
+            Controls.Add(_status);
+
             var hint = new Label {
-                Location = new Point(12, 234), Size = new Size(346, 18),
+                Location = new Point(12, 310), Size = new Size(346, 18),
                 ForeColor = Color.FromArgb(148, 148, 174),
                 Font = new Font("Segoe UI", 8F),
-                Text = "Ctrl+Alt+D/C/A/T copy  -  Left/Right step  -  always on top"
+                Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S Payable shot"
             };
             Controls.Add(hint);
 
             FormClosed += (s, e) =>
             {
                 if (_poll != null) _poll.Dispose();
-                for (int id = 1; id <= 6; id++) UnregisterHotKey(Handle, id);
+                for (int id = 1; id <= 7; id++) UnregisterHotKey(Handle, id);
             };
             HandleCreated += (s, e) =>
             {
@@ -304,7 +384,20 @@ namespace BssCompareOverlay
                 RegisterHotKey(Handle, 4, MOD_CONTROL | MOD_ALT, 0x54); // T
                 RegisterHotKey(Handle, 5, MOD_CONTROL | MOD_ALT, 0x25); // Left
                 RegisterHotKey(Handle, 6, MOD_CONTROL | MOD_ALT, 0x27); // Right
+                RegisterHotKey(Handle, 7, MOD_CONTROL | MOD_ALT, 0x53); // S
                 _poll = new System.Threading.Timer(_ => Poll(), null, 0, 1000);
+            };
+        }
+
+        private static Button MakeButton(string text, int x, int y, int w, int h)
+        {
+            return new Button {
+                Location = new Point(x, y), Size = new Size(w, h),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(26, 26, 46),
+                ForeColor = Color.FromArgb(240, 208, 96),
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Text = text
             };
         }
 
@@ -367,19 +460,165 @@ namespace BssCompareOverlay
             if (lines.Length >= 5)
             {
                 var meta = lines[0].Split('|');
-                if (meta.Length >= 6 && meta[0] != "0")
-                    _head.Text = "Ticket #" + meta[1] + " - " + meta[2] + " (" + meta[4] + " of " + meta[5] + ")";
-                else
-                    _head.Text = "BSS Compare - no selected ticket";
+                if (meta.Length >= 7)
+                {
+                    long.TryParse(meta[0], out _ticketId);
+                    _remarks = meta[6];
+                    _status.Text = "Remarks: " + (string.IsNullOrEmpty(_remarks) ? "-" : _remarks);
+                }
+                _head.Text = meta.Length >= 6 && meta[0] != "0"
+                    ? "Ticket #" + meta[1] + " - " + meta[2] + " (" + meta[4] + " of " + meta[5] + ")"
+                    : "BSS Compare - no selected ticket";
 
                 for (int i = 0; i < 4; i++)
                 {
                     _data[i] = lines[i + 1].Trim();
-                    _values[i].Text = string.IsNullOrEmpty(_data[i]) ? "—" : _data[i];
+                    _values[i].Text = string.IsNullOrEmpty(_data[i]) ? "-" : _data[i];
                 }
             }
             _conn.Text = "Connected - live";
             _conn.ForeColor = Color.FromArgb(90, 154, 74);
+        }
+
+        private void Classify(string kind)
+        {
+            if (_ticketId <= 0) { SetStatus("Select a ticket first."); return; }
+            var amountRaw = _bssAmount.Text.Trim();
+            string amountJson = "null";
+            if (amountRaw.Length > 0)
+            {
+                decimal parsed;
+                if (!decimal.TryParse(amountRaw.Replace(",", ""), NumberStyles.Number,
+                        CultureInfo.InvariantCulture, out parsed))
+                {
+                    SetStatus("Invalid BSS amount.");
+                    return;
+                }
+                amountJson = parsed.ToString(CultureInfo.InvariantCulture);
+            }
+            var trace = _bssTrace.Text.Trim();
+            var traceJson = trace.Length > 0 ? "\"" + trace.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"" : "null";
+            var json = "{\"ticketId\":" + _ticketId + ",\"classification\":\"" + kind +
+                       "\",\"bssAmount\":" + amountJson + ",\"bssTrace\":" + traceJson + "}";
+
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(_baseUrl + "/classify");
+                req.Method = "POST";
+                req.ContentType = "application/json";
+                req.Timeout = 2000;
+                req.ReadWriteTimeout = 2000;
+                var bytes = Encoding.UTF8.GetBytes(json);
+                req.ContentLength = bytes.Length;
+                using (var stream = req.GetRequestStream())
+                    stream.Write(bytes, 0, bytes.Length);
+                string body;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var reader = new StreamReader(resp.GetResponseStream()))
+                    body = reader.ReadToEnd();
+
+                var match = Regex.Match(body, "\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                var message = match.Success
+                    ? match.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\")
+                    : body;
+                SetStatus(body.Contains("\"ok\":true") ? message : "Rejected: " + message);
+                _last = "";
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Classification failed: " + ex.Message);
+            }
+        }
+
+        private void SetStatus(string message)
+        {
+            _status.Text = "Remarks: " + (string.IsNullOrEmpty(_remarks) ? "-" : _remarks) + "  |  " + message;
+        }
+
+        private void CaptureScreenshot()
+        {
+            if (!string.Equals(_remarks, "Payable", StringComparison.OrdinalIgnoreCase))
+            {
+                SetStatus("Screenshot is only for Payable transactions.");
+                return;
+            }
+
+            Bitmap bitmap = null;
+            try
+            {
+                // Hide briefly so the BSS browser becomes the foreground window.
+                Hide();
+                Application.DoEvents();
+                Thread.Sleep(150);
+                var hwnd = GetForegroundWindow();
+                Rect rect;
+                if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out rect))
+                    throw new InvalidOperationException("No foreground window to capture.");
+                var width = rect.Right - rect.Left;
+                var height = rect.Bottom - rect.Top;
+                if (width <= 0 || height <= 0)
+                    throw new InvalidOperationException("Foreground window has no visible bounds.");
+                bitmap = new Bitmap(width, height);
+                using (var g = Graphics.FromImage(bitmap))
+                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, new Size(width, height));
+            }
+            catch (Exception ex)
+            {
+                Show(); TopMost = true; BringToFront();
+                SetStatus("Capture failed: " + ex.Message);
+                return;
+            }
+            finally
+            {
+                Show(); TopMost = true; BringToFront();
+            }
+
+            using (var prompt = new ClientPrompt())
+            {
+                if (prompt.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(prompt.ClientName))
+                {
+                    if (bitmap != null) bitmap.Dispose();
+                    SetStatus("Screenshot cancelled.");
+                    return;
+                }
+
+                try
+                {
+                    var client = Regex.Replace(prompt.ClientName, "[<>:\"/\\\\|?*]", "").Trim();
+                    Directory.CreateDirectory(ScreenshotDir);
+                    var ticketDate = DateTime.Today;
+                    if (!DateTime.TryParseExact(_data[0], "MM/dd/yyyy",
+                            CultureInfo.InvariantCulture, DateTimeStyles.None, out ticketDate))
+                        ticketDate = DateTime.Today;
+                    var dateTag = ticketDate.ToString("MMddyyyy", CultureInfo.InvariantCulture);
+
+                    var pattern = Regex.Escape(client) + "_PAYABLE_(\\d{2})_" + dateTag + ".png";
+                    var max = 0;
+                    foreach (var file in Directory.GetFiles(ScreenshotDir, client + "_PAYABLE_*_" + dateTag + ".png"))
+                    {
+                        var m = Regex.Match(Path.GetFileName(file), pattern, RegexOptions.IgnoreCase);
+                        if (m.Success)
+                        {
+                            int seq;
+                            if (int.TryParse(m.Groups[1].Value, out seq) && seq > max) max = seq;
+                        }
+                    }
+                    var nextSeq = max + 1;
+                    var fileName = client + "_PAYABLE_" + nextSeq.ToString("D2", CultureInfo.InvariantCulture) +
+                                   "_" + dateTag + ".png";
+                    var path = Path.Combine(ScreenshotDir, fileName);
+                    bitmap.Save(path, ImageFormat.Png);
+                    SetStatus("Saved " + fileName);
+                }
+                catch (Exception ex)
+                {
+                    SetStatus("Save failed: " + ex.Message);
+                }
+                finally
+                {
+                    if (bitmap != null) bitmap.Dispose();
+                }
+            }
         }
 
         private void CopyField(int idx)
@@ -406,6 +645,7 @@ namespace BssCompareOverlay
                 if (id >= 1 && id <= 4) CopyField(id - 1);
                 else if (id == 5) Step(-1);
                 else if (id == 6) Step(1);
+                else if (id == 7) CaptureScreenshot();
                 return;
             }
             base.WndProc(ref m);

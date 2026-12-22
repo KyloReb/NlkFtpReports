@@ -305,3 +305,48 @@ public class BssCompareStateTests
         Assert.Same(snapshot, state.Current);
     }
 }
+
+public class BssClassificationTests
+{
+    private const string ZeroDatr =
+        "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
+        "109651139417      4162960188571872             0.00           0.00";
+    private const string DebitDatr =
+        "            12/15/2026 08:32:40   732214  120488  120488    CWD   " +
+        "1285038231         474844******0543        4,218.00      51";
+
+    [Fact]
+    public void PayableWhenDatrAmountIsZeroAndBssHasAmount()
+    {
+        Assert.True(TransactionRowParser.TryParse(ZeroDatr, out var row));
+        var result = BssClassification.Evaluate("Payable", row, 9210m, null);
+        Assert.True(result.Ok);
+        Assert.Equal("Payable", result.Remarks);
+    }
+
+    [Fact]
+    public void PayableRejectsNonZeroDatrOrMissingBssAmount()
+    {
+        Assert.True(TransactionRowParser.TryParse(DebitDatr, out var row));
+        Assert.False(BssClassification.Evaluate("Payable", row, 4218m, null).Ok);
+        Assert.True(TransactionRowParser.TryParse(ZeroDatr, out var zero));
+        Assert.False(BssClassification.Evaluate("Payable", zero, null, null).Ok);
+    }
+
+    [Fact]
+    public void SuccessfulWhenTraceAndAmountMatch()
+    {
+        Assert.True(TransactionRowParser.TryParse(DebitDatr, out var row));
+        var result = BssClassification.Evaluate("Successful", row, 4218.00m, "120488");
+        Assert.True(result.Ok);
+        Assert.Equal("Successful", result.Remarks);
+    }
+
+    [Fact]
+    public void SuccessfulRejectsMismatchedAmountOrTrace()
+    {
+        Assert.True(TransactionRowParser.TryParse(DebitDatr, out var row));
+        Assert.False(BssClassification.Evaluate("Successful", row, 4000m, "120488").Ok);
+        Assert.False(BssClassification.Evaluate("Successful", row, 4218m, "999999").Ok);
+    }
+}

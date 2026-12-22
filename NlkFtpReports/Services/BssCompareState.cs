@@ -11,7 +11,8 @@ public sealed record BssCompareSnapshot(
     string Card,
     string Account,
     string Trace,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    string Remarks = "");
 
 /// <summary>
 /// Holds the lookup values for the ticket currently selected in the UI so a
@@ -38,9 +39,21 @@ public sealed class BssCompareState
             fields.Card,
             fields.Account,
             fields.Trace,
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            ticket?.Remarks ?? "");
 
         lock (_gate) _current = snapshot;
         return snapshot;
+    }
+
+    /// <summary>Refreshes the remark on the current snapshot after classification.</summary>
+    public BssCompareSnapshot? SetRemarks(string remarks)
+    {
+        lock (_gate)
+        {
+            if (_current == null) return null;
+            _current = _current with { Remarks = remarks, UpdatedAtUtc = DateTime.UtcNow };
+            return _current;
+        }
     }
 }

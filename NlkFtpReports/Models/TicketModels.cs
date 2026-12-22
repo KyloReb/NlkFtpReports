@@ -43,6 +43,15 @@ public class TicketRecord
     /// <summary>Submitted amount; null means use the evidence row's amount.</summary>
     public decimal? Amount { get; set; }
 
+    /// <summary>BSS dispute remark recorded from the overlay (Payable / Successful).</summary>
+    public string Remarks { get; set; } = "";
+
+    /// <summary>Amount shown in BSS for this dispute, when entered by the operator.</summary>
+    public decimal? BssAmount { get; set; }
+
+    /// <summary>Trace shown in BSS for this dispute, when entered by the operator.</summary>
+    public string? BssTrace { get; set; }
+
     public TicketStatus Status { get; set; }
     public MatchBasis MatchBasis { get; set; }
     public Confidence Confidence { get; set; }

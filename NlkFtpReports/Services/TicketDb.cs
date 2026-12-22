@@ -91,7 +91,10 @@ public class TicketDb : IDisposable
                 SheetRow        INTEGER NOT NULL DEFAULT 0,
                 SheetYear       INTEGER NOT NULL DEFAULT 0,
                 SheetDirty      INTEGER NOT NULL DEFAULT 0,
-                Amount          TEXT
+                Amount          TEXT,
+                Remarks         TEXT NOT NULL DEFAULT '',
+                BssAmount       TEXT,
+                BssTrace        TEXT
             );
             CREATE INDEX IF NOT EXISTS IX_Tickets_Batch   ON Tickets(BatchId);
             CREATE INDEX IF NOT EXISTS IX_Tickets_Date    ON Tickets(TransactionDate);
@@ -214,6 +217,12 @@ public class TicketDb : IDisposable
             Execute("ALTER TABLE Tickets ADD COLUMN SheetDirty INTEGER NOT NULL DEFAULT 0");
         if (!HasColumn("Tickets", "Amount"))
             Execute("ALTER TABLE Tickets ADD COLUMN Amount TEXT");
+        if (!HasColumn("Tickets", "Remarks"))
+            Execute("ALTER TABLE Tickets ADD COLUMN Remarks TEXT NOT NULL DEFAULT ''");
+        if (!HasColumn("Tickets", "BssAmount"))
+            Execute("ALTER TABLE Tickets ADD COLUMN BssAmount TEXT");
+        if (!HasColumn("Tickets", "BssTrace"))
+            Execute("ALTER TABLE Tickets ADD COLUMN BssTrace TEXT");
     }
 
     private void Execute(string sql)
@@ -405,7 +414,11 @@ public class TicketDb : IDisposable
             SheetYear = r.GetInt32(r.GetOrdinal("SheetYear")),
             SheetDirty = r.GetInt32(r.GetOrdinal("SheetDirty")) == 1,
             Amount = decimal.TryParse(Str(r, "Amount"), NumberStyles.Number,
-                CultureInfo.InvariantCulture, out var amount) ? amount : null
+                CultureInfo.InvariantCulture, out var amount) ? amount : null,
+            Remarks = Str(r, "Remarks"),
+            BssAmount = decimal.TryParse(Str(r, "BssAmount"), NumberStyles.Number,
+                CultureInfo.InvariantCulture, out var bssAmount) ? bssAmount : null,
+            BssTrace = NullableStr(r, "BssTrace")
         };
     }
 
@@ -443,6 +456,9 @@ public class TicketDb : IDisposable
         Add(cmd, "@SheetYear", t.SheetYear);
         Add(cmd, "@SheetDirty", t.SheetDirty ? 1 : 0);
         Add(cmd, "@Amount", t.Amount?.ToString(CultureInfo.InvariantCulture));
+        Add(cmd, "@Remarks", t.Remarks);
+        Add(cmd, "@BssAmount", t.BssAmount?.ToString(CultureInfo.InvariantCulture));
+        Add(cmd, "@BssTrace", t.BssTrace);
     }
 
     private const string Columns = @"BatchId, SubmittedAtUtc, CardEntered, CardNormalized,
@@ -450,7 +466,7 @@ public class TicketDb : IDisposable
         Status, MatchBasis, Confidence, ReviewReason, MatchedLine, HeaderLine, ContextBefore,
         ContextAfter, LineNumber, SourceArchive, SourceEntry, EntryHash, VerifiedAtUtc,
         FailureReason, SearchedScopes, HasReversal, DailyNumber, AccountName, SheetSent,
-        SheetRow, SheetYear, SheetDirty, Amount";
+        SheetRow, SheetYear, SheetDirty, Amount, Remarks, BssAmount, BssTrace";
 
     private const string SetColumns = @"BatchId=@BatchId, SubmittedAtUtc=@SubmittedAtUtc,
         CardEntered=@CardEntered, CardNormalized=@CardNormalized,
@@ -463,7 +479,8 @@ public class TicketDb : IDisposable
         EntryHash=@EntryHash, VerifiedAtUtc=@VerifiedAtUtc, FailureReason=@FailureReason,
         SearchedScopes=@SearchedScopes, HasReversal=@HasReversal, DailyNumber=@DailyNumber,
         AccountName=@AccountName, SheetSent=@SheetSent,
-        SheetRow=@SheetRow, SheetYear=@SheetYear, SheetDirty=@SheetDirty, Amount=@Amount";
+        SheetRow=@SheetRow, SheetYear=@SheetYear, SheetDirty=@SheetDirty, Amount=@Amount,
+        Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace";
 
     public Task<long> InsertAsync(TicketRecord ticket) => Task.Run(() =>
     {
@@ -476,7 +493,8 @@ public class TicketDb : IDisposable
                 "@Confidence, @ReviewReason, @MatchedLine, @HeaderLine, @ContextBefore, " +
                 "@ContextAfter, @LineNumber, @SourceArchive, @SourceEntry, @EntryHash, " +
                 "@VerifiedAtUtc, @FailureReason, @SearchedScopes, @HasReversal, @DailyNumber, " +
-                "@AccountName, @SheetSent, @SheetRow, @SheetYear, @SheetDirty, @Amount);" +
+                "@AccountName, @SheetSent, @SheetRow, @SheetYear, @SheetDirty, @Amount, " +
+                "@Remarks, @BssAmount, @BssTrace);" +
                 "SELECT last_insert_rowid();";
             WriteParams(cmd, ticket);
             var id = Convert.ToInt64(cmd.ExecuteScalar());
@@ -514,6 +532,23 @@ public class TicketDb : IDisposable
             Add(cmd, "@Year", year);
             cmd.ExecuteNonQuery();
             AddEvent(id, $"Complaint sheet row {row} sent ({year})");
+        }
+    });
+
+    /// <summary>Records a BSS dispute classification and flags an already-sent row for update.</summary>
+    public Task SetBssClassificationAsync(long id, string remarks, decimal? bssAmount, string? bssTrace) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE Tickets SET Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace, " +
+                              "SheetDirty=CASE WHEN SheetSent=1 THEN 1 ELSE SheetDirty END WHERE Id=@Id";
+            Add(cmd, "@Id", id);
+            Add(cmd, "@Remarks", remarks);
+            Add(cmd, "@BssAmount", bssAmount?.ToString(CultureInfo.InvariantCulture));
+            Add(cmd, "@BssTrace", bssTrace);
+            cmd.ExecuteNonQuery();
+            AddEvent(id, $"BSS classification: {remarks}");
         }
     });
 

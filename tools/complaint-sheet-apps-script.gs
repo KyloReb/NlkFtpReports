@@ -60,7 +60,7 @@ function setup() {
   const max = sheet.getMaxRows();
   if (max > headerRow) sheet.getRange(headerRow + 1, 1, max - headerRow, 14).clearContent();
   return {
-    ok: true, v: 4, fileId: ss.getId(), url: ss.getUrl(),
+    ok: true, v: 5, fileId: ss.getId(), url: ss.getUrl(),
     headerRow: headerRow, firstDataRow: headerRow + 1, header: header
   };
 }
@@ -73,10 +73,10 @@ function text_(obj) {
 function doGet(e) {
   try {
     if (!e || !e.parameter || e.parameter.token !== SETUP_TOKEN)
-      return text_({ ok: false, error: 'unauthorized', v: 4 });
+      return text_({ ok: false, error: 'unauthorized', v: 5 });
     return text_(setup());
   } catch (err) {
-    return text_({ ok: false, error: String(err), v: 4 });
+    return text_({ ok: false, error: String(err), v: 5 });
   }
 }
 
@@ -104,10 +104,14 @@ function doPost(e) {
     // A supplied row means "update this exact row" instead of appending.
     const next = payload && payload.row ? Number(payload.row) : nextRow_(sheet, year);
     rows.forEach((row, i) => {
-      sheet.getRange(next + i, 1, 1, row.length).setValues([row]);
+      sheet.getRange(next + i, 1, 1, Math.min(row.length, 10)).setValues([row.slice(0, 10)]);
+      // 11th cell maps to column N (Remarks); columns K-M stay untouched.
+      if (row.length > 10 && row[10] !== '' && row[10] !== null && row[10] !== undefined) {
+        sheet.getRange(next + i, 14, 1, 1).setValue(row[10]);
+      }
     });
-    return text_({ ok: true, year: year, start: next, rows: rows.length, v: 4 });
+    return text_({ ok: true, year: year, start: next, rows: rows.length, v: 5 });
   } catch (err) {
-    return text_({ ok: false, error: String(err), v: 4 });
+    return text_({ ok: false, error: String(err), v: 5 });
   }
 }

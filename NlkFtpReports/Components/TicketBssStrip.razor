@@ -18,6 +18,10 @@
             }
         </div>
     </div>
+    @if (!string.IsNullOrEmpty(Ticket?.Remarks))
+    {
+        <div class="tk-bss-remark">Remarks: @Ticket.Remarks</div>
+    }
     @if (_overlayMessage != null)
     {
         <div class="tk-bss-msg">@_overlayMessage</div>

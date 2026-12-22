@@ -147,7 +147,8 @@ public static class ComplaintSheetRow
             ticket.AccountEntered ?? "",                                     // G Account Number
             accountName ?? "",                                               // H Account Name
             findings,                                                        // I Findings
-            mnemonic                                                         // J Bank mnemonic
+            mnemonic,                                                        // J Bank mnemonic
+            ticket.Remarks ?? ""                                             // N Remarks (written separately by Apps Script)
         };
     }
 }

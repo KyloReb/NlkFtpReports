@@ -337,3 +337,12 @@ The ticket detail includes a **Compare in BSS** strip (Date `MM/dd/yyyy` for bot
   - `Ctrl+Alt+←` / `Ctrl+Alt+→` — previous / next ticket
 - On the same PC as the app, the default endpoint `http://127.0.0.1:5080/api/bss-compare` works as-is. On another LAN PC, copy the `tools\` files there and set `NLK_BSS_COMPARE_URL=http://172.31.0.152:5080/api/bss-compare` (or pass `-Url <endpoint>` to the script / `.cmd`).
 - No ticket data is stored by the overlay; it only keeps the last response in memory and reconnects automatically if the app restarts.
+
+#### BSS classification and Payable screenshots
+
+- The overlay has **BSS Amount** and optional **BSS Trace** fields plus **Payable** and **Successful** buttons. `POST /api/bss-compare/classify` validates against the matched DATR row:
+  - **Payable** requires DATR amount `0` and a BSS amount `> 0` (the debit exists in BSS but not in DATR).
+  - **Successful** requires DATR and BSS amounts to match (and BSS trace to match when entered), so no payout is due.
+- The chosen remark (`Payable` / `Successful`) is stored on the ticket and written to **column N (Remarks)** of the Kith tab. Columns K–M stay blank. If the ticket was already sent, the row is updated in place via `SheetDirty`.
+- The Apps Script (`tools/complaint-sheet-apps-script.gs`, now **v5**) writes the 11th cell to column N. After publishing, redeploy a **New version** in Apps Script (**Tools → Script editor → Deploy → Manage deployments → edit → Version: New version**); the `/exec` URL stays the same.
+- The **Screenshot** button (or `Ctrl+Alt+S`) is enabled only for **Payable** tickets. It hides the overlay briefly, captures the foreground BSS window, then prompts for the subscriber/client name and saves `<CLIENT>_PAYABLE_<NN>_<MMddyyyy>.png` to `C:\Users\Administrator\Desktop\POSDWD`, where `<MMddyyyy>` is the ticket's transaction date and `<NN>` is the next 2-digit daily sequence for that client.

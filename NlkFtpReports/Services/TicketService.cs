@@ -57,6 +57,31 @@ public class TicketService
 
     public Task<int> CountAsync() => _db.CountAsync();
 
+    /// <summary>Validates and records the operator's BSS classification for a ticket.</summary>
+    public async Task<BssClassificationResult> ClassifyBssAsync(
+        long id, string classification, decimal? bssAmount, string? bssTrace)
+    {
+        var record = await _db.GetAsync(id);
+        if (record == null) return new(false, "", "Ticket not found.");
+
+        var evidences = await GetEvidencesAsync(id);
+        var line = TicketEvidencePresenter.PrimaryLine(evidences) ?? record.MatchedLine;
+        TransactionRow? row = null;
+        if (!string.IsNullOrWhiteSpace(line) && TransactionRowParser.TryParse(line, out var parsed))
+            row = parsed;
+
+        var result = BssClassification.Evaluate(classification, row, bssAmount, bssTrace);
+        if (result.Ok)
+        {
+            await _db.SetBssClassificationAsync(id, result.Remarks, bssAmount, bssTrace);
+            record.Remarks = result.Remarks;
+            record.BssAmount = bssAmount;
+            record.BssTrace = bssTrace;
+            if (record.SheetSent) record.SheetDirty = true;
+        }
+        return result;
+    }
+
     public async Task<List<TicketEvidence>> GetEvidencesAsync(long id)
     {
         var patterns = _settings.Value.AutoOpenPatterns ?? new List<AutoOpenPattern>();

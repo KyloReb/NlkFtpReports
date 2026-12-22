@@ -46,14 +46,15 @@ public class ComplaintSheetRowTests
     };
 
     [Fact]
-    public void MapsAllTenColumns()
+    public void MapsAllTenColumnsAndRemarks()
     {
         var ticket = Ticket();
+        ticket.Remarks = "Payable";
         var evidences = new[] { new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true } };
 
         var row = ComplaintSheetRow.FromTicket(ticket, evidences, CreateBins(), "JUAN DELA CRUZ");
 
-        Assert.Equal(10, row.Length);
+        Assert.Equal(11, row.Length);
         Assert.Equal("", row[0]);                 // A — blank
         Assert.Equal("", row[1]);                 // B — blank
         Assert.Equal("127002", row[2]);           // C — trace
@@ -64,6 +65,7 @@ public class ComplaintSheetRowTests
         Assert.Equal("JUAN DELA CRUZ", row[7]);   // H — account name
         Assert.Equal("pending", row[8]);          // I — findings
         Assert.Equal("TST", row[9]);              // J — BIN mnemonic
+        Assert.Equal("Payable", row[10]);         // N — Remarks
     }
 
     [Fact]

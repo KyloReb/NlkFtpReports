@@ -131,7 +131,7 @@ app.MapGet("/api/bss-compare", async (HttpRequest request, BssCompareState state
 
     if (string.Equals(request.Query["format"], "text", StringComparison.OrdinalIgnoreCase))
     {
-        var text = $"{snapshot.TicketId}|{snapshot.DailyNumber}|{snapshot.Status}|{snapshot.UpdatedAtUtc.Ticks}|{pos}|{all.Count}\n" +
+        var text = $"{snapshot.TicketId}|{snapshot.DailyNumber}|{snapshot.Status}|{snapshot.UpdatedAtUtc.Ticks}|{pos}|{all.Count}|{snapshot.Remarks}\n" +
                    $"{snapshot.Date}\n{snapshot.Card}\n{snapshot.Account}\n{snapshot.Trace}\n";
         return Results.Text(text, "text/plain");
     }
@@ -139,7 +139,25 @@ app.MapGet("/api/bss-compare", async (HttpRequest request, BssCompareState state
     return Results.Json(snapshot);
 });
 
+app.MapPost("/api/bss-compare/classify", async (HttpRequest request, TicketService tickets, BssCompareState state) =>
+{
+    BssClassificationRequest? body;
+    try { body = await request.ReadFromJsonAsync<BssClassificationRequest>(); }
+    catch { return Results.BadRequest(new { ok = false, message = "Invalid JSON." }); }
+
+    if (body == null || body.TicketId <= 0)
+        return Results.BadRequest(new { ok = false, message = "Ticket is required." });
+
+    var result = await tickets.ClassifyBssAsync(
+        body.TicketId, body.Classification ?? "", body.BssAmount, body.BssTrace);
+    if (result.Ok && state.Current?.TicketId == body.TicketId)
+        state.SetRemarks(result.Remarks);
+    return Results.Json(new { ok = result.Ok, remarks = result.Remarks, message = result.Message });
+});
+
 app.Run();
+
+sealed record BssClassificationRequest(long TicketId, string Classification, decimal? BssAmount, string? BssTrace);
 
 /// <summary>
 /// Strongly-typed settings from appsettings.json section "NlkFtpSettings".
