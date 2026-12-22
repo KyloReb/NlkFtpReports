@@ -137,16 +137,16 @@
 
     <div class="tk-foot">
         <button class="tk-btn ghost" @onclick="AddRow" disabled="@_busy">+ Add another ticket</button>
+        @if (_busy)
+        {
+            <div class="tk-loading"><span class="tk-spinner"></span>Verifying @_rows.Count ticket(s)… Please wait.</div>
+        }
         @if (_submitted)
         {
-            <button class="tk-btn primary" @onclick="Cancel">Done</button>
+            <button class="tk-btn primary" @onclick="Cancel" disabled="@_busy">Done</button>
         }
         else
         {
-            @if (_busy)
-            {
-                <div class="tk-loading"><span class="tk-spinner"></span>Verifying @_rows.Count ticket(s)… Please wait.</div>
-            }
             <span class="tk-foot-actions">
                 <button class="tk-btn ghost" @onclick="Cancel" disabled="@_busy">Cancel</button>
                 <button class="tk-btn primary" @onclick="SubmitAsync" disabled="@_busy">
