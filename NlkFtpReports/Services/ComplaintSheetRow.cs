@@ -61,7 +61,8 @@ public static class ComplaintSheetRow
 
         if (rows.Count == 0) return;
 
-        var card = rows.Select(r => r.Card).FirstOrDefault(IsPlausible);
+        var card = rows.Select(r => r.Card).Where(IsPlausible)
+            .OrderByDescending(v => v.Length).FirstOrDefault();
         if (card != null)
         {
             var entered = IdentifierNormalizer.Normalize(ticket.CardEntered);
@@ -74,7 +75,8 @@ public static class ComplaintSheetRow
             }
         }
 
-        var account = rows.Select(r => r.Account).FirstOrDefault(IsPlausible);
+        var account = rows.Select(r => r.Account).Where(IsPlausible)
+            .OrderByDescending(v => v.Length).FirstOrDefault();
         if (account != null)
         {
             var entered = IdentifierNormalizer.Normalize(ticket.AccountEntered);
@@ -91,6 +93,9 @@ public static class ComplaintSheetRow
     private static bool IsPlausible(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return false;
+        // Masked report rows only reveal a prefix; a full row elsewhere is
+        // preferred over their partial digits.
+        if (IdentifierNormalizer.Normalize(value).IsMasked) return false;
         var digits = IdentifierNormalizer.DigitsOnly(value);
         return digits.Length >= 4 && digits.Any(c => c != '0');
     }

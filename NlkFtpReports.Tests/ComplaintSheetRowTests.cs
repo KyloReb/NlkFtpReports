@@ -191,6 +191,27 @@ public class ComplaintSheetRowTests
     }
 
     [Fact]
+    public void ChoosesFullCardOverMaskedPrimaryRow()
+    {
+        var ticket = Ticket();
+        ticket.CardEntered = "474844";
+        ticket.Evidences.Add(new TicketEvidence
+        {
+            IsPrimary = true,
+            MatchedLine = "12/15/2026 08:32:40   732214  120488  120488    CWD   " +
+                          "1285038231  474844******0543   4,218.00   51"
+        });
+        ticket.Evidences.Add(new TicketEvidence
+        {
+            MatchedLine = NormalRow.Replace("5318260057058725", "4748441280180543")
+        });
+
+        ComplaintSheetRow.ReconcileIdentifiers(ticket);
+
+        Assert.Equal("4748441280180543", ticket.CardEntered);
+    }
+
+    [Fact]
     public void SkipsPlaceholderAccountAndUsesAnotherEvidenceRow()
     {
         var ticket = Ticket();

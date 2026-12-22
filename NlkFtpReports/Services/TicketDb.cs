@@ -46,6 +46,7 @@ public class TicketDb : IDisposable
             CreateSchema();
             EnsureEvidenceColumns();
             EnsureDailyNumbers();
+            EnsureIdentifiers();
         }
     }
 
@@ -261,6 +262,71 @@ public class TicketDb : IDisposable
         }
 
         Execute("INSERT OR IGNORE INTO TicketMeta (Key, Value) VALUES ('DailyNumberV2','1')");
+    }
+
+    /// <summary>
+    /// One-time correction: report rows with masked cards used to be parsed as
+    /// a short prefix, which could become the ticket's card number. Re-run
+    /// reconciliation from the stored evidence and flag sent rows for update.
+    /// </summary>
+    private void EnsureIdentifiers()
+    {
+        using (var check = _connection.CreateCommand())
+        {
+            check.CommandText = "SELECT COUNT(1) FROM TicketMeta WHERE Key='IdentifiersV2'";
+            if (Convert.ToInt64(check.ExecuteScalar()) > 0) return;
+        }
+
+        var tickets = new List<TicketRecord>();
+        using (var list = _connection.CreateCommand())
+        {
+            list.CommandText = "SELECT * FROM Tickets ORDER BY Id";
+            using var reader = list.ExecuteReader();
+            while (reader.Read()) tickets.Add(Read(reader));
+        }
+
+        foreach (var ticket in tickets)
+        {
+            var evidences = new List<TicketEvidence>();
+            using (var cmd = _connection.CreateCommand())
+            {
+                cmd.CommandText = @"SELECT * FROM TicketEvidences WHERE TicketId=@Id
+                                    ORDER BY IsPrimary DESC, LineNumber";
+                Add(cmd, "@Id", ticket.Id);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    evidences.Add(new TicketEvidence
+                    {
+                        MatchedLine = Str(reader, "MatchedLine"),
+                        IsPrimary = reader.GetInt32(reader.GetOrdinal("IsPrimary")) == 1
+                    });
+                }
+            }
+
+            if (evidences.Count == 0 && string.IsNullOrWhiteSpace(ticket.MatchedLine)) continue;
+            ticket.Evidences = evidences;
+
+            var oldCard = ticket.CardEntered;
+            var oldAccount = ticket.AccountEntered;
+            ComplaintSheetRow.ReconcileIdentifiers(ticket);
+            if (ticket.CardEntered == oldCard && ticket.AccountEntered == oldAccount) continue;
+
+            using var update = _connection.CreateCommand();
+            update.CommandText = @"UPDATE Tickets SET
+                    CardEntered=@Card, CardNormalized=@CardN,
+                    AccountEntered=@Account, AccountNormalized=@AccountN,
+                    SheetDirty=CASE WHEN SheetSent=1 THEN 1 ELSE SheetDirty END
+                    WHERE Id=@Id";
+            Add(update, "@Card", ticket.CardEntered);
+            Add(update, "@CardN", ticket.CardNormalized);
+            Add(update, "@Account", ticket.AccountEntered);
+            Add(update, "@AccountN", ticket.AccountNormalized);
+            Add(update, "@Id", ticket.Id);
+            update.ExecuteNonQuery();
+        }
+
+        Execute("INSERT OR IGNORE INTO TicketMeta (Key, Value) VALUES ('IdentifiersV2','1')");
     }
 
     private bool HasColumn(string table, string column)

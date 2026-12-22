@@ -91,6 +91,16 @@ public class TransactionRowParserTests
         Assert.False(TransactionRowParser.TryParse("RUN DATE 1/2/2026", out _));
 
     [Fact]
+    public void KeepsMaskedCardAsPrinted()
+    {
+        var line = "12/15/2026 08:32:40   732214  120488  120488    CWD   " +
+                   "1285038231  474844******0543   4,218.00   51";
+        Assert.True(TransactionRowParser.TryParse(line, out var row));
+        Assert.Equal("474844******0543", row.Card);
+        Assert.Equal("1285038231", row.Account);
+    }
+
+    [Fact]
     public void ParsesReversalAmounts()
     {
         var row = "12/19/2026 18:06:02   708174  020613  020613    CWC   " +

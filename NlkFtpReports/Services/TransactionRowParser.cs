@@ -19,7 +19,7 @@ public static class TransactionRowParser
     private static readonly Regex RowPattern = new(
         @"(?<date>\d{1,2}/\d{1,2}/\d{4})\s+(?<time>\d{1,2}:\d{1,2}:\d{2})\s+" +
         @"(?<seq>\d+)\s+(?<trace>\d+)\s+(?<atm>\d+)\s+(?<code>\S+)\s+" +
-        @"(?<account>[\d_-]+)\s+(?<card>[\d_-]+)" +
+        @"(?<account>[\d_*xX•●?\-]+)\s+(?<card>[\d_*xX•●?\-]+)" +
         @"(?:\s+(?<amount>[\d,.()]+)\s+(?<fee>[\d,.()]+))?",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
