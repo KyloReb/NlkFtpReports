@@ -50,6 +50,45 @@ public static class TicketEvidencePresenter
         return groups;
     }
 
+    /// <summary>
+    /// Resolves the most complete evidence line for the primary transaction.
+    /// Existing tickets may have a stored primary row that is masked or missing
+    /// amount/fee while a sibling report has the full row; this picks the full
+    /// row without merging fields from different lines. Only rows with the same
+    /// Date, Time, Seq and Trace as the stored primary are considered.
+    /// </summary>
+    public static TicketEvidence? PrimaryEvidence(IEnumerable<TicketEvidence> evidences)
+    {
+        var list = evidences.ToList();
+        if (list.Count == 0) return null;
+
+        var storedPrimary = list.FirstOrDefault(e => e.IsPrimary) ?? list[0];
+        if (!TransactionRowParser.TryParse(storedPrimary.MatchedLine, out var baseRow))
+            return storedPrimary;
+
+        var candidates = new List<(TicketEvidence Evidence, TransactionRow Row, int Index)>();
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (!TransactionRowParser.TryParse(list[i].MatchedLine, out var row)) continue;
+            if (!SameTransaction(baseRow, row)) continue;
+            candidates.Add((list[i], row, i));
+        }
+
+        return candidates
+            .OrderByDescending(c => TransactionRowParser.Completeness(c.Row))
+            .ThenBy(c => c.Index)
+            .Select(c => c.Evidence)
+            .FirstOrDefault() ?? storedPrimary;
+    }
+
+    public static string? PrimaryLine(IEnumerable<TicketEvidence> evidences) =>
+        PrimaryEvidence(evidences)?.MatchedLine;
+
+    private static bool SameTransaction(TransactionRow a, TransactionRow b) =>
+        a.Date == b.Date && a.Time == b.Time &&
+        string.Equals(a.Seq, b.Seq, StringComparison.Ordinal) &&
+        string.Equals(a.Trace, b.Trace, StringComparison.Ordinal);
+
     /// <summary>Line window around a match, clamped to the file bounds.</summary>
     public static (int Start, int End) SnippetWindow(int line, int totalLines, int radius = 20)
     {

@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T04:29:51Z",
+  "title": "Design System: NLK FTP Reports",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Signal Gold",
+        "canonical": "#f0d060",
+        "tonalRamp": ["#3a2f10", "#5c4a18", "#7d6220", "#9e7c29", "#c09631", "#d4aa48", "#e6c878", "#f7ebc5"]
+      },
+      "accent-ink": {
+        "role": "accent-text",
+        "displayName": "Gold Ink",
+        "canonical": "#f0d060",
+        "tonalRamp": ["#2a1d08", "#4a3410", "#6b4c17", "#8c641f", "#ac7e2c", "#c99b46", "#dcbb79", "#f0dcae"]
+      },
+      "accent-glow": {
+        "role": "accent-wash",
+        "displayName": "Gold Glow",
+        "canonical": "rgba(240, 208, 96, 0.15)",
+        "tonalRamp": ["rgba(240,208,96,0.04)", "rgba(240,208,96,0.06)", "rgba(240,208,96,0.08)", "rgba(240,208,96,0.11)", "rgba(240,208,96,0.15)", "rgba(240,208,96,0.20)", "rgba(240,208,96,0.28)", "rgba(240,208,96,0.40)"]
+      },
+      "accent-highlight": {
+        "role": "match-highlight",
+        "displayName": "Match Highlight",
+        "canonical": "rgba(215, 168, 74, 0.32)",
+        "tonalRamp": ["rgba(215,168,74,0.06)", "rgba(215,168,74,0.10)", "rgba(215,168,74,0.15)", "rgba(215,168,74,0.22)", "rgba(215,168,74,0.32)", "rgba(215,168,74,0.40)", "rgba(215,168,74,0.52)", "rgba(215,168,74,0.70)"]
+      },
+      "canvas": {
+        "role": "neutral-bg",
+        "displayName": "Console Canvas",
+        "canonical": "#0b0b12",
+        "tonalRamp": ["#050508", "#08080e", "#0b0b12", "#101019", "#151521", "#1a1a2e", "#22223a", "#2d2d4a"]
+      },
+      "surface": {
+        "role": "surface",
+        "displayName": "Raised Surface",
+        "canonical": "#1a1a2e",
+        "tonalRamp": ["#0d0d18", "#11111c", "#151525", "#1a1a2e", "#22223a", "#2a2a46", "#343454", "#414166"]
+      },
+      "ink": {
+        "role": "text-primary",
+        "displayName": "Primary Ink",
+        "canonical": "#e8e8f0",
+        "tonalRamp": ["#3a3a48", "#555570", "#6f6f8d", "#9494ae", "#b8b8cc", "#d2d2e0", "#e8e8f0", "#f7f7fb"]
+      },
+      "ink-muted": {
+        "role": "text-secondary",
+        "displayName": "Muted Ink",
+        "canonical": "#9494ae",
+        "tonalRamp": ["#33333f", "#444457", "#5f5f79", "#74748f", "#9494ae", "#b0b0c4", "#c8c8d8", "#dedee8"]
+      },
+      "success": {
+        "role": "status-success",
+        "displayName": "Verified Green",
+        "canonical": "#5a9a4a",
+        "tonalRamp": ["#1d3318", "#284322", "#34572b", "#456e38", "#5a9a4a", "#74b363", "#95c988", "#bde0b5"]
+      },
+      "warning": {
+        "role": "status-warning",
+        "displayName": "Review Amber",
+        "canonical": "#e0a040",
+        "tonalRamp": ["#3a2a0e", "#574014", "#755718", "#946d1d", "#b9892b", "#dca441", "#e8bd76", "#f3dcb2"]
+      },
+      "error": {
+        "role": "status-error",
+        "displayName": "Error Red",
+        "canonical": "#e05060",
+        "tonalRamp": ["#3a1318", "#571a21", "#74232c", "#932f3a", "#b83d4c", "#d85665", "#e88892", "#f4bfc5"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Page titles such as Processed Tickets." },
+      "headline": { "displayName": "Headline", "purpose": "Dialog titles and the brand mark; tracking -0.02em." },
+      "title": { "displayName": "Title", "purpose": "Section and empty-state titles." },
+      "body": { "displayName": "Body", "purpose": "Proof lines, messages, and general copy." },
+      "subtitle": { "displayName": "Subtitle", "purpose": "Page description, card headers, and evidence summaries." },
+      "control": { "displayName": "Control", "purpose": "Buttons, fields, table cells, and status messages." },
+      "label": { "displayName": "Label", "purpose": "Uppercase table headers and detail-tile labels; 0.08em tracking." },
+      "micro": { "displayName": "Micro", "purpose": "Inline badges, reversal tags, and line annotations." },
+      "mono": { "displayName": "Mono", "purpose": "Report text, identifiers, traces and hashes; functional, never decorative." }
+    },
+    "shadows": [
+      { "name": "ambient-low", "value": "0 1px 3px rgba(0,0,0,0.3)", "purpose": "Subtle raised controls; 0.08 alpha in light theme." },
+      { "name": "ambient-mid", "value": "0 4px 20px rgba(0,0,0,0.4)", "purpose": "Popovers and dialogs; 0.10 alpha in light theme." },
+      { "name": "ambient-high", "value": "0 8px 40px rgba(0,0,0,0.5)", "purpose": "Toasts and splash layer; 0.12 alpha in light theme." }
+    ],
+    "motion": [
+      { "name": "ease-fast", "value": "0.15s cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Hover and border changes." },
+      { "name": "ease-med", "value": "0.25s cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Theme and panel transitions." },
+      { "name": "ease-slow", "value": "0.4s cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Toasts and splash exit." },
+      { "name": "spin", "value": "0.7s linear infinite", "purpose": "Loading feedback; slowed to 1.8s under reduced motion." }
+    ],
+    "breakpoints": [
+      { "name": "table-scroll", "value": "900px" },
+      { "name": "compact", "value": "700px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single dominant action in a region, such as Submit Ticket or Save.",
+      "html": "<button class=\"ds-btn-primary\">SUBMIT TICKET</button>",
+      "css": ".ds-btn-primary { background: #f0d060; color: #0b0b12; border: 1px solid #f0d060; border-radius: 6px; padding: 7px 13px; font: 600 0.68rem Inter, 'Segoe UI', sans-serif; cursor: pointer; transition: filter 0.15s cubic-bezier(0.4,0,0.2,1); } .ds-btn-primary:hover { filter: brightness(1.08); } .ds-btn-primary:active { filter: brightness(0.94); } .ds-btn-primary:focus-visible { outline: 2px solid #f0d060; outline-offset: 1px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: default; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary actions: Dashboard, Export CSV, Refresh, Cancel, Copy evidence.",
+      "html": "<button class=\"ds-btn-ghost\">EXPORT CSV</button>",
+      "css": ".ds-btn-ghost { background: transparent; color: #e8e8f0; border: 1px solid rgba(240,208,96,0.25); border-radius: 6px; padding: 7px 13px; font: 600 0.68rem Inter, 'Segoe UI', sans-serif; cursor: pointer; transition: background 0.15s cubic-bezier(0.4,0,0.2,1); } .ds-btn-ghost:hover { background: #22223a; } .ds-btn-ghost:active { transform: scale(0.98); } .ds-btn-ghost:focus-visible { outline: 2px solid #f0d060; outline-offset: 1px; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Word plus color for ticket status; never color alone.",
+      "html": "<span class=\"ds-badge ds-badge-ok\">Verified</span>",
+      "css": ".ds-badge { display: inline-block; padding: 2px 7px; border-radius: 20px; border: 1px solid rgba(240,208,96,0.25); font: 700 0.6rem Inter, 'Segoe UI', sans-serif; } .ds-badge-ok { color: #5a9a4a; background: rgba(90,154,74,0.12); } .ds-badge-warn { color: #e0a040; background: rgba(224,160,64,0.12); } .ds-badge-missing, .ds-badge-fail { color: #e05060; background: rgba(224,80,96,0.12); } .ds-badge-pending { color: #9494ae; background: #1a1a2e; border-color: rgba(255,255,255,0.06); }"
+    },
+    {
+      "name": "Field Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Identifier, date and search fields with explicit labels.",
+      "html": "<label class=\"ds-field\"><span>Trace no</span><input class=\"ds-input\" value=\"127002\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; color: #9494ae; font: 600 0.62rem Inter, 'Segoe UI', sans-serif; } .ds-input { padding: 5px 8px; border: 1px solid rgba(240,208,96,0.25); border-radius: 6px; background: #0b0b12; color: #e8e8f0; font: 0.68rem 'JetBrains Mono', Consolas, monospace; outline: none; transition: border 0.15s cubic-bezier(0.4,0,0.2,1); } .ds-input:hover { border-color: #f0d060; } .ds-input:focus { border-color: #f0d060; box-shadow: 0 0 0 3px rgba(240,208,96,0.15); } .ds-input:disabled { opacity: 0.5; }"
+    },
+    {
+      "name": "Evidence Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Raised container for a report file's matched lines and source metadata.",
+      "html": "<section class=\"ds-panel\"><strong>DATR — report.txt</strong><p>Source evidence</p></section>",
+      "css": ".ds-panel { padding: 14px 16px; border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; background: rgba(26,26,46,0.85); color: #e8e8f0; font: 0.72rem Inter, 'Segoe UI', sans-serif; } .ds-panel strong { font-weight: 700; } .ds-panel p { margin-top: 3px; color: #9494ae; font-size: 0.62rem; } .ds-panel:hover { background: #22223a; }"
+    },
+    {
+      "name": "Day Divider",
+      "kind": "custom",
+      "refersTo": "day-toggle",
+      "description": "Full-width native button that collapses a day group in the ticket table.",
+      "html": "<button class=\"ds-day-toggle\" aria-expanded=\"true\"><span class=\"ds-day-caret\">▾</span><span>Thursday, January 1, 2026</span><span class=\"ds-day-count\">1 ticket(s)</span></button>",
+      "css": ".ds-day-toggle { display: flex; align-items: center; width: 100%; padding: 6px 10px; border: 0; background: transparent; color: #e8e8f0; font: inherit; text-align: left; cursor: pointer; } .ds-day-caret { display: inline-block; width: 18px; color: #f0d060; } .ds-day-count { margin-left: 10px; padding: 2px 8px; border: 1px solid rgba(255,255,255,0.06); border-radius: 999px; background: #22223a; color: #9494ae; font-size: 0.6rem; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-day-toggle:hover { background: #22223a; } .ds-day-toggle:focus-visible { outline: 2px solid #f0d060; outline-offset: 1px; }"
+    },
+    {
+      "name": "Sortable Header",
+      "kind": "custom",
+      "refersTo": "button-ghost",
+      "description": "Native button inside a table header; keyboard-accessible sorting.",
+      "html": "<th><button class=\"ds-sort\">TX DATE ▾</button></th>",
+      "css": ".ds-sort { display: inline-flex; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; user-select: none; } .ds-sort:hover, .ds-sort:focus-visible { color: #f0d060; } .ds-sort:focus-visible { outline: 2px solid #f0d060; outline-offset: 1px; border-radius: 2px; }"
+    },
+    {
+      "name": "Theme Toggle",
+      "kind": "button",
+      "refersTo": "theme-toggle",
+      "description": "Header pill that swaps dark and light themes.",
+      "html": "<button class=\"ds-theme-toggle\" aria-label=\"Toggle theme\">🌙</button>",
+      "css": ".ds-theme-toggle { width: 36px; height: 28px; border: 1px solid rgba(255,255,255,0.1); border-radius: 999px; background: #1a1a2e; color: #9494ae; cursor: pointer; transition: all 0.25s cubic-bezier(0.4,0,0.2,1); } .ds-theme-toggle:hover { border-color: #f0d060; background: rgba(240,208,96,0.15); transform: scale(1.05); } .ds-theme-toggle:active { transform: scale(0.95); } .ds-theme-toggle:focus-visible { outline: 2px solid #f0d060; outline-offset: 1px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Operator's Console",
+    "overview": "This is an instrument panel for people who read reports all day, not a marketing surface. The screen is organized around getting from an archive entry to a verified transaction line to a sheet row with the fewest possible moves. Chrome recedes; data is the subject. Density is intentional — small labels, compact rows, and tabular numerals let an analyst keep a full working set in view — while a single warm accent marks the actions and the evidence that matters.\n\nThe visual language is restrained and product-specific: a dark console by default with a light variant for bright offices, hairline borders, muted metadata, and semantic status colors that never rely on color alone (`Verified`, `Needs review`, `Not found`, `Failed` are always written out). It is not a generic dashboard template, a neobrutalist toy, or a consumer app borrowing finance-industry clichés. Matches are shown with a soft glow or highlight behind the actual text rather than with large decorative panels.",
+    "keyCharacteristics": [
+      "Data-first density: compact rows, small type, shared alignment grid across the archive tree, ticket table and evidence table.",
+      "One accent: gold reserved for actions, focus, source-line hits and the current selection — never for large fills.",
+      "Hairline structure: 1px subtle borders and tonal layering separate regions instead of heavy shadows.",
+      "Verbatim evidence: source lines are printed as captured, including masked card numbers and parenthesized reversals.",
+      "Stable dual theme: dark and light are both first-class; every token has a value in each."
+    ],
+    "rules": [
+      {
+        "name": "The Accent-Glow Rule",
+        "body": "Gold never paints a large field. It appears as a 2px focus ring, a 15% selection wash, or a highlight behind the exact matched text. If an accent covers a whole card, the card is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Muted-Label Rule",
+        "body": "Labels, timestamps and counts use Muted Ink, never a neutral gray introduced ad hoc. On a tinted surface, secondary text is tinted from that surface's own hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Match Highlight Rule",
+        "body": "Every generated `<mark>` in the ticket detail uses Match Highlight (`--accent-highlight-strong`) with Primary Ink, never the browser's default yellow.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep every color in frontmatter tokens; light-theme overrides belong in [data-theme=\"light\"] with the same role names.",
+      "Do use the mono stack for card numbers, accounts, traces, hashes and report text.",
+      "Do print masked cards and parenthesized reversals exactly as captured.",
+      "Do keep all status labels as words plus color, with a 2px gold focus ring on every interactive element.",
+      "Do use native <button> elements for clicks, including table headers and day dividers.",
+      "Do keep the two existing breakpoints and the 760px table minimum; they are the whole responsive system today.",
+      "Do slow spinners under prefers-reduced-motion rather than removing feedback.",
+      "Do suppress the browser's default focus box on programmatically focused page headings; keep the 2px gold ring on interactive controls.",
+      "Do keep every detail card on the shared --bg-elevated / --border-subtle surface; reserve accent borders for row separators."
+    ],
+    "donts": [
+      "Don't introduce new responsive behavior, carousels, or stacked-card replacements for the tables — this is a dense console, not a mobile-first site.",
+      "Don't use decorative rgba() literals for accent highlights; use --accent-highlight / --accent-highlight-strong and the review-note tokens.",
+      "Don't fill large surfaces with gold; reserve it for actions, focus and evidence.",
+      "Don't replace hairline borders with heavy shadows or hard offset shadows.",
+      "Don't add kicker labels, section numbering, gradient text, glass blur as decoration, or emoji-as-icons.",
+      "Don't change factual copy (Verified, Not found, Advised Bank, column meanings) without checking the workflow contract in README.md."
+    ]
+  }
+}

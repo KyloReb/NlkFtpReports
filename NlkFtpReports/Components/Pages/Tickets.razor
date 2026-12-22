@@ -21,7 +21,7 @@
 
     @if (_processingPending)
     {
-        <div class="tk-submit-message">Verifying @_pendingDone of @_pendingTotal pending ticket(s)…</div>
+        <div class="tk-submit-message"><span class="tk-spinner"></span>Verifying @_pendingDone of @_pendingTotal pending ticket(s)…</div>
     }
 
     <div class="tk-filters">
@@ -61,7 +61,7 @@
 
     @if (_loading)
     {
-        <div class="tk-loading">Loading tickets...</div>
+        <div class="tk-loading"><span class="tk-spinner"></span>Loading tickets...</div>
     }
     else if (_loadError != null)
     {
@@ -70,9 +70,16 @@
     else if (FilteredTickets.Count == 0)
     {
         <div class="tk-empty">
-            <div class="tk-empty-icon">&#x1F39F;</div>
+            <div class="tk-empty-icon">
+                <svg viewBox="0 0 24 24" width="34" height="34" fill="none"
+                     stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                     stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" />
+                    <path d="M12 6v12" />
+                </svg>
+            </div>
             <div class="tk-empty-title">No tickets yet</div>
-            <div class="tk-empty-desc">Open the Quick Links menu in the viewer and choose Submit Ticket.</div>
+            <div class="tk-empty-desc">Use the Submit Ticket button above to add one.</div>
         </div>
     }
     else
@@ -84,15 +91,15 @@
                 <thead>
                     <tr>
                         <th aria-label="Expand ticket"></th>
-                        <th class="tk-col-num tk-sort" @onclick="@(() => SortBy("number"))"># @(SortIndicator("number"))</th>
-                        <th class="tk-sort" @onclick="@(() => SortBy("submitted"))">Submitted @(SortIndicator("submitted"))</th>
-                        <th class="tk-sort" @onclick="@(() => SortBy("card"))">Card @(SortIndicator("card"))</th>
-                        <th class="tk-sort" @onclick="@(() => SortBy("account"))">Account @(SortIndicator("account"))</th>
-                        <th class="tk-sort" @onclick="@(() => SortBy("txdate"))">Tx date @(SortIndicator("txdate"))</th>
-                        <th class="tk-sort" @onclick="@(() => SortBy("trace"))">Trace @(SortIndicator("trace"))</th>
-                        <th class="tk-sort" @onclick="@(() => SortBy("status"))">Status @(SortIndicator("status"))</th>
-                        <th class="tk-sort" @onclick="@(() => SortBy("bank"))">Bank @(SortIndicator("bank"))</th>
-                        <th class="tk-sort" @onclick="@(() => SortBy("review"))">Review @(SortIndicator("review"))</th>
+                        <th class="tk-col-num"><button type="button" class="@SortClass("number")" @onclick="@(() => SortBy("number"))"># @(SortIndicator("number"))</button></th>
+                        <th><button type="button" class="@SortClass("submitted")" @onclick="@(() => SortBy("submitted"))">Submitted @(SortIndicator("submitted"))</button></th>
+                        <th><button type="button" class="@SortClass("card")" @onclick="@(() => SortBy("card"))">Card @(SortIndicator("card"))</button></th>
+                        <th><button type="button" class="@SortClass("account")" @onclick="@(() => SortBy("account"))">Account @(SortIndicator("account"))</button></th>
+                        <th><button type="button" class="@SortClass("txdate")" @onclick="@(() => SortBy("txdate"))">Tx date @(SortIndicator("txdate"))</button></th>
+                        <th><button type="button" class="@SortClass("trace")" @onclick="@(() => SortBy("trace"))">Trace @(SortIndicator("trace"))</button></th>
+                        <th><button type="button" class="@SortClass("status")" @onclick="@(() => SortBy("status"))">Status @(SortIndicator("status"))</button></th>
+                        <th><button type="button" class="@SortClass("bank")" @onclick="@(() => SortBy("bank"))">Bank @(SortIndicator("bank"))</button></th>
+                        <th><button type="button" class="@SortClass("review")" @onclick="@(() => SortBy("review"))">Review @(SortIndicator("review"))</button></th>
                         <th aria-label="Row actions"></th>
                     </tr>
                 </thead>
@@ -108,14 +115,15 @@
                         {
                             currentDay = day;
                             var collapsed = IsDayCollapsed(day);
-                            <tr class="tk-day-divider @(collapsed ? "collapsed" : "")"
-                                role="button" tabindex="0" aria-expanded="@(collapsed ? "false" : "true")"
-                                @onclick="() => ToggleDay(day)"
-                                @onkeydown="e => OnDayKeyDown(e, day)">
+                            <tr class="tk-day-divider @(collapsed ? "collapsed" : "")">
                                 <td colspan="11">
-                                    <span class="tk-day-caret">@(collapsed ? "▸" : "▾")</span>
-                                    <span class="tk-day-label">@DayLabel(day)</span>
-                                    <span class="tk-day-count">@DayCount(day) ticket(s)</span>
+                                    <button type="button" class="tk-day-toggle"
+                                            aria-expanded="@(collapsed ? "false" : "true")"
+                                            @onclick="() => ToggleDay(day)">
+                                        <span class="tk-day-caret" aria-hidden="true">@(collapsed ? "▸" : "▾")</span>
+                                        <span class="tk-day-label">@DayLabel(day)</span>
+                                        <span class="tk-day-count">@DayCount(day) ticket(s)</span>
+                                    </button>
                                 </td>
                             </tr>
                         }
@@ -142,7 +150,7 @@
                         {
                             <tr class="tk-detail-row">
                                 <td colspan="11">
-                                    <div class="tk-detail-content">
+                                    <div class="tk-detail-content" role="region" aria-label="@("Ticket #" + _selectedNumber + " details")">
         <div class="tk-evidence-summary">
             <div>
                 <strong>Ticket #@_selectedNumber</strong>
@@ -203,7 +211,7 @@
                     }
                     else
                     {
-                        <div class="tk-detail-empty">No matched transaction line was found.</div>
+                        <div class="tk-detail-empty">@(!string.IsNullOrWhiteSpace(_selected.FailureReason) ? _selected.FailureReason : "No matched transaction line was found.")</div>
                     }
                 </section>
             </div>
@@ -362,7 +370,7 @@
                 </div>
             }
         }
-        else
+        else if (!string.IsNullOrWhiteSpace(_selected.MatchedLine))
         {
             <div class="tk-evidence">
                 <div class="tk-evidence-head">
@@ -373,20 +381,13 @@
                         </span>
                     </div>
                 </div>
-                @if (!string.IsNullOrWhiteSpace(_selected.MatchedLine))
-                {
-                    <div class="tk-proof">
-                        @if (!string.IsNullOrWhiteSpace(_selected.HeaderLine))
-                        {
-                            <pre class="tk-header">@_selected.HeaderLine</pre>
-                        }
-                        <pre class="tk-matched">@HighlightedLine(_selected.MatchedLine)</pre>
-                    </div>
-                }
-                else
-                {
-                    <div class="tk-no-proof">@(_selected.FailureReason ?? "No transaction line was found for this ticket.")</div>
-                }
+                <div class="tk-proof">
+                    @if (!string.IsNullOrWhiteSpace(_selected.HeaderLine))
+                    {
+                        <pre class="tk-header">@_selected.HeaderLine</pre>
+                    }
+                    <pre class="tk-matched">@HighlightedLine(_selected.MatchedLine)</pre>
+                </div>
                 <div class="tk-evidence-actions">
                     <button class="tk-btn primary" @onclick="() => OpenInViewerAsync()">Open in viewer</button>
                     <button class="tk-btn ghost" @onclick="() => CopyEvidenceAsync()">Copy evidence</button>

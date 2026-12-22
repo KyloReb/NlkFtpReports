@@ -45,8 +45,7 @@ public static class ComplaintSheetRow
         // Prefer the primary row, but skip placeholders such as "0"; fall
         // back to the other evidence rows in their stored order.
         var rows = new List<TransactionRow>();
-        var primaryLine = (ticket.Evidences.FirstOrDefault(e => e.IsPrimary)
-                           ?? ticket.Evidences.FirstOrDefault())?.MatchedLine
+        var primaryLine = TicketEvidencePresenter.PrimaryLine(ticket.Evidences)
                           ?? ticket.MatchedLine;
         if (!string.IsNullOrWhiteSpace(primaryLine) &&
             TransactionRowParser.TryParse(primaryLine, out var primaryRow))
@@ -107,8 +106,7 @@ public static class ComplaintSheetRow
         BinService bins,
         string? accountName)
     {
-        var primary = evidences.FirstOrDefault(e => e.IsPrimary) ?? evidences.FirstOrDefault();
-        var matchedLine = primary?.MatchedLine ?? ticket.MatchedLine;
+        var matchedLine = TicketEvidencePresenter.PrimaryLine(evidences) ?? ticket.MatchedLine;
 
         object amount = ticket.Amount.HasValue
             ? (object)Math.Abs(ticket.Amount.Value)

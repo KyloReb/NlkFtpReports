@@ -20,7 +20,7 @@ public static class TransactionRowParser
         @"(?<date>\d{1,2}/\d{1,2}/\d{4})\s+(?<time>\d{1,2}:\d{1,2}:\d{2})\s+" +
         @"(?<seq>\d+)\s+(?<trace>\d+)\s+(?<atm>\d+)\s+(?<code>\S+)\s+" +
         @"(?<account>[\d_*xX•●?\-]+)\s+(?<card>[\d_*xX•●?\-]+)" +
-        @"(?:\s+(?<amount>[\d,.()]+)\s+(?<fee>[\d,.()]+))?",
+        @"(?:\s+(?<amount>[\d,.()]+)(?:\s+(?<fee>[\d,.()]+))?)?",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly string[] DateFormats =
@@ -52,6 +52,29 @@ public static class TransactionRowParser
             fee,
             amount.StartsWith('(') || fee.StartsWith('('));
         return true;
+    }
+
+    /// <summary>
+    /// Completeness score used to break ties between evidence rows for the
+    /// same transaction: a full unmasked row with amount and fee outranks a
+    /// masked or partial row.
+    /// </summary>
+    public static int Completeness(TransactionRow row)
+    {
+        var score = 0;
+        if (!string.IsNullOrWhiteSpace(row.Amount)) score += 2;
+        if (!string.IsNullOrWhiteSpace(row.Fee)) score += 2;
+        if (IsCompleteIdentifier(row.Card)) score += 2;
+        if (IsCompleteIdentifier(row.Account)) score += 1;
+        return score;
+    }
+
+    private static bool IsCompleteIdentifier(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (IdentifierNormalizer.Normalize(value).IsMasked) return false;
+        var digits = IdentifierNormalizer.DigitsOnly(value);
+        return digits.Length >= 4 && digits.Any(c => c != '0');
     }
 
     private static string Clean(string value) => value.Trim();

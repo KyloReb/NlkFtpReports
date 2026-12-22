@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using NlkFtpReports.Models;
 using NlkFtpReports.Services;
 using Xunit;
@@ -129,5 +131,81 @@ public class TransactionRowParserTests
         Assert.Equal("(635.00)", parsed.Amount);
         Assert.Equal("(35.00)", parsed.Fee);
         Assert.True(parsed.IsReversal);
+    }
+
+    [Fact]
+    public void ParsesGhlLayoutWithTagAndRateColumns()
+    {
+        var row = "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
+                  "109651139417      416296******1872               0.00   FLT    10.00       0.00";
+        Assert.True(TransactionRowParser.TryParse(row, out var parsed));
+        Assert.Equal("0.00", parsed.Amount);
+        Assert.Equal("", parsed.Fee);
+        Assert.Equal("416296******1872", parsed.Card);
+        Assert.False(parsed.IsReversal);
+
+        var nonzero = row.Replace("               0.00", "           1,430.00");
+        Assert.True(TransactionRowParser.TryParse(nonzero, out var parsed2));
+        Assert.Equal("1,430.00", parsed2.Amount);
+        Assert.Equal("", parsed2.Fee);
+    }
+}
+
+public class PrimaryEvidenceTests
+{
+    private const string GhlLine =
+        "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
+        "109651139417      416296******1872               0.00   FLT    10.00       0.00";
+    private const string DatrLine =
+        "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
+        "109651139417      4162960188571872             0.00           0.00";
+
+    [Fact]
+    public void CompletenessRanksFullUnmaskedRowAboveMaskedGhlRow()
+    {
+        Assert.True(TransactionRowParser.TryParse(GhlLine, out var ghl));
+        Assert.True(TransactionRowParser.TryParse(DatrLine, out var datr));
+        Assert.True(TransactionRowParser.Completeness(datr) > TransactionRowParser.Completeness(ghl));
+    }
+
+    [Fact]
+    public void PrimaryLinePrefersCompleteSiblingRowForSameTransaction()
+    {
+        var ghl = new TicketEvidence { IsPrimary = true, MatchedLine = GhlLine };
+        var datr = new TicketEvidence { MatchedLine = DatrLine };
+        Assert.Equal(DatrLine, TicketEvidencePresenter.PrimaryLine(new[] { ghl, datr }));
+        Assert.Same(datr, TicketEvidencePresenter.PrimaryEvidence(new[] { ghl, datr }));
+    }
+
+    [Fact]
+    public void PrimaryLineIgnoresCompleteRowFromDifferentTransaction()
+    {
+        var ghl = new TicketEvidence { IsPrimary = true, MatchedLine = GhlLine };
+        var other = new TicketEvidence { MatchedLine = DatrLine.Replace("573119", "573120") };
+        Assert.Equal(GhlLine, TicketEvidencePresenter.PrimaryLine(new[] { ghl, other }));
+    }
+
+    [Fact]
+    public void SheetAmountUsesCompletePrimaryLine()
+    {
+        var evidences = new[]
+        {
+            new TicketEvidence { IsPrimary = true, MatchedLine = GhlLine },
+            new TicketEvidence { MatchedLine = DatrLine }
+        };
+        var ticket = new TicketRecord
+        {
+            Status = TicketStatus.Verified,
+            MatchBasis = MatchBasis.Account,
+            Confidence = Confidence.Medium,
+            TransactionDate = new DateTime(2026, 12, 9),
+            TraceEntered = "018940",
+            CardEntered = "4162960188571872",
+            AccountEntered = "109651139417",
+            Evidences = evidences.ToList()
+        };
+        var bins = new BinService(NullLogger<BinService>.Instance, new ConfigurationBuilder().Build());
+        var row = ComplaintSheetRow.FromTicket(ticket, evidences, bins, null);
+        Assert.Equal(0m, row[4]);
     }
 }

@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using NlkFtpReports.Models;
 using NlkFtpReports.Services;
@@ -48,7 +47,7 @@ public partial class Tickets
     private string _search = "";
     private DateTime? _from;
     private DateTime? _to;
-    private string _dateBasis = "submitted";
+    private string _dateBasis = "txdate";
     private string _sortColumn = "txdate";
     private bool _sortDescending = true;
     private readonly HashSet<DateTime> _collapsedDays = new();
@@ -108,6 +107,9 @@ public partial class Tickets
     private string SortIndicator(string column) =>
         _sortColumn == column ? (_sortDescending ? " ▾" : " ▴") : "";
 
+    private string SortClass(string column) =>
+        _sortColumn == column ? "tk-sort active" : "tk-sort";
+
     private bool IsDayCollapsed(DateTime day) => _collapsedDays.Contains(day.Date);
 
     private void ToggleDay(DateTime day)
@@ -129,23 +131,22 @@ public partial class Tickets
     private int DayCount(DateTime day) =>
         SortedTickets.Count(t => t.TransactionDate.Date == day.Date);
 
-    private void OnDayKeyDown(KeyboardEventArgs e, DateTime day)
-    {
-        if (e.Key == "Enter" || e.Key == " ") ToggleDay(day);
-    }
-
     private List<TicketRecord> FilteredTickets => TicketFilters.Apply(
         _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis);
 
     private void SetSubmittedBasis()
     {
         _dateBasis = "submitted";
+        _sortColumn = "submitted";
+        _sortDescending = true;
         StateHasChanged();
     }
 
     private void SetTxDateBasis()
     {
         _dateBasis = "txdate";
+        _sortColumn = "txdate";
+        _sortDescending = true;
         StateHasChanged();
     }
 
@@ -259,7 +260,8 @@ public partial class Tickets
     private string BankFullName(TicketRecord ticket) =>
         BinResolver.Resolve(ticket.CardEntered, Bins).Info?.Bank ?? "—";
 
-    private TransactionRow? SelectedRow => ParseRow(_selected?.MatchedLine);
+    private TransactionRow? SelectedRow =>
+        ParseRow(TicketEvidencePresenter.PrimaryLine(_evidences) ?? _selected?.MatchedLine);
 
     private string BankTooltip(TicketRecord ticket)
     {
@@ -409,6 +411,7 @@ public partial class Tickets
 
     private Task OpenInViewerAsync(TicketEvidence? ev = null)
     {
+        ev ??= TicketEvidencePresenter.PrimaryEvidence(_evidences);
         var archive = ev?.SourceArchive ?? _selected?.SourceArchive;
         var entry = ev?.SourceEntry ?? _selected?.SourceEntry;
         var line = ev?.LineNumber ?? _selected?.LineNumber ?? 0;
@@ -425,6 +428,7 @@ public partial class Tickets
     private async Task CopyEvidenceAsync(TicketEvidence? ev = null)
     {
         if (_selected == null) return;
+        ev ??= TicketEvidencePresenter.PrimaryEvidence(_evidences);
 
         var archive = ev?.SourceArchive ?? _selected.SourceArchive;
         var entry = ev?.SourceEntry ?? _selected.SourceEntry;

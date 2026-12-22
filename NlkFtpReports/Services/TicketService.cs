@@ -66,7 +66,11 @@ public class TicketService
         foreach (var evidence in evidences)
             evidence.IsDefault = AutoOpenPatternMatcher.IsDefault(evidence.SourceEntry, patterns);
 
-        return TicketEvidencePresenter.Order(evidences);
+        var ordered = TicketEvidencePresenter.Order(evidences);
+        var primary = TicketEvidencePresenter.PrimaryEvidence(ordered);
+        foreach (var evidence in ordered)
+            evidence.IsPrimary = ReferenceEquals(evidence, primary);
+        return ordered;
     }
 
     public async Task DeleteAsync(long id)
