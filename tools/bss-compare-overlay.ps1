@@ -475,9 +475,20 @@ namespace BssCompareOverlay
                 }
                 if (meta.Length >= 8) _processed = meta[7] == "1";
                 _processedBtn.Text = _processed ? "Processed OK" : "Mark processed";
-                _head.Text = meta.Length >= 6 && meta[0] != "0"
-                    ? "Ticket #" + meta[1] + " - " + meta[2] + " (" + meta[4] + " of " + meta[5] + ")"
-                    : "BSS Compare - no selected ticket";
+                int pos = 0, total = 0;
+                if (meta.Length >= 6)
+                {
+                    int.TryParse(meta[4], out pos);
+                    int.TryParse(meta[5], out total);
+                }
+                if (total == 0)
+                    _head.Text = "BSS Compare - All processed (0 of 0)";
+                else if (meta[0] != "0" && pos > 0)
+                    _head.Text = "Ticket #" + meta[1] + " - " + meta[2] + " (" + pos + " of " + total + ")";
+                else if (meta[0] != "0")
+                    _head.Text = "Ticket #" + meta[1] + " - " + meta[2] + " (processed)";
+                else
+                    _head.Text = "BSS Compare - no selected ticket";
 
                 for (int i = 0; i < 4; i++)
                 {
@@ -559,10 +570,19 @@ namespace BssCompareOverlay
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var reader = new StreamReader(resp.GetResponseStream()))
                     reader.ReadToEnd();
-                _processed = desired;
-                _processedBtn.Text = _processed ? "Processed OK" : "Mark processed";
-                SetStatus(_processed ? "Marked processed." : "Processed flag cleared.");
-                _last = "";
+                if (desired)
+                {
+                    // Advance to the next unprocessed ticket now that this one is done.
+                    Step(1);
+                    Ui(() => SetStatus("Marked processed."));
+                }
+                else
+                {
+                    _processed = false;
+                    _processedBtn.Text = "Mark processed";
+                    SetStatus("Processed flag cleared.");
+                    _last = "";
+                }
             }
             catch (Exception ex)
             {

@@ -16,11 +16,11 @@
         <button class="theme-toggle" @onclick="ToggleTheme" title="Toggle theme">
             @(_isDark ? "☀️" : "🌙")
         </button>
-        <a href="/tickets" class="diag-btn nav-tickets" title="Processed tickets">
+        <a href="/tickets" class="diag-btn nav-tickets" title="@TicketsTooltip">
             <span>Tickets</span>
-            @if (_ticketCount > 0)
+            @if (_unprocessedCount > 0)
             {
-                <span class="nav-badge">@_ticketCount</span>
+                <span class="nav-badge">@_unprocessedCount</span>
             }
         </a>
         <a href="/diagnostics" class="diag-btn" title="Diagnostics">Diag</a>
@@ -33,7 +33,11 @@
 
 @code {
     private bool _isDark = false;
-    private int _ticketCount;
+    private int _unprocessedCount;
+    private int _totalCount;
+
+    private string TicketsTooltip =>
+        $"Tickets: {_unprocessedCount} unprocessed ({_totalCount - _unprocessedCount} processed of {_totalCount} total)";
 
     protected override async Task OnInitializedAsync()
     {
@@ -44,8 +48,12 @@
 
     private async Task LoadTicketCountAsync()
     {
-        try { _ticketCount = await Tickets.CountAsync(); }
-        catch { _ticketCount = 0; }
+        try
+        {
+            _unprocessedCount = await Tickets.UnprocessedCountAsync();
+            _totalCount = await Tickets.CountAsync();
+        }
+        catch { _unprocessedCount = 0; _totalCount = 0; }
     }
 
     private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)

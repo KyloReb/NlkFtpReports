@@ -87,6 +87,7 @@ public class TicketDb : IDisposable
                 HasReversal     INTEGER NOT NULL DEFAULT 0,
                 DailyNumber     INTEGER NOT NULL DEFAULT 0,
                 AccountName     TEXT NOT NULL DEFAULT '',
+                MerchantName    TEXT NOT NULL DEFAULT '',
                 SheetSent       INTEGER NOT NULL DEFAULT 0,
                 SheetRow        INTEGER NOT NULL DEFAULT 0,
                 SheetYear       INTEGER NOT NULL DEFAULT 0,
@@ -229,6 +230,8 @@ public class TicketDb : IDisposable
             Execute("ALTER TABLE Tickets ADD COLUMN BssProcessed INTEGER NOT NULL DEFAULT 0");
         if (!HasColumn("Tickets", "BssProcessedAtUtc"))
             Execute("ALTER TABLE Tickets ADD COLUMN BssProcessedAtUtc TEXT");
+        if (!HasColumn("Tickets", "MerchantName"))
+            Execute("ALTER TABLE Tickets ADD COLUMN MerchantName TEXT NOT NULL DEFAULT ''");
     }
 
     private void Execute(string sql)
@@ -415,6 +418,7 @@ public class TicketDb : IDisposable
             HasReversal = r.GetInt32(r.GetOrdinal("HasReversal")) == 1,
             DailyNumber = r.GetInt32(r.GetOrdinal("DailyNumber")),
             AccountName = Str(r, "AccountName"),
+            MerchantName = Str(r, "MerchantName"),
             SheetSent = r.GetInt32(r.GetOrdinal("SheetSent")) == 1,
             SheetRow = r.GetInt32(r.GetOrdinal("SheetRow")),
             SheetYear = r.GetInt32(r.GetOrdinal("SheetYear")),
@@ -460,6 +464,7 @@ public class TicketDb : IDisposable
         Add(cmd, "@HasReversal", t.HasReversal ? 1 : 0);
         Add(cmd, "@DailyNumber", t.DailyNumber);
         Add(cmd, "@AccountName", t.AccountName);
+        Add(cmd, "@MerchantName", t.MerchantName);
         Add(cmd, "@SheetSent", t.SheetSent ? 1 : 0);
         Add(cmd, "@SheetRow", t.SheetRow);
         Add(cmd, "@SheetYear", t.SheetYear);
@@ -476,8 +481,8 @@ public class TicketDb : IDisposable
         AccountEntered, AccountNormalized, TraceEntered, TraceNormalized, TransactionDate,
         Status, MatchBasis, Confidence, ReviewReason, MatchedLine, HeaderLine, ContextBefore,
         ContextAfter, LineNumber, SourceArchive, SourceEntry, EntryHash, VerifiedAtUtc,
-        FailureReason, SearchedScopes, HasReversal, DailyNumber, AccountName, SheetSent,
-        SheetRow, SheetYear, SheetDirty, Amount, Remarks, BssAmount, BssTrace,
+        FailureReason, SearchedScopes, HasReversal, DailyNumber, AccountName, MerchantName,
+        SheetSent, SheetRow, SheetYear, SheetDirty, Amount, Remarks, BssAmount, BssTrace,
         BssProcessed, BssProcessedAtUtc";
 
     private const string SetColumns = @"BatchId=@BatchId, SubmittedAtUtc=@SubmittedAtUtc,
@@ -490,7 +495,7 @@ public class TicketDb : IDisposable
         LineNumber=@LineNumber, SourceArchive=@SourceArchive, SourceEntry=@SourceEntry,
         EntryHash=@EntryHash, VerifiedAtUtc=@VerifiedAtUtc, FailureReason=@FailureReason,
         SearchedScopes=@SearchedScopes, HasReversal=@HasReversal, DailyNumber=@DailyNumber,
-        AccountName=@AccountName, SheetSent=@SheetSent,
+        AccountName=@AccountName, MerchantName=@MerchantName, SheetSent=@SheetSent,
         SheetRow=@SheetRow, SheetYear=@SheetYear, SheetDirty=@SheetDirty, Amount=@Amount,
         Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace,
         BssProcessed=@BssProcessed, BssProcessedAtUtc=@BssProcessedAtUtc";
@@ -506,7 +511,7 @@ public class TicketDb : IDisposable
                 "@Confidence, @ReviewReason, @MatchedLine, @HeaderLine, @ContextBefore, " +
                 "@ContextAfter, @LineNumber, @SourceArchive, @SourceEntry, @EntryHash, " +
                 "@VerifiedAtUtc, @FailureReason, @SearchedScopes, @HasReversal, @DailyNumber, " +
-                "@AccountName, @SheetSent, @SheetRow, @SheetYear, @SheetDirty, @Amount, " +
+                "@AccountName, @MerchantName, @SheetSent, @SheetRow, @SheetYear, @SheetDirty, @Amount, " +
                 "@Remarks, @BssAmount, @BssTrace, @BssProcessed, @BssProcessedAtUtc);" +
                 "SELECT last_insert_rowid();";
             WriteParams(cmd, ticket);
@@ -779,6 +784,16 @@ public class TicketDb : IDisposable
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = "SELECT COUNT(1) FROM Tickets";
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    });
+
+    public Task<int> UnprocessedCountAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(1) FROM Tickets WHERE BssProcessed=0";
             return Convert.ToInt32(cmd.ExecuteScalar());
         }
     });

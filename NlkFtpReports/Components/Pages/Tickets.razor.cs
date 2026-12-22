@@ -292,7 +292,11 @@ public partial class Tickets
 
     private static string ReviewText(TicketRecord ticket)
     {
-        var reason = string.IsNullOrWhiteSpace(ticket.ReviewReason) ? "—" : ticket.ReviewReason;
+        // "AccountBased" is an informational verification note shown in the
+        // detail row; it is not a review warning to repeat beside Processed.
+        var reason = string.IsNullOrWhiteSpace(ticket.ReviewReason) ||
+                     ticket.ReviewReason == "AccountBased"
+            ? "—" : ticket.ReviewReason;
         if (!ticket.HasReversal) return reason;
         return reason == "—" ? "Reversal" : reason + " · Reversal";
     }

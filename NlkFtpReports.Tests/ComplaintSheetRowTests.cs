@@ -46,26 +46,51 @@ public class ComplaintSheetRowTests
     };
 
     [Fact]
-    public void MapsAllTenColumnsAndRemarks()
+    public void MapsAllTenColumnsWithRemarksInFindings()
     {
         var ticket = Ticket();
+        ticket.MerchantName = "Cavite APC Lending Company Inc.";
         ticket.Remarks = "Payable";
         var evidences = new[] { new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true } };
 
         var row = ComplaintSheetRow.FromTicket(ticket, evidences, CreateBins(), "JUAN DELA CRUZ");
 
-        Assert.Equal(11, row.Length);
-        Assert.Equal("", row[0]);                 // A — blank
-        Assert.Equal("", row[1]);                 // B — blank
-        Assert.Equal("127002", row[2]);           // C — trace
-        Assert.Equal("19-Dec-26", row[3]);        // D — dd-MMM-yy
-        Assert.Equal(250.00m, row[4]);            // E — positive amount
-        Assert.Equal("5318260057058725", row[5]); // F — full card
-        Assert.Equal("0000000075970257", row[6]); // G — full account
-        Assert.Equal("JUAN DELA CRUZ", row[7]);   // H — account name
-        Assert.Equal("pending", row[8]);          // I — findings
-        Assert.Equal("TST", row[9]);              // J — BIN mnemonic
-        Assert.Equal("Payable", row[10]);         // N — Remarks
+        Assert.Equal(10, row.Length);
+        Assert.Equal("", row[0]);                                    // A — blank
+        Assert.Equal("Cavite APC Lending Company Inc.", row[1]);     // B — merchant's name
+        Assert.Equal("127002", row[2]);                              // C — trace
+        Assert.Equal("19-Dec-26", row[3]);                           // D — dd-MMM-yy
+        Assert.Equal(250.00m, row[4]);                               // E — positive amount
+        Assert.Equal("5318260057058725", row[5]);                    // F — full card
+        Assert.Equal("0000000075970257", row[6]);                    // G — full account
+        Assert.Equal("JUAN DELA CRUZ", row[7]);                      // H — account name
+        Assert.Equal("Payable", row[8]);                             // I — findings / remarks
+        Assert.Equal("TST", row[9]);                                 // J — BIN mnemonic
+    }
+
+    [Fact]
+    public void ReversalOverridesRemarksInFindings()
+    {
+        var ticket = Ticket();
+        ticket.HasReversal = true;
+        ticket.Remarks = "Payable";
+        var evidences = new[] { new TicketEvidence { MatchedLine = ReversalRow, IsPrimary = true } };
+
+        var row = ComplaintSheetRow.FromTicket(ticket, evidences, CreateBins(), null);
+
+        Assert.Equal("REVERSAL", row[8]);
+    }
+
+    [Fact]
+    public void MapsMerchantNameToColumnB()
+    {
+        var ticket = Ticket();
+        ticket.MerchantName = "Cavite APC Lending Company Inc.";
+        var evidences = new[] { new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true } };
+
+        var row = ComplaintSheetRow.FromTicket(ticket, evidences, CreateBins(), null);
+
+        Assert.Equal("Cavite APC Lending Company Inc.", row[1]);
     }
 
     [Fact]

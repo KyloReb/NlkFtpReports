@@ -162,4 +162,80 @@ public class TicketTextParserTests
         Assert.Equal("4748442240092927", result.Item!.CardNumber);
         Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
     }
+
+    private const string TableHeader =
+        "Item\tDate of Transaction\tAmount\tCard Number\tAcct. Name\tBank\tMerchant Name\t" +
+        "DBT Sale TID\tDBT Sale MID\tPOS Provider";
+
+    private const string TableRow1 =
+        "1\tDecember 04,2026\t8400\t5921-0890-2159-3908\tMaria Fernandez\tPNB\t" +
+        "Cavite APC Lending Company Inc.\t10030007\t869906780200016\tRB-Dolores";
+
+    private const string TableRow2 =
+        "2\tDecember 04,2026\t8800\t5049-0491-0878-4378\tErinda Sumided\tPNB\t" +
+        "Cavite APC Lending Company Inc.\t10030007\t869906780200016\tRB-Dolores";
+
+    [Fact]
+    public void ParsesCopiedSheetsTableIntoOneTicketPerRow()
+    {
+        var results = TicketTextParser.ParseAll(TableHeader + "\n" + TableRow1 + "\n" + TableRow2);
+
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.Null(r.Error));
+
+        var first = results[0].Item!;
+        Assert.Equal("5921089021593908", first.CardNumber);
+        Assert.Equal("", first.AccountNo);
+        Assert.Equal(new DateTime(2026, 12, 4), first.Date);
+        Assert.Equal("8400", first.Amount);
+        Assert.Equal("Maria Fernandez", first.AccountName);
+        Assert.Equal("Cavite APC Lending Company Inc.", first.MerchantName);
+        Assert.Equal("", first.TraceNo);
+        Assert.Contains("Bank: PNB", first.ReferenceText);
+        Assert.Contains("DBT Sale TID: 10030007", first.ReferenceText);
+        Assert.Contains("POS Provider: RB-Dolores", first.ReferenceText);
+
+        var second = results[1].Item!;
+        Assert.Equal("5049049108784378", second.CardNumber);
+        Assert.Equal("8800", second.Amount);
+        Assert.Equal("Erinda Sumided", second.AccountName);
+        Assert.Equal("Cavite APC Lending Company Inc.", second.MerchantName);
+    }
+
+    [Fact]
+    public void TableColumnsAreMatchedByHeaderNameNotPosition()
+    {
+        var text =
+            "Merchant's Name\tCard No.\tTransaction Date\tAmount\tName\n" +
+            "SM Retail Inc.\t5318 2600 5705 8725\t12/15/2026\t1,250.00\tJUAN DELA CRUZ";
+
+        var result = Assert.Single(TicketTextParser.ParseAll(text));
+
+        Assert.NotNull(result.Item);
+        Assert.Equal("5318260057058725", result.Item!.CardNumber);
+        Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
+        Assert.Equal("1,250.00", result.Item.Amount);
+        Assert.Equal("JUAN DELA CRUZ", result.Item.AccountName);
+        Assert.Equal("SM Retail Inc.", result.Item.MerchantName);
+        Assert.Equal("", result.Item.ReferenceText);
+    }
+
+    [Fact]
+    public void MultipleCopiedTablesAndBlankRowsAreHandled()
+    {
+        var text = TableHeader + "\n" + TableRow1 + "\n\n\n" + TableHeader + "\n" + TableRow2;
+
+        var results = TicketTextParser.ParseAll(text);
+
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.NotNull(r.Item));
+        Assert.Equal("5921089021593908", results[0].Item!.CardNumber);
+        Assert.Equal("5049049108784378", results[1].Item!.CardNumber);
+    }
+
+    [Fact]
+    public void HeaderOnlyTableProducesNoTickets()
+    {
+        Assert.Empty(TicketTextParser.ParseAll(TableHeader));
+    }
 }

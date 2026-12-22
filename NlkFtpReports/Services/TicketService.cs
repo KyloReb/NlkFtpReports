@@ -57,6 +57,8 @@ public class TicketService
 
     public Task<int> CountAsync() => _db.CountAsync();
 
+    public Task<int> UnprocessedCountAsync() => _db.UnprocessedCountAsync();
+
     /// <summary>Marks or clears a ticket as processed after BSS comparison.</summary>
     public async Task<bool> SetBssProcessedAsync(long id, bool processed)
     {
@@ -65,6 +67,7 @@ public class TicketService
         await _db.SetBssProcessedAsync(id, processed);
         record.BssProcessed = processed;
         record.BssProcessedAtUtc = processed ? DateTime.UtcNow : null;
+        RaiseChanged();
         return true;
     }
 
@@ -159,6 +162,7 @@ public class TicketService
                 AccountName = !string.IsNullOrWhiteSpace(item.AccountName)
                     ? item.AccountName.Trim()
                     : (ComplaintSheetRow.ExtractAccountName(item.ReferenceText) ?? ""),
+                MerchantName = item.MerchantName?.Trim() ?? "",
                 Status = TicketStatus.Pending
             };
 

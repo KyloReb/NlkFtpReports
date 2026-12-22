@@ -80,6 +80,9 @@ public class TicketRecord
     /// <summary>Cardholder name captured from a pasted complaint, when provided.</summary>
     public string AccountName { get; set; } = "";
 
+    /// <summary>Merchant name from a pasted complaint table; written to column B of the sheet.</summary>
+    public string MerchantName { get; set; } = "";
+
     /// <summary>Set once the complaint sheet has accepted this ticket's row.</summary>
     public bool SheetSent { get; set; }
 
@@ -104,6 +107,7 @@ public class TicketSubmitItem
     public DateTime? Date { get; set; }
     public string TraceNo { get; set; } = "";
     public string AccountName { get; set; } = "";
+    public string MerchantName { get; set; } = "";
     public string Amount { get; set; } = "";
     public string? ValidationError { get; set; }
 

@@ -128,18 +128,22 @@ public static class ComplaintSheetRow
             !string.IsNullOrWhiteSpace(e.MatchedLine) &&
             TransactionRowParser.TryParse(e.MatchedLine, out var r) && r.IsReversal);
 
-        var findings = isReversal ? "REVERSAL" : ticket.Status switch
-        {
-            TicketStatus.NotFound => "not found",
-            _ => "pending"
-        };
+        // REVERSAL stays authoritative; otherwise the BSS classification
+        // (Payable / Successful) goes into column I (Findings).
+        var findings = isReversal ? "REVERSAL"
+            : !string.IsNullOrWhiteSpace(ticket.Remarks) ? ticket.Remarks
+            : ticket.Status switch
+            {
+                TicketStatus.NotFound => "not found",
+                _ => "pending"
+            };
 
         var mnemonic = BinResolver.Resolve(ticket.CardEntered, bins).Info?.Mnemonic ?? "";
 
         return new object[]
         {
             "",                                                              // A No. — blank
-            "",                                                              // B Merchant's Name — not captured
+            ticket.MerchantName ?? "",                                       // B Merchant's Name — from pasted table
             ticket.TraceEntered ?? "",                                       // C Trace No
             ticket.TransactionDate.ToString("dd-MMM-yy", CultureInfo.InvariantCulture), // D Transaction Date
             amount,                                                          // E Amount (positive)
@@ -147,8 +151,7 @@ public static class ComplaintSheetRow
             ticket.AccountEntered ?? "",                                     // G Account Number
             accountName ?? "",                                               // H Account Name
             findings,                                                        // I Findings
-            mnemonic,                                                        // J Bank mnemonic
-            ticket.Remarks ?? ""                                             // N Remarks (written separately by Apps Script)
+            mnemonic                                                         // J Bank mnemonic
         };
     }
 }
