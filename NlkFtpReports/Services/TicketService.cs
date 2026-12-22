@@ -113,7 +113,9 @@ public class TicketService
                 TraceEntered = item.TraceNo ?? "",
                 TraceNormalized = IdentifierNormalizer.DigitsOnly(item.TraceNo),
                 TransactionDate = item.Date?.Date ?? default,
-                AccountName = ComplaintSheetRow.ExtractAccountName(item.ReferenceText) ?? "",
+                AccountName = !string.IsNullOrWhiteSpace(item.AccountName)
+                    ? item.AccountName.Trim()
+                    : (ComplaintSheetRow.ExtractAccountName(item.ReferenceText) ?? ""),
                 Status = TicketStatus.Pending
             };
 
@@ -334,7 +336,7 @@ public class TicketService
         record.EntryHash = result.EntryHash;
         record.SearchedScopes = result.SearchedScopes;
         record.Evidences = result.Evidences;
-        ComplaintSheetRow.FillMissingIdentifiers(record);
+        ComplaintSheetRow.ReconcileIdentifiers(record);
         record.HasReversal = result.Evidences.Any(e =>
             TransactionRowParser.TryParse(e.MatchedLine, out var row) && row.IsReversal);
         record.FailureReason = result.Status == TicketStatus.NotFound

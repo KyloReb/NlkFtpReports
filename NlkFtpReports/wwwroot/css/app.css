@@ -2263,6 +2263,18 @@ mark.fmc-line.fmc-active mark.fmc-match {
   margin-top: 14px;
 }
 
+.tk-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 2px solid rgba(240, 208, 96, 0.2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
 .tk-field {
   display: flex;
   flex-direction: column;

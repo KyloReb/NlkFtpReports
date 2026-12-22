@@ -334,28 +334,32 @@
     <div class="tk-dialog" role="dialog" aria-modal="true" aria-label="Edit ticket">
         <div class="tk-head">
             <h2>Edit ticket #@_editNumber</h2>
-            <button class="tk-close" @onclick="CloseEditDialog" title="Close" aria-label="Close">&#x2715;</button>
+            <button class="tk-close" @onclick="CloseEditDialog" disabled="@_editBusy" title="Close" aria-label="Close">&#x2715;</button>
         </div>
+        @if (_editBusy)
+        {
+            <div class="tk-loading"><span class="tk-spinner"></span>Saving ticket — verifying and updating the sheet row…</div>
+        }
         <div class="tk-grid">
             <label class="tk-field">
                 <span class="tk-label">Card number</span>
-                <input type="text" @bind="_editModel.CardNumber" @bind:event="oninput" spellcheck="false" />
+                <input type="text" @bind="_editModel.CardNumber" @bind:event="oninput" disabled="@_editBusy" spellcheck="false" />
             </label>
             <label class="tk-field">
                 <span class="tk-label">Account no</span>
-                <input type="text" @bind="_editModel.AccountNo" @bind:event="oninput" spellcheck="false" />
+                <input type="text" @bind="_editModel.AccountNo" @bind:event="oninput" disabled="@_editBusy" spellcheck="false" />
             </label>
             <label class="tk-field">
                 <span class="tk-label">Date</span>
-                <input type="date" @bind="_editModel.TransactionDate" @bind:format="yyyy-MM-dd" />
+                <input type="date" @bind="_editModel.TransactionDate" @bind:format="yyyy-MM-dd" disabled="@_editBusy" />
             </label>
             <label class="tk-field">
                 <span class="tk-label">Trace no</span>
-                <input type="text" @bind="_editModel.TraceNo" @bind:event="oninput" spellcheck="false" />
+                <input type="text" @bind="_editModel.TraceNo" @bind:event="oninput" disabled="@_editBusy" spellcheck="false" />
             </label>
             <label class="tk-field">
                 <span class="tk-label">Account name</span>
-                <input type="text" @bind="_editModel.AccountName" @bind:event="oninput" />
+                <input type="text" @bind="_editModel.AccountName" @bind:event="oninput" disabled="@_editBusy" />
             </label>
         </div>
         @if (!string.IsNullOrWhiteSpace(_editError))
@@ -363,8 +367,17 @@
             <div class="tk-error">@_editError</div>
         }
         <div class="tk-dialog-actions">
-            <button class="tk-btn ghost" @onclick="CloseEditDialog">Cancel</button>
-            <button class="tk-btn primary" @onclick="SaveEditAsync" disabled="@_editBusy">Save</button>
+            <button class="tk-btn ghost" @onclick="CloseEditDialog" disabled="@_editBusy">Cancel</button>
+            <button class="tk-btn primary" @onclick="SaveEditAsync" disabled="@_editBusy">
+                @if (_editBusy)
+                {
+                    <span class="tk-spinner"></span><text>Saving…</text>
+                }
+                else
+                {
+                    <text>Save</text>
+                }
+            </button>
         </div>
     </div>
 }

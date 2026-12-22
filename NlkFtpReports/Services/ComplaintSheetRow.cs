@@ -36,10 +36,11 @@ public static class ComplaintSheetRow
     }
 
     /// <summary>
-    /// Fills a card or account the user did not enter from the primary
-    /// evidence row. Entered values are never overwritten.
+    /// Aligns the entered card/account with the evidence: fills blanks and
+    /// replaces wrong or masked values. Leading-zero-only differences on
+    /// accounts are left alone; placeholder values like "0" are ignored.
     /// </summary>
-    public static void FillMissingIdentifiers(TicketRecord ticket)
+    public static void ReconcileIdentifiers(TicketRecord ticket)
     {
         // Prefer the primary row, but skip placeholders such as "0"; fall
         // back to the other evidence rows in their stored order.
@@ -58,20 +59,28 @@ public static class ComplaintSheetRow
                 rows.Add(row);
         }
 
-        if (string.IsNullOrWhiteSpace(ticket.CardEntered))
+        if (rows.Count == 0) return;
+
+        var card = rows.Select(r => r.Card).FirstOrDefault(IsPlausible);
+        if (card != null)
         {
-            var card = rows.Select(r => r.Card).FirstOrDefault(IsPlausible);
-            if (card != null)
+            var entered = IdentifierNormalizer.Normalize(ticket.CardEntered);
+            var differs = entered.IsMasked || !string.Equals(
+                entered.Digits, IdentifierNormalizer.DigitsOnly(card), StringComparison.Ordinal);
+            if (differs)
             {
                 ticket.CardEntered = card;
                 ticket.CardNormalized = IdentifierNormalizer.DigitsOnly(card);
             }
         }
 
-        if (string.IsNullOrWhiteSpace(ticket.AccountEntered))
+        var account = rows.Select(r => r.Account).FirstOrDefault(IsPlausible);
+        if (account != null)
         {
-            var account = rows.Select(r => r.Account).FirstOrDefault(IsPlausible);
-            if (account != null)
+            var entered = IdentifierNormalizer.Normalize(ticket.AccountEntered);
+            var matches = entered.Digits.Length > 0 &&
+                          IdentifierNormalizer.MatchesIgnoringLeadingZeros(account, entered);
+            if (!matches)
             {
                 ticket.AccountEntered = account;
                 ticket.AccountNormalized = IdentifierNormalizer.DigitsOnly(account);

@@ -133,7 +133,7 @@ public class ComplaintSheetRowTests
         ticket.AccountNormalized = "";
         ticket.Evidences.Add(new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true });
 
-        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+        ComplaintSheetRow.ReconcileIdentifiers(ticket);
 
         Assert.Equal("0000000075970257", ticket.AccountEntered);
         Assert.Equal("0000000075970257", ticket.AccountNormalized);
@@ -148,22 +148,46 @@ public class ComplaintSheetRowTests
         ticket.CardNormalized = "";
         ticket.Evidences.Add(new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true });
 
-        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+        ComplaintSheetRow.ReconcileIdentifiers(ticket);
 
         Assert.Equal("5318260057058725", ticket.CardEntered);
         Assert.Equal("5318260057058725", ticket.CardNormalized);
     }
 
     [Fact]
-    public void DoesNotOverwriteEnteredIdentifiers()
+    public void ReplacesWrongEnteredAccount()
     {
         var ticket = Ticket();
         ticket.AccountEntered = "9999999999";
         ticket.Evidences.Add(new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true });
 
-        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+        ComplaintSheetRow.ReconcileIdentifiers(ticket);
 
-        Assert.Equal("9999999999", ticket.AccountEntered);
+        Assert.Equal("0000000075970257", ticket.AccountEntered);
+    }
+
+    [Fact]
+    public void ReplacesMaskedCardWithFullCard()
+    {
+        var ticket = Ticket();
+        ticket.CardEntered = "****8725";
+        ticket.Evidences.Add(new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true });
+
+        ComplaintSheetRow.ReconcileIdentifiers(ticket);
+
+        Assert.Equal("5318260057058725", ticket.CardEntered);
+    }
+
+    [Fact]
+    public void LeadingZeroDifferenceIsNotACorrection()
+    {
+        var ticket = Ticket();
+        ticket.AccountEntered = "75970257";
+        ticket.Evidences.Add(new TicketEvidence { MatchedLine = NormalRow, IsPrimary = true });
+
+        ComplaintSheetRow.ReconcileIdentifiers(ticket);
+
+        Assert.Equal("75970257", ticket.AccountEntered);
     }
 
     [Fact]
@@ -183,7 +207,7 @@ public class ComplaintSheetRowTests
                           "0407112768  4748440400368764   0.00   0.00"
         });
 
-        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+        ComplaintSheetRow.ReconcileIdentifiers(ticket);
 
         Assert.Equal("0407112768", ticket.AccountEntered);
         Assert.Equal("0407112768", ticket.AccountNormalized);
@@ -195,7 +219,7 @@ public class ComplaintSheetRowTests
         var ticket = Ticket();
         ticket.AccountEntered = "";
 
-        ComplaintSheetRow.FillMissingIdentifiers(ticket);
+        ComplaintSheetRow.ReconcileIdentifiers(ticket);
 
         Assert.Equal("", ticket.AccountEntered);
     }

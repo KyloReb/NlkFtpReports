@@ -45,6 +45,7 @@ public class TicketDb : IDisposable
             Execute("PRAGMA synchronous=NORMAL;");
             CreateSchema();
             EnsureEvidenceColumns();
+            EnsureDailyNumbers();
         }
     }
 
@@ -215,6 +216,51 @@ public class TicketDb : IDisposable
         using var cmd = _connection.CreateCommand();
         cmd.CommandText = sql;
         cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// One-time correction: renumber every ticket by its local submission day.
+    /// Earlier versions counted UTC-window strings, which mis-bucketed tickets
+    /// written with a +08:00 offset and produced duplicate daily numbers.
+    /// </summary>
+    private void EnsureDailyNumbers()
+    {
+        using (var check = _connection.CreateCommand())
+        {
+            check.CommandText = "SELECT COUNT(1) FROM sqlite_master WHERE Type='table' AND Name='TicketMeta'";
+            if (Convert.ToInt64(check.ExecuteScalar()) == 0)
+                Execute("CREATE TABLE TicketMeta (Key TEXT PRIMARY KEY, Value TEXT NOT NULL)");
+
+            check.CommandText = "SELECT COUNT(1) FROM TicketMeta WHERE Key='DailyNumberV2'";
+            if (Convert.ToInt64(check.ExecuteScalar()) > 0) return;
+        }
+
+        var rows = new List<(long Id, string Submitted)>();
+        using (var cmd = _connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT Id, SubmittedAtUtc FROM Tickets ORDER BY Id";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                rows.Add((reader.GetInt64(0), reader.IsDBNull(1) ? "" : reader.GetString(1)));
+        }
+
+        var counts = new Dictionary<DateTime, int>();
+        foreach (var (id, submitted) in rows)
+        {
+            if (!DateTimeOffset.TryParse(submitted, out var instant)) continue;
+            var day = instant.ToLocalTime().Date;
+            counts.TryGetValue(day, out var number);
+            number++;
+            counts[day] = number;
+
+            using var update = _connection.CreateCommand();
+            update.CommandText = "UPDATE Tickets SET DailyNumber=@N WHERE Id=@Id";
+            Add(update, "@N", number);
+            Add(update, "@Id", id);
+            update.ExecuteNonQuery();
+        }
+
+        Execute("INSERT OR IGNORE INTO TicketMeta (Key, Value) VALUES ('DailyNumberV2','1')");
     }
 
     private bool HasColumn(string table, string column)
@@ -567,9 +613,13 @@ public class TicketDb : IDisposable
             var to = today.AddDays(1).ToUniversalTime();
 
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT COUNT(1) FROM Tickets WHERE SubmittedAtUtc >= @From AND SubmittedAtUtc < @To";
-            Add(cmd, "@From", from.ToString("O"));
-            Add(cmd, "@To", to.ToString("O"));
+            // datetime() parses the stored +08:00 offsets; raw string comparison
+            // against Z-formatted bounds mis-bucketed tickets near midnight.
+            cmd.CommandText = @"SELECT COUNT(1) FROM Tickets
+                                WHERE datetime(SubmittedAtUtc) >= @From
+                                  AND datetime(SubmittedAtUtc) < @To";
+            Add(cmd, "@From", from.ToString("yyyy-MM-dd HH:mm:ss"));
+            Add(cmd, "@To", to.ToString("yyyy-MM-dd HH:mm:ss"));
             return Convert.ToInt32(cmd.ExecuteScalar()) + 1;
         }
     });

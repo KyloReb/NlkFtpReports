@@ -329,5 +329,6 @@
 @if (_ticketDialogOpen)
 {
     <TicketSubmitDialog OnClose="@(() => CloseTicketDialog())"
-                        OnToast="@(message => ShowToast(message, "success"))" />
+                        OnToast="@(message => ShowToast(message, "success"))"
+                        OnSubmitted="@(e => OnTicketsSubmittedAsync())" />
 }

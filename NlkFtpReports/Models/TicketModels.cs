@@ -86,6 +86,7 @@ public class TicketSubmitItem
     public string AccountNo { get; set; } = "";
     public DateTime? Date { get; set; }
     public string TraceNo { get; set; } = "";
+    public string AccountName { get; set; } = "";
     public string? ValidationError { get; set; }
 
     /// <summary>Dialog-only reference text from a pasted complaint; not persisted.</summary>

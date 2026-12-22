@@ -16,6 +16,7 @@ public partial class Dashboard : IDisposable
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private ArchiveWatcherService ArchiveWatcher { get; set; } = null!;
     [Inject] private NavigationManager Nav { get; set; } = null!;
+    [Inject] private TicketService Tickets { get; set; } = null!;
 
     // ── Package list state ──
     private List<RarPackageInfo> _packages = new();
@@ -152,6 +153,21 @@ public partial class Dashboard : IDisposable
     {
         _ticketDialogOpen = false;
         StateHasChanged();
+    }
+
+    private async Task OnTicketsSubmittedAsync()
+    {
+        try
+        {
+            var processed = await Tickets.ProcessPendingAsync();
+            ShowToast(processed > 0
+                ? $"Verified {processed} ticket(s)."
+                : "No tickets needed verification.", "success");
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Verification failed: {ex.Message}", "error");
+        }
     }
 
     public void Dispose()

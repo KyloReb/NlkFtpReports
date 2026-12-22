@@ -206,6 +206,8 @@ public partial class Tickets
     private async Task OnTicketSubmitted()
     {
         await LoadAsync();
+        // Verify immediately after submission so no page reload is needed.
+        await ProcessPendingAsync();
         await SelectAsync(_tickets.FirstOrDefault(), toggle: false);
     }
 
@@ -492,6 +494,7 @@ public partial class Tickets
         if (_editing == null || _editModel == null || _editBusy) return;
         _editBusy = true;
         _editError = null;
+        _submitMessage = null;
         StateHasChanged();
         try
         {
@@ -502,6 +505,7 @@ public partial class Tickets
                 CloseEditDialog();
                 await LoadAsync();
                 await SelectAsync(_tickets.FirstOrDefault(t => t.Id == id), toggle: false);
+                _submitMessage = $"Ticket #{_editNumber} updated.";
             }
         }
         catch (Exception ex)

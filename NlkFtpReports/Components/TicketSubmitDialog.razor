@@ -4,7 +4,7 @@
      tabindex="-1" @onkeydown="OnKeyDown">
     <div class="tk-head">
         <h2>Submit Tickets</h2>
-        <button class="tk-close" @onclick="Cancel" title="Close" aria-label="Close">&#x2715;</button>
+        <button class="tk-close" @onclick="Cancel" disabled="@_busy" title="Close" aria-label="Close">&#x2715;</button>
     </div>
 
     <p class="tk-intro">
@@ -79,6 +79,11 @@
                         </span>
                     </label>
                     <label class="tk-field">
+                        <span class="tk-label">Name</span>
+                        <input type="text" @bind="row.AccountName" @bind:event="oninput"
+                               placeholder="e.g. Cardholder name" />
+                    </label>
+                    <label class="tk-field">
                         <span class="tk-label">Date <em>*</em></span>
                         <input type="date" @bind="row.Date" @bind:format="yyyy-MM-dd" />
                     </label>
@@ -138,10 +143,21 @@
         }
         else
         {
+            @if (_busy)
+            {
+                <div class="tk-loading"><span class="tk-spinner"></span>Verifying @_rows.Count ticket(s)… Please wait.</div>
+            }
             <span class="tk-foot-actions">
                 <button class="tk-btn ghost" @onclick="Cancel" disabled="@_busy">Cancel</button>
                 <button class="tk-btn primary" @onclick="SubmitAsync" disabled="@_busy">
-                    @SubmitLabel
+                    @if (_busy)
+                    {
+                        <span class="tk-spinner"></span><text>@SubmitLabel</text>
+                    }
+                    else
+                    {
+                        @SubmitLabel
+                    }
                 </button>
             </span>
         }
