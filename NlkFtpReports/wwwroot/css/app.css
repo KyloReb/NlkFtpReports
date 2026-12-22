@@ -11,6 +11,7 @@
   --text-secondary: #8888a0;
   --text-muted: #9494ae;
   --accent: #f0d060;
+  --accent-ink: #f0d060;
   --accent-glow: rgba(240, 208, 96, 0.15);
   --accent-gradient: linear-gradient(135deg, #f0d060, #d4a843);
   --success: #5a9a4a;
@@ -43,6 +44,7 @@
   --text-secondary: #555570;
   --text-muted: #5f5f79;
   --accent: #c8962e;
+  --accent-ink: #8c5418;
   --accent-glow: rgba(200, 150, 46, 0.12);
   --accent-gradient: linear-gradient(135deg, #c8962e, #a07820);
   --success: #356d28;
@@ -2335,7 +2337,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 }
 
 .tk-norm code {
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 0.62rem;
 }
 
@@ -2643,7 +2645,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-day-caret {
   display: inline-block;
   width: 18px;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .tk-day-label {
@@ -2682,7 +2684,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-sort:hover { color: var(--accent) !important; }
 
 .tk-badge.bank {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: var(--border-accent);
 }
 
@@ -2779,7 +2781,7 @@ span.ln.evidence-hit {
   padding: 1px 5px;
   border-radius: 4px;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  color: var(--accent);
+  color: var(--accent-ink);
   background: var(--accent-glow);
 }
 
