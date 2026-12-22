@@ -2611,9 +2611,9 @@ span.ln.evidence-hit {
 .tk-evidence-summary .tk-review-note { margin-top: 8px; }
 
 .tk-detail-sections {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border-subtle);
@@ -2625,6 +2625,17 @@ span.ln.evidence-hit {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
+}
+
+.tk-detail-overview {
+  padding: 4px 10px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.tk-detail-overview .tk-detail-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 6px 16px;
 }
 
 .tk-detail-section-title {

@@ -167,7 +167,7 @@ Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `f
 - Highlighting: `mark.fmc-line`, `mark.fmc-active`, `mark.fmc-match`, `span.ln.evidence-hit`.
 - Quick links: `.ql-wrap`, `.ql-button`, `.ql-popover`, `.ql-backdrop`, `.ql-item`, `.ql-action`.
 - Ticket dialog: `.tk-backdrop`, `.tk-dialog`, `.tk-grid`, `.tk-field`, `.tk-norm`, `.tk-results`, `.tk-btn`.
-- Tickets page: `.tk-page`, `.tk-filters`, `.tk-table`, `.tk-badge`, `.tk-evidence`, `.tk-proof`, `.tk-matched`, `.tk-hash`; grouped detail strip `.tk-detail-sections`, `.tk-detail-section`, `.tk-detail-tiles`, `.tk-detail-tile`, `.tk-detail-label`, `.tk-detail-value`, `.tk-key`; review severity `.tk-review-note.tk-warn/.tk-ok/.tk-error`.
+- Tickets page: `.tk-page`, `.tk-filters`, `.tk-table`, `.tk-badge`, `.tk-evidence`, `.tk-proof`, `.tk-matched`, `.tk-hash`; detail strip `.tk-detail-sections`, `.tk-detail-section`, compact `.tk-detail-overview`, `.tk-detail-tiles`, `.tk-detail-tile`, `.tk-detail-label`, `.tk-detail-value`, `.tk-key`; review severity `.tk-review-note.tk-warn/.tk-ok/.tk-error`.
 
 ---
 

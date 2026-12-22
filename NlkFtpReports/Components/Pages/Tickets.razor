@@ -136,8 +136,7 @@
                 </div>
             }
             <div class="tk-detail-sections">
-                <section class="tk-detail-section">
-                    <h3 class="tk-detail-section-title">Complaint</h3>
+                <section class="tk-detail-section tk-detail-overview">
                     <div class="tk-detail-tiles">
                         <div class="tk-detail-tile">
                             <span class="tk-detail-label">Cardholder</span>
@@ -154,18 +153,9 @@
                             <span class="tk-detail-label">Transaction date</span>
                             <span class="tk-detail-value">@_selected.TransactionDate.ToString("MM/dd/yyyy")</span>
                         </div>
-                    </div>
-                </section>
-                <section class="tk-detail-section">
-                    <h3 class="tk-detail-section-title">Bank</h3>
-                    <div class="tk-detail-tiles">
                         <div class="tk-detail-tile">
-                            <span class="tk-detail-label">Mnemonic</span>
-                            <span class="tk-detail-value">@BankMnemonic(_selected)</span>
-                        </div>
-                        <div class="tk-detail-tile">
-                            <span class="tk-detail-label">Issuing bank</span>
-                            <span class="tk-detail-value">@BankFullName(_selected)</span>
+                            <span class="tk-detail-label">Bank</span>
+                            <span class="tk-detail-value">@BankMnemonic(_selected) · @BankFullName(_selected)</span>
                         </div>
                     </div>
                 </section>
