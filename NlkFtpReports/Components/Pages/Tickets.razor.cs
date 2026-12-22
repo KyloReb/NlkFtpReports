@@ -315,6 +315,25 @@ public partial class Tickets
             ? row
             : null;
 
+    private static string FormattedAmount(decimal amount) =>
+        amount.ToString("#,##0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string ReviewNoteClass(TicketRecord t) => t.ReviewReason switch
+    {
+        "AccountBased" or "MaskedCard" or "TraceMismatch" or "AccountConflict"
+            or "AccountCandidate" or "Duplicate" => "warn",
+        "Validation" or "VerificationError" or "NotFound" or "CardNotFound" => "error",
+        _ => t.Status == TicketStatus.Verified ? "ok" : "info"
+    };
+
+    private static string ReviewNoteIcon(TicketRecord t) => ReviewNoteClass(t) switch
+    {
+        "warn" => "!",
+        "error" => "✕",
+        "ok" => "✓",
+        _ => "i"
+    };
+
     private static string ReviewNote(TicketRecord t) => t.ReviewReason switch
     {
         "Pending" => "Queued for verification. It will be processed automatically when this page opens.",

@@ -130,27 +130,66 @@
             </div>
             @if (!string.IsNullOrWhiteSpace(_selected.ReviewReason))
             {
-                <div class="tk-review-note">@ReviewNote(_selected)</div>
+                <div class="tk-review-note @ReviewNoteClass(_selected)">
+                    <span class="tk-review-icon">@ReviewNoteIcon(_selected)</span>
+                    <span>@ReviewNote(_selected)</span>
+                </div>
             }
-            <div class="tk-detail-grid">
-                <div><span>Name</span><strong>@(string.IsNullOrWhiteSpace(_selected.AccountName) ? "—" : _selected.AccountName)</strong></div>
-                <div><span>Bank</span><strong>@BankFullName(_selected)</strong></div>
-                @if (SelectedRow != null)
-                {
-                    <div><span>Date/Time</span><strong>@SelectedRow.Date.ToString("MM/dd/yyyy") @SelectedRow.Time</strong></div>
-                    <div><span>Seq No</span><strong>@SelectedRow.Seq</strong></div>
-                    <div><span>Trace No</span><strong>@SelectedRow.Trace</strong></div>
-                    <div><span>ATM Trace</span><strong>@SelectedRow.Atm</strong></div>
-                    <div><span>Tran Code</span><strong>@SelectedRow.Code</strong></div>
-                    <div><span>Account Number</span><strong>@SelectedRow.Account</strong></div>
-                    <div><span>Card Number</span><strong>@SelectedRow.Card</strong></div>
-                    <div><span>Tran Amount</span><strong>@SelectedRow.Amount</strong></div>
-                    <div><span>Tran Fee</span><strong>@SelectedRow.Fee</strong></div>
-                }
-                else
-                {
-                    <div><span>Matched row</span><strong>—</strong></div>
-                }
+            <div class="tk-detail-sections">
+                <section class="tk-detail-section">
+                    <h3 class="tk-detail-section-title">Complaint</h3>
+                    <div class="tk-detail-tiles">
+                        <div class="tk-detail-tile">
+                            <span class="tk-detail-label">Cardholder</span>
+                            <span class="tk-detail-value">@(string.IsNullOrWhiteSpace(_selected.AccountName) ? "Not provided" : _selected.AccountName)</span>
+                        </div>
+                        @if (_selected.Amount.HasValue)
+                        {
+                            <div class="tk-detail-tile">
+                                <span class="tk-detail-label">Submitted amount</span>
+                                <span class="tk-detail-value tk-key">@FormattedAmount(_selected.Amount.Value)</span>
+                            </div>
+                        }
+                        <div class="tk-detail-tile">
+                            <span class="tk-detail-label">Transaction date</span>
+                            <span class="tk-detail-value">@_selected.TransactionDate.ToString("MM/dd/yyyy")</span>
+                        </div>
+                    </div>
+                </section>
+                <section class="tk-detail-section">
+                    <h3 class="tk-detail-section-title">Bank</h3>
+                    <div class="tk-detail-tiles">
+                        <div class="tk-detail-tile">
+                            <span class="tk-detail-label">Mnemonic</span>
+                            <span class="tk-detail-value">@BankMnemonic(_selected)</span>
+                        </div>
+                        <div class="tk-detail-tile">
+                            <span class="tk-detail-label">Issuing bank</span>
+                            <span class="tk-detail-value">@BankFullName(_selected)</span>
+                        </div>
+                    </div>
+                </section>
+                <section class="tk-detail-section">
+                    <h3 class="tk-detail-section-title">Matched row</h3>
+                    @if (SelectedRow != null)
+                    {
+                        <div class="tk-detail-tiles">
+                            <div class="tk-detail-tile"><span class="tk-detail-label">Date / Time</span><span class="tk-detail-value">@SelectedRow.Date.ToString("MM/dd/yyyy") @SelectedRow.Time</span></div>
+                            <div class="tk-detail-tile"><span class="tk-detail-label">Seq no</span><span class="tk-detail-value">@SelectedRow.Seq</span></div>
+                            <div class="tk-detail-tile"><span class="tk-detail-label">Trace no</span><span class="tk-detail-value">@SelectedRow.Trace</span></div>
+                            <div class="tk-detail-tile"><span class="tk-detail-label">ATM trace</span><span class="tk-detail-value">@SelectedRow.Atm</span></div>
+                            <div class="tk-detail-tile"><span class="tk-detail-label">Tran code</span><span class="tk-detail-value">@SelectedRow.Code</span></div>
+                            <div class="tk-detail-tile"><span class="tk-detail-label">Account number</span><span class="tk-detail-value tk-key">@SelectedRow.Account</span></div>
+                            <div class="tk-detail-tile"><span class="tk-detail-label">Card number</span><span class="tk-detail-value tk-key">@SelectedRow.Card</span></div>
+                            <div class="tk-detail-tile"><span class="tk-detail-label">Tran amount</span><span class="tk-detail-value tk-key">@SelectedRow.Amount</span></div>
+                            <div class="tk-detail-tile"><span class="tk-detail-label">Tran fee</span><span class="tk-detail-value">@SelectedRow.Fee</span></div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="tk-detail-empty">No matched transaction line was found.</div>
+                    }
+                </section>
             </div>
             <div class="tk-evidence-actions">
                 <button class="tk-btn ghost" @onclick="() => _showContext = !_showContext">
