@@ -15,7 +15,7 @@
 
     Hotkeys: Ctrl+Alt+D/C/A/T copy Date/Card/Account/Trace;
              Ctrl+Alt+Left/Right step Prev/Next;
-             Ctrl+Alt+S capture the foreground BSS window (Payable or Reversal);
+             Ctrl+Alt+S capture the full primary screen (Payable or Reversal);
              Ctrl+Alt+P toggle the processed flag for the current ticket.
 #>
 param(
@@ -261,10 +261,6 @@ namespace BssCompareOverlay
 
         [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Rect { public int Left, Top, Right, Bottom; }
         private const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002;
         private const int WM_HOTKEY = 0x0312;
 
@@ -798,21 +794,14 @@ namespace BssCompareOverlay
             Bitmap bitmap = null;
             try
             {
-                // Hide briefly so the BSS browser becomes the foreground window.
+                // Hide briefly and capture the full primary screen, not just the window rect.
                 Hide();
                 Application.DoEvents();
                 Thread.Sleep(250);
-                var hwnd = GetForegroundWindow();
-                Rect rect;
-                if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out rect))
-                    throw new InvalidOperationException("No foreground window to capture.");
-                var width = rect.Right - rect.Left;
-                var height = rect.Bottom - rect.Top;
-                if (width <= 0 || height <= 0)
-                    throw new InvalidOperationException("Foreground window has no visible bounds.");
-                bitmap = new Bitmap(width, height);
+                var bounds = Screen.PrimaryScreen.Bounds;
+                bitmap = new Bitmap(bounds.Width, bounds.Height);
                 using (var g = Graphics.FromImage(bitmap))
-                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, new Size(width, height));
+                    g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
             }
             catch (Exception ex)
             {
