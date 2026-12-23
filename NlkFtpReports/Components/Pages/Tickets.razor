@@ -159,23 +159,25 @@
                                 <td colspan="12">
                                     <div class="tk-detail-content" role="region" aria-label="@("Ticket #" + _selectedNumber + " details")">
         <div class="tk-evidence-summary">
-            <div>
-                <strong>Ticket #@_selectedNumber</strong>
-                <span class="tk-evidence-sub">
-                    @_selected.MatchBasis · @_selected.Confidence · @_selected.Status
-                    @if (_selected.VerifiedAtUtc.HasValue)
-                    {
-                        <text> · verified @_selected.VerifiedAtUtc.Value.ToLocalTime().ToString("MM/dd/yyyy HH:mm:ss")</text>
-                    }
-                </span>
-            </div>
-            @if (!string.IsNullOrWhiteSpace(_selected.ReviewReason))
-            {
-                <div class="tk-review-note @ReviewNoteClass(_selected)">
-                    <span class="tk-review-icon">@ReviewNoteIcon(_selected)</span>
-                    <span>@ReviewNote(_selected)</span>
+            <div class="tk-evidence-title-row">
+                <div>
+                    <strong>Ticket #@_selectedNumber</strong>
+                    <span class="tk-evidence-sub">
+                        @_selected.MatchBasis · @_selected.Confidence · @_selected.Status
+                        @if (_selected.VerifiedAtUtc.HasValue)
+                        {
+                            <text> · verified @_selected.VerifiedAtUtc.Value.ToLocalTime().ToString("MM/dd/yyyy HH:mm:ss")</text>
+                        }
+                    </span>
                 </div>
-            }
+                @if (!string.IsNullOrWhiteSpace(_selected.ReviewReason))
+                {
+                    <div class="tk-review-note @ReviewNoteClass(_selected)">
+                        <span class="tk-review-icon">@ReviewNoteIcon(_selected)</span>
+                        <span>@ReviewNote(_selected)</span>
+                    </div>
+                }
+            </div>
             <div class="tk-detail-sections">
                 <section class="tk-detail-section tk-detail-overview">
                     <div class="tk-detail-tiles">

@@ -2786,7 +2786,18 @@ span.ln.evidence-hit {
   font-size: 0.72rem;
 }
 
-.tk-evidence-summary .tk-review-note { margin-top: 8px; }
+.tk-evidence-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tk-evidence-title-row .tk-review-note {
+  margin-top: 0;
+  padding: 4px 8px;
+  flex-shrink: 0;
+}
 
 .tk-detail-sections {
   display: flex;
