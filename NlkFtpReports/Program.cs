@@ -91,7 +91,7 @@ app.MapDiagnostics();
 app.MapGet("/api/bss-compare", async (HttpRequest request, BssCompareState state, TicketService tickets) =>
 {
     var all = await tickets.ListAsync();
-    var remaining = BssCompareQueue.Remaining(all);
+    var remaining = BssCompareQueue.Remaining(all, state.ShowNotFound);
 
     var step = request.Query["step"].ToString();
     var hasTicket = long.TryParse(request.Query["ticket"], out var id) && id > 0;
@@ -114,8 +114,8 @@ app.MapGet("/api/bss-compare", async (HttpRequest request, BssCompareState state
 
     if (string.Equals(request.Query["format"], "text", StringComparison.OrdinalIgnoreCase))
     {
-        var text = $"{snapshot.TicketId}|{snapshot.DailyNumber}|{snapshot.Status}|{snapshot.UpdatedAtUtc.Ticks}|{pos}|{remaining.Count}|{snapshot.Remarks}|{(snapshot.Processed ? "1" : "0")}\n" +
-                   $"{snapshot.Date}\n{snapshot.Card}\n{snapshot.Account}\n{snapshot.Trace}\n";
+        var text = $"{snapshot.TicketId}|{snapshot.DailyNumber}|{snapshot.Status}|{snapshot.UpdatedAtUtc.Ticks}|{pos}|{remaining.Count}|{snapshot.Remarks}|{(snapshot.Processed ? "1" : "0")}|{(state.ShowNotFound ? "1" : "0")}\n" +
+                   $"{snapshot.Date}\n{snapshot.Card}\n{snapshot.Account}\n{snapshot.Trace}\n{snapshot.Amount}\n";
         return Results.Text(text, "text/plain");
     }
 
@@ -163,10 +163,23 @@ app.MapPost("/api/bss-compare/processed", async (HttpRequest request, TicketServ
     return Results.Json(new { ok, processed = body.Processed });
 });
 
+app.MapPost("/api/bss-compare/show-not-found", async (HttpRequest request, BssCompareState state) =>
+{
+    BssShowNotFoundRequest? body;
+    try { body = await request.ReadFromJsonAsync<BssShowNotFoundRequest>(); }
+    catch { return Results.BadRequest(new { ok = false, message = "Invalid JSON." }); }
+
+    if (body == null) return Results.BadRequest(new { ok = false, message = "Body is required." });
+
+    var show = state.SetShowNotFound(body.ShowNotFound);
+    return Results.Json(new { ok = true, showNotFound = show });
+});
+
 app.Run();
 
 sealed record BssClassificationRequest(long TicketId, string Classification, decimal? BssAmount, string? BssTrace);
 sealed record BssProcessedRequest(long TicketId, bool Processed);
+sealed record BssShowNotFoundRequest(bool ShowNotFound);
 
 /// <summary>
 /// Strongly-typed settings from appsettings.json section "NlkFtpSettings".

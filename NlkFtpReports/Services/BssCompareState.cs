@@ -13,7 +13,8 @@ public sealed record BssCompareSnapshot(
     string Trace,
     DateTime UpdatedAtUtc,
     string Remarks = "",
-    bool Processed = false);
+    bool Processed = false,
+    string Amount = "");
 
 /// <summary>
 /// Holds the lookup values for the ticket currently selected in the UI so a
@@ -23,10 +24,27 @@ public sealed class BssCompareState
 {
     private readonly object _gate = new();
     private BssCompareSnapshot? _current;
+    private bool _showNotFound;
 
     public BssCompareSnapshot? Current
     {
         get { lock (_gate) return _current; }
+    }
+
+    /// <summary>When set, Not found tickets join the overlay rotation and navbar count.</summary>
+    public bool ShowNotFound
+    {
+        get { lock (_gate) return _showNotFound; }
+    }
+
+    /// <summary>Raised when the Show not found preference changes.</summary>
+    public static event Action<bool>? ShowNotFoundChanged;
+
+    public bool SetShowNotFound(bool show)
+    {
+        lock (_gate) _showNotFound = show;
+        ShowNotFoundChanged?.Invoke(show);
+        return show;
     }
 
     public BssCompareSnapshot Set(TicketRecord? ticket, TransactionRow? matchedRow)
@@ -42,7 +60,8 @@ public sealed class BssCompareState
             fields.Trace,
             DateTime.UtcNow,
             ticket?.Remarks ?? "",
-            ticket?.BssProcessed ?? false);
+            ticket?.BssProcessed ?? false,
+            fields.Amount);
 
         lock (_gate) _current = snapshot;
         return snapshot;

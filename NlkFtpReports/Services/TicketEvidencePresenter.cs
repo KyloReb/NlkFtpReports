@@ -86,11 +86,11 @@ public static class TicketEvidencePresenter
 
     /// <summary>
     /// Values needed to compare a ticket in the BSS Dispute Inquiry form:
-    /// Date (MM/dd/yyyy), full unmasked card, account and trace. Read from the
-    /// resolved matched row first, falling back to entered fields so tickets
-    /// with no match still produce usable lookup values.
+    /// Date (MM/dd/yyyy), full unmasked card, account, trace and amount. Read
+    /// from the resolved matched row first, falling back to entered fields so
+    /// tickets with no match still produce usable lookup values.
     /// </summary>
-    public static (string Date, string Card, string Account, string Trace) BssFields(
+    public static (string Date, string Card, string Account, string Trace, string Amount) BssFields(
         TicketRecord? ticket, TransactionRow? matchedRow)
     {
         var date = matchedRow != null && matchedRow.Date != default
@@ -99,12 +99,16 @@ public static class TicketEvidencePresenter
         var dateText = date != default
             ? date.ToString("MM/dd/yyyy", System.Globalization.CultureInfo.InvariantCulture)
             : "";
+        var amount = ticket?.Amount ??
+            (matchedRow != null ? BssClassification.ParseAmount(matchedRow.Amount) : null);
+        var amountText = amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
         return (
             dateText,
             FirstUnmasked(matchedRow?.Card, ticket?.CardEntered),
             FirstNonBlank(matchedRow?.Account, ticket?.AccountEntered),
-            FirstNonBlank(matchedRow?.Trace, ticket?.TraceEntered));
+            FirstNonBlank(matchedRow?.Trace, ticket?.TraceEntered),
+            amountText);
     }
 
     private static string FirstUnmasked(params string?[] values)

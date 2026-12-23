@@ -51,6 +51,13 @@
                     aria-label="Copy Trace No" disabled="@IsEmpty(Fields.Trace)"
                     @onclick="() => CopyAsync('t', Fields.Trace)">@CopyLabel('t')</button>
         </div>
+        <div class="tk-bss-field">
+            <span class="tk-bss-label">Amount</span>
+            <code class="tk-bss-value">@Display(Fields.Amount)</code>
+            <button type="button" class="tk-bss-copy" title="Copy Amount"
+                    aria-label="Copy Amount" disabled="@IsEmpty(Fields.Amount)"
+                    @onclick="() => CopyAsync('a', Fields.Amount)">@CopyLabel('a')</button>
+        </div>
     </div>
 </div>
 
@@ -63,7 +70,7 @@
     private char? _copied;
     private string? _overlayMessage;
 
-    private (string Date, string Card, string Account, string Trace) Fields =>
+    private (string Date, string Card, string Account, string Trace, string Amount) Fields =>
         TicketEvidencePresenter.BssFields(Ticket, MatchedRow);
 
     private static string Display(string value) => string.IsNullOrEmpty(value) ? "—" : value;

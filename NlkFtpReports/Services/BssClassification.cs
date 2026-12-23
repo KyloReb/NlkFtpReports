@@ -27,12 +27,12 @@ public static class BssClassification
 
         if (string.Equals(kind, "Payable", StringComparison.OrdinalIgnoreCase))
         {
-            if (datrAmount == null)
-                return new(false, "", "No matched DATR amount; cannot confirm Payable.");
-            if (datrAmount.Value != 0m)
-                return new(false, "", $"DATR amount is {datrRow!.Amount}, not 0; Payable requires a zero DATR amount.");
             if (!bssAmount.HasValue || bssAmount.Value <= 0m)
                 return new(false, "", "Enter the BSS amount (> 0) before marking Payable.");
+            if (datrAmount == null)
+                return new(true, "Payable", "Payable — no report match; BSS has an amount.");
+            if (datrAmount.Value != 0m)
+                return new(false, "", $"DATR amount is {datrRow!.Amount}, not 0; Payable requires a zero DATR amount.");
             return new(true, "Payable", "Payable — DATR amount is 0 and BSS has an amount.");
         }
 

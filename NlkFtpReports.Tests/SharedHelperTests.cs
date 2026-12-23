@@ -273,7 +273,23 @@ public class BssFieldsTests
     public void MissingValuesReturnEmptyStrings()
     {
         var fields = TicketEvidencePresenter.BssFields(new TicketRecord(), null);
-        Assert.Equal(("", "", "", ""), fields);
+        Assert.Equal(("", "", "", "", ""), fields);
+    }
+
+    [Fact]
+    public void AmountUsesTicketAmountWhenNoMatchedRow()
+    {
+        var ticket = new TicketRecord { Amount = 4218m };
+        var fields = TicketEvidencePresenter.BssFields(ticket, null);
+        Assert.Equal("4218.00", fields.Amount);
+    }
+
+    [Fact]
+    public void AmountUsesParsedRowWhenTicketAmountIsBlank()
+    {
+        Assert.True(TransactionRowParser.TryParse(DatrLine, out var row));
+        var fields = TicketEvidencePresenter.BssFields(new TicketRecord(), row);
+        Assert.Equal("0.00", fields.Amount);
     }
 }
 
@@ -302,6 +318,7 @@ public class BssCompareStateTests
         Assert.Equal("4162960188571872", snapshot.Card);
         Assert.Equal("109651139417", snapshot.Account);
         Assert.Equal("018940", snapshot.Trace);
+        Assert.Equal("0.00", snapshot.Amount);
         Assert.Same(snapshot, state.Current);
     }
 }
@@ -348,5 +365,21 @@ public class BssClassificationTests
         Assert.True(TransactionRowParser.TryParse(DebitDatr, out var row));
         Assert.False(BssClassification.Evaluate("Successful", row, 4000m, "120488").Ok);
         Assert.False(BssClassification.Evaluate("Successful", row, 4218m, "999999").Ok);
+    }
+
+    [Fact]
+    public void PayableWithoutDatrRowRequiresBssAmount()
+    {
+        var result = BssClassification.Evaluate("Payable", null, 9210m, null);
+        Assert.True(result.Ok);
+        Assert.Equal("Payable", result.Remarks);
+        Assert.False(BssClassification.Evaluate("Payable", null, null, null).Ok);
+        Assert.False(BssClassification.Evaluate("Payable", null, 0m, null).Ok);
+    }
+
+    [Fact]
+    public void SuccessfulWithoutDatrRowIsRejected()
+    {
+        Assert.False(BssClassification.Evaluate("Successful", null, 4218m, "120488").Ok);
     }
 }
