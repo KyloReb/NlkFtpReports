@@ -245,6 +245,7 @@ namespace BssCompareOverlay
         private readonly Label _head, _conn, _status, _dirtyLabel;
         private readonly TextBox _bssAmount, _bssTrace;
         private readonly Button _processedBtn, _showNotFoundBtn, _prevBtn, _nextBtn;
+        private readonly Button[] _actionBtns;
         private readonly ToolTip _tips = new ToolTip();
         private System.Threading.Timer _poll;
         private string _last = "";
@@ -398,6 +399,7 @@ namespace BssCompareOverlay
             shot.Click += (s, e) => CaptureScreenshot();
             _processedBtn = MakeButton("Mark processed", 12, 320, 346, 26, tab++);
             _processedBtn.Click += (s, e) => ToggleProcessed();
+            _actionBtns = new[] { payable, successful, reversal, shot };
             Controls.Add(payable); Controls.Add(successful); Controls.Add(reversal);
             Controls.Add(shot); Controls.Add(_processedBtn);
 
@@ -504,10 +506,13 @@ namespace BssCompareOverlay
             }
         }
 
-        public void Step(int delta)
+        public void Step(int delta, bool force = false)
         {
-            if (delta < 0 && !_prevBtn.Enabled) return;
-            if (delta > 0 && !_nextBtn.Enabled) return;
+            if (!force)
+            {
+                if (delta < 0 && !_prevBtn.Enabled) return;
+                if (delta > 0 && !_nextBtn.Enabled) return;
+            }
             var url = _url + (_url.Contains("?") ? "&" : "?") + "step=" + delta;
             try
             {
@@ -558,36 +563,72 @@ namespace BssCompareOverlay
                 }
                 SetEnabled(_prevBtn, total > 0 && (pos == 0 || pos > 1));
                 SetEnabled(_nextBtn, total > 0 && (pos == 0 || pos < total));
-                if (ticketChanged)
-                {
-                    _bssAmount.Clear();
-                    _bssTrace.Clear();
-                }
                 if (total == 0)
-                    _head.Text = "BSS Compare - All processed (0 of 0)";
-                else if (meta[0] != "0" && pos > 0)
-                    _head.Text = "Ticket #" + meta[1] + " - " + meta[2] + " (" + pos + " of " + total + ")";
-                else if (meta[0] != "0")
-                    _head.Text = "Ticket #" + meta[1] + " - " + meta[2] + " (processed)";
-                else
-                    _head.Text = "BSS Compare - no selected ticket";
-
-                if (ticketChanged || !_fieldsDirty)
                 {
-                    _applying = true;
-                    int count = Math.Min(5, lines.Length - 1);
-                    for (int i = 0; i < count; i++)
+                    _head.Text = "BSS Compare - All processed (0 of 0)";
+                    SetQueueEmpty(true);
+                }
+                else
+                {
+                    SetQueueEmpty(false);
+                    if (meta[0] != "0" && pos > 0)
+                        _head.Text = "Ticket #" + meta[1] + " - " + meta[2] + " (" + pos + " of " + total + ")";
+                    else if (meta[0] != "0")
+                        _head.Text = "Ticket #" + meta[1] + " - " + meta[2] + " (processed)";
+                    else
+                        _head.Text = "BSS Compare - no selected ticket";
+
+                    if (ticketChanged)
                     {
-                        _data[i] = lines[i + 1].Trim();
-                        _values[i].Text = _data[i];
+                        _bssAmount.Clear();
+                        _bssTrace.Clear();
                     }
-                    _applying = false;
-                    _fieldsDirty = false;
-                    _dirtyLabel.Visible = false;
+                    if (ticketChanged || !_fieldsDirty)
+                    {
+                        _applying = true;
+                        int count = Math.Min(5, lines.Length - 1);
+                        for (int i = 0; i < count; i++)
+                        {
+                            _data[i] = lines[i + 1].Trim();
+                            _values[i].Text = _data[i];
+                        }
+                        _applying = false;
+                        _fieldsDirty = false;
+                        _dirtyLabel.Visible = false;
+                    }
                 }
             }
             _conn.Text = "Connected - live";
             _conn.ForeColor = Success;
+        }
+
+        private void SetQueueEmpty(bool empty)
+        {
+            for (int i = 0; i < 5; i++)
+                _values[i].ReadOnly = empty || i == 4;
+            _bssAmount.ReadOnly = empty;
+            _bssTrace.ReadOnly = empty;
+            foreach (var btn in _buttons) SetEnabled(btn, !empty);
+            foreach (var btn in _actionBtns) SetEnabled(btn, !empty);
+            SetEnabled(_processedBtn, !empty);
+            if (!empty) return;
+
+            _applying = true;
+            for (int i = 0; i < 5; i++)
+            {
+                _data[i] = "";
+                _values[i].Text = "";
+            }
+            _applying = false;
+            _bssAmount.Clear();
+            _bssTrace.Clear();
+            _remarks = "";
+            _reversal = false;
+            _processed = false;
+            _fieldsDirty = false;
+            _ticketId = 0;
+            _dirtyLabel.Visible = false;
+            _status.Text = "All tickets processed - no lookup values.";
         }
 
         private void Classify(string kind)
@@ -688,8 +729,8 @@ namespace BssCompareOverlay
                     reader.ReadToEnd();
                 if (desired)
                 {
-                    // Advance to the next unprocessed ticket now that this one is done.
-                    Step(1);
+                    // Force a refresh even when this was the last ticket in the queue.
+                    Step(1, true);
                     Ui(() => SetStatus("Marked processed."));
                 }
                 else
