@@ -26,12 +26,13 @@ Reports arrive via FTP/SFTP and are organized by month; the operator's Downloads
 
 ## Capabilities and Constraints
 
-- Blazor Interactive Server, .NET 9. Main project `NlkFtpReports/NlkFtpReports.csproj`; test project `NlkFtpReports.Tests` (85 xUnit tests).
+- Blazor Interactive Server, .NET 9. Main project `NlkFtpReports/NlkFtpReports.csproj`; test project `NlkFtpReports.Tests` (124 xUnit tests).
 - LAN-only, no authentication, bound to `0.0.0.0:5080`.
 - Archive listing via `UnRAR.exe l`, streamed text preview via `UnRAR.exe p`, cached per archive; tabs, split view, virtualized 160-line preview window and debounced search.
 - Find with regex flags (case, whole word, regex), BIN lookup from a local CSV, ±2 context lines, source-line highlighting.
 - Ticket submission by card (preferred) or account, with optional name, amount, date and trace, or by pasted complaint blocks. Verification searches reports near the transaction date, prioritizes configured auto-open patterns, and corrects wrong/masked identifiers from the most complete unmasked evidence row.
-- `/tickets`: verify on open and immediately after submission; sort by any column, collapsible day groups, date filters by submitted or transaction date, inline detail with all parsed fields and evidence cards, edit, reprocess, delete, CSV export, navbar unprocessed ticket count.
+- `/tickets`: verify on open and immediately after submission; sort by any column including Amount, collapsible day groups, date filters by submitted or transaction date, inline detail with all parsed fields and evidence cards, compare strip with Amount copy, edit, reprocess, delete, CSV export, hide processed by default, shared Show not found toggle, navbar unprocessed ticket count.
+- BSS compare overlay shows Date/Card/Account/Trace/Amount; on `NotFound` tickets the operator edits the lookup fields and enters the BSS amount to mark Payable, which saves those fields and the amount back to the ticket and completes its complaint-sheet row.
 - Complaint-sheet export: one row per ticket at most once (`SheetSent`, `SheetRow`, `SheetYear`), failures stay unsent and retry; first write at row 283 in the 2026 workbook, clean-slate header+1 in later years; year follows `TransactionDate.Year`; app writes columns A–J (B = merchant name, I = `REVERSAL` or BSS classification or `pending`/`not found`), leaves K–N (Advised Bank, Tag BSS, Approved, Remarks) blank.
 - Sending is disabled unless `NLK_COMPLAINT_SHEET_URL` is set; a `setx /M` change does not affect a running shell, so the variable must be injected into the app process. The URL must never be committed.
 - SQLite at `<app>/Data/tickets.db` with WAL journaling and idempotent migrations. Stop the app before publishing; DLL/DB are locked while it runs.
