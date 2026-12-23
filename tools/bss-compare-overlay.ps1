@@ -231,16 +231,20 @@ namespace BssCompareOverlay
         private const string ScreenshotDir = @"C:\Users\Administrator\Desktop\POSDWD";
         private readonly string _url;
         private readonly string _baseUrl;
-        private readonly Label[] _values = new Label[4];
-        private readonly Button[] _buttons = new Button[4];
-        private readonly string[] _data = new string[4];
+        private readonly TextBox[] _values = new TextBox[5];
+        private readonly Button[] _buttons = new Button[5];
+        private readonly string[] _data = new string[5];
         private readonly Label _head, _conn, _status;
         private readonly TextBox _bssAmount, _bssTrace;
         private readonly Button _processedBtn;
+        private readonly Button _showNotFoundBtn;
         private System.Threading.Timer _poll;
         private string _last = "";
         private string _remarks = "";
         private bool _processed;
+        private bool _showNotFound;
+        private bool _fieldsDirty;
+        private bool _applying;
         private long _ticketId;
         private int _copied = -1;
 
@@ -264,7 +268,7 @@ namespace BssCompareOverlay
             StartPosition = FormStartPosition.Manual;
             var area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(Math.Max(area.Left, area.Right - 390), area.Top + 36);
-            ClientSize = new Size(370, 332);
+            ClientSize = new Size(370, 340);
             BackColor = Color.FromArgb(11, 11, 18);
             ForeColor = Color.FromArgb(232, 232, 240);
             Font = new Font("Consolas", 9.5F);
@@ -285,25 +289,27 @@ namespace BssCompareOverlay
             };
             Controls.Add(_conn);
 
-            string[] labels = { "Date (From/To)", "Card", "Account", "Trace" };
-            for (int i = 0; i < 4; i++)
+            string[] labels = { "Date (From/To)", "Card", "Account", "Trace", "Amount" };
+            for (int i = 0; i < 5; i++)
             {
-                int y = 54 + i * 40;
+                int y = 50 + i * 34;
                 var lab = new Label {
                     Location = new Point(12, y + 4), Size = new Size(96, 18),
                     ForeColor = Color.FromArgb(148, 148, 174),
                     Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                     Text = labels[i]
                 };
-                var val = new Label {
-                    Location = new Point(112, y + 2), Size = new Size(190, 22),
+                var val = new TextBox {
+                    Location = new Point(112, y), Size = new Size(190, 22),
                     BackColor = Color.FromArgb(26, 26, 46),
                     ForeColor = Color.FromArgb(232, 232, 240),
-                    Padding = new Padding(4, 2, 0, 0),
-                    Text = "-"
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Font = new Font("Consolas", 9F),
+                    Text = "-",
+                    ReadOnly = i == 4
                 };
                 var btn = new Button {
-                    Location = new Point(306, y), Size = new Size(52, 26),
+                    Location = new Point(306, y), Size = new Size(52, 22),
                     FlatStyle = FlatStyle.Flat,
                     BackColor = Color.FromArgb(26, 26, 46),
                     ForeColor = Color.FromArgb(240, 208, 96),
@@ -311,38 +317,45 @@ namespace BssCompareOverlay
                     Text = "Copy"
                 };
                 int idx = i;
+                val.TextChanged += (s, e) => {
+                    if (_applying) return;
+                    _fieldsDirty = true;
+                    _data[idx] = _values[idx].Text == "-" ? "" : _values[idx].Text.Trim();
+                };
                 btn.Click += (s, e) => CopyField(idx);
                 _values[i] = val;
                 _buttons[i] = btn;
                 Controls.Add(lab); Controls.Add(val); Controls.Add(btn);
             }
 
-            var prev = MakeButton("< Prev", 12, 206, 64, 22);
+            var prev = MakeButton("< Prev", 12, 212, 64, 22);
             prev.Click += (s, e) => Step(-1);
-            var next = MakeButton("Next >", 294, 206, 64, 22);
+            _showNotFoundBtn = MakeButton("Show not found", 82, 212, 206, 22);
+            _showNotFoundBtn.Click += (s, e) => ToggleShowNotFound(!_showNotFound);
+            var next = MakeButton("Next >", 294, 212, 64, 22);
             next.Click += (s, e) => Step(1);
-            Controls.Add(prev); Controls.Add(next);
+            Controls.Add(prev); Controls.Add(_showNotFoundBtn); Controls.Add(next);
 
             var amountLab = new Label {
-                Location = new Point(12, 238), Size = new Size(76, 16),
+                Location = new Point(12, 244), Size = new Size(76, 16),
                 ForeColor = Color.FromArgb(148, 148, 174),
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                 Text = "BSS Amount"
             };
             _bssAmount = new TextBox {
-                Location = new Point(90, 234), Size = new Size(96, 20),
+                Location = new Point(90, 240), Size = new Size(96, 20),
                 BackColor = Color.FromArgb(26, 26, 46),
                 ForeColor = Color.FromArgb(232, 232, 240),
                 Font = new Font("Consolas", 9F)
             };
             var traceLab = new Label {
-                Location = new Point(194, 238), Size = new Size(42, 16),
+                Location = new Point(194, 244), Size = new Size(42, 16),
                 ForeColor = Color.FromArgb(148, 148, 174),
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                 Text = "Trace"
             };
             _bssTrace = new TextBox {
-                Location = new Point(238, 234), Size = new Size(120, 20),
+                Location = new Point(238, 240), Size = new Size(120, 20),
                 BackColor = Color.FromArgb(26, 26, 46),
                 ForeColor = Color.FromArgb(232, 232, 240),
                 Font = new Font("Consolas", 9F)
@@ -350,19 +363,19 @@ namespace BssCompareOverlay
             Controls.Add(amountLab); Controls.Add(_bssAmount);
             Controls.Add(traceLab); Controls.Add(_bssTrace);
 
-            var payable = MakeButton("Payable", 12, 262, 72, 24);
+            var payable = MakeButton("Payable", 12, 266, 72, 24);
             payable.Click += (s, e) => Classify("Payable");
-            var successful = MakeButton("Successful", 90, 262, 78, 24);
+            var successful = MakeButton("Successful", 90, 266, 78, 24);
             successful.Click += (s, e) => Classify("Successful");
-            var shot = MakeButton("Screenshot", 174, 262, 80, 24);
+            var shot = MakeButton("Screenshot", 174, 266, 80, 24);
             shot.Click += (s, e) => CaptureScreenshot();
-            _processedBtn = MakeButton("Mark processed", 260, 262, 98, 24);
+            _processedBtn = MakeButton("Mark processed", 260, 266, 98, 24);
             _processedBtn.Click += (s, e) => ToggleProcessed();
             Controls.Add(payable); Controls.Add(successful); Controls.Add(shot);
             Controls.Add(_processedBtn);
 
             _status = new Label {
-                Location = new Point(12, 292), Size = new Size(346, 16),
+                Location = new Point(12, 296), Size = new Size(346, 16),
                 ForeColor = Color.FromArgb(240, 208, 96),
                 Font = new Font("Segoe UI", 8F),
                 Text = "Remarks: -"
@@ -370,7 +383,7 @@ namespace BssCompareOverlay
             Controls.Add(_status);
 
             var hint = new Label {
-                Location = new Point(12, 310), Size = new Size(346, 18),
+                Location = new Point(12, 314), Size = new Size(346, 18),
                 ForeColor = Color.FromArgb(148, 148, 174),
                 Font = new Font("Segoe UI", 8F),
                 Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S Payable shot"
@@ -467,14 +480,24 @@ namespace BssCompareOverlay
             if (lines.Length >= 5)
             {
                 var meta = lines[0].Split('|');
+                long incomingId;
+                long.TryParse(meta[0], out incomingId);
+                bool ticketChanged = incomingId != _ticketId;
+                _ticketId = incomingId;
                 if (meta.Length >= 7)
                 {
-                    long.TryParse(meta[0], out _ticketId);
                     _remarks = meta[6];
                     _status.Text = "Remarks: " + (string.IsNullOrEmpty(_remarks) ? "-" : _remarks);
                 }
                 if (meta.Length >= 8) _processed = meta[7] == "1";
                 _processedBtn.Text = _processed ? "Processed OK" : "Mark processed";
+                if (meta.Length >= 9)
+                {
+                    _showNotFound = meta[8] == "1";
+                    _showNotFoundBtn.Text = _showNotFound ? "Show not found (on)" : "Show not found";
+                    _showNotFoundBtn.ForeColor = Color.FromArgb(
+                        _showNotFound ? 110 : 240, _showNotFound ? 200 : 208, _showNotFound ? 110 : 96);
+                }
                 int pos = 0, total = 0;
                 if (meta.Length >= 6)
                 {
@@ -490,10 +513,17 @@ namespace BssCompareOverlay
                 else
                     _head.Text = "BSS Compare - no selected ticket";
 
-                for (int i = 0; i < 4; i++)
+                if (ticketChanged || !_fieldsDirty)
                 {
-                    _data[i] = lines[i + 1].Trim();
-                    _values[i].Text = string.IsNullOrEmpty(_data[i]) ? "-" : _data[i];
+                    _applying = true;
+                    int count = Math.Min(5, lines.Length - 1);
+                    for (int i = 0; i < count; i++)
+                    {
+                        _data[i] = lines[i + 1].Trim();
+                        _values[i].Text = string.IsNullOrEmpty(_data[i]) ? "-" : _data[i];
+                    }
+                    _applying = false;
+                    _fieldsDirty = false;
                 }
             }
             _conn.Text = "Connected - live";
@@ -517,9 +547,12 @@ namespace BssCompareOverlay
                 amountJson = parsed.ToString(CultureInfo.InvariantCulture);
             }
             var trace = _bssTrace.Text.Trim();
-            var traceJson = trace.Length > 0 ? "\"" + trace.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"" : "null";
-            var json = "{\"ticketId\":" + _ticketId + ",\"classification\":\"" + kind +
-                       "\",\"bssAmount\":" + amountJson + ",\"bssTrace\":" + traceJson + "}";
+            var traceJson = trace.Length > 0 ? Json(trace) : "null";
+            var fieldsJson = "{\"date\":" + Json(_data[0]) + ",\"card\":" + Json(_data[1]) +
+                             ",\"account\":" + Json(_data[2]) + ",\"trace\":" + Json(_data[3]) + "}";
+            var json = "{\"ticketId\":" + _ticketId + ",\"classification\":" + Json(kind) +
+                       ",\"bssAmount\":" + amountJson + ",\"bssTrace\":" + traceJson +
+                       ",\"fields\":" + fieldsJson + "}";
 
             try
             {
@@ -542,12 +575,18 @@ namespace BssCompareOverlay
                     ? match.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\")
                     : body;
                 SetStatus(body.Contains("\"ok\":true") ? message : "Rejected: " + message);
+                if (body.Contains("\"ok\":true")) _fieldsDirty = false;
                 _last = "";
             }
             catch (Exception ex)
             {
                 SetStatus("Classification failed: " + ex.Message);
             }
+        }
+
+        private static string Json(string text)
+        {
+            return "\"" + (text ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
         }
 
         private void ToggleProcessed()
@@ -587,6 +626,43 @@ namespace BssCompareOverlay
             catch (Exception ex)
             {
                 SetStatus("Processed update failed: " + ex.Message);
+            }
+        }
+
+        private void ToggleShowNotFound(bool desired)
+        {
+            var json = "{\"showNotFound\":" + (desired ? "true" : "false") + "}";
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(_baseUrl + "/show-not-found");
+                req.Method = "POST";
+                req.ContentType = "application/json";
+                req.Timeout = 2000;
+                req.ReadWriteTimeout = 2000;
+                var bytes = Encoding.UTF8.GetBytes(json);
+                req.ContentLength = bytes.Length;
+                using (var stream = req.GetRequestStream())
+                    stream.Write(bytes, 0, bytes.Length);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var reader = new StreamReader(resp.GetResponseStream()))
+                    reader.ReadToEnd();
+                _showNotFound = desired;
+                _showNotFoundBtn.Text = desired ? "Show not found (on)" : "Show not found";
+                _showNotFoundBtn.ForeColor = Color.FromArgb(
+                    desired ? 110 : 240, desired ? 200 : 208, desired ? 110 : 96);
+                if (desired)
+                {
+                    _last = "";
+                    Poll();
+                }
+                else
+                {
+                    Step(1);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Toggle failed: " + ex.Message);
             }
         }
 
@@ -683,7 +759,7 @@ namespace BssCompareOverlay
 
         private void CopyField(int idx)
         {
-            if (idx < 0 || idx > 3 || string.IsNullOrEmpty(_data[idx])) return;
+            if (idx < 0 || idx > 4 || string.IsNullOrEmpty(_data[idx])) return;
             Clipboard.SetText(_data[idx]);
             _copied = idx;
             _buttons[idx].Text = "Copied";

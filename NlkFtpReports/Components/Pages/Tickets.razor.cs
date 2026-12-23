@@ -49,7 +49,8 @@ public partial class Tickets
     private DateTime? _from;
     private DateTime? _to;
     private string _dateBasis = "txdate";
-    private bool _hideProcessed;
+    private bool _hideProcessed = true;
+    private bool _showNotFound;
     private string _sortColumn = "txdate";
     private bool _sortDescending = true;
     private readonly HashSet<DateTime> _collapsedDays = new();
@@ -80,6 +81,9 @@ public partial class Tickets
                 "trace" => desc
                     ? tickets.OrderByDescending(t => t.TraceEntered, StringComparer.OrdinalIgnoreCase)
                     : tickets.OrderBy(t => t.TraceEntered, StringComparer.OrdinalIgnoreCase),
+                "amount" => desc
+                    ? tickets.OrderByDescending(t => t.Amount ?? 0m)
+                    : tickets.OrderBy(t => t.Amount ?? 0m),
                 "status" => desc
                     ? tickets.OrderByDescending(t => t.Status.ToString(), StringComparer.OrdinalIgnoreCase)
                     : tickets.OrderBy(t => t.Status.ToString(), StringComparer.OrdinalIgnoreCase),
@@ -134,12 +138,25 @@ public partial class Tickets
         SortedTickets.Count(t => t.TransactionDate.Date == day.Date);
 
     private List<TicketRecord> FilteredTickets => TicketFilters.Apply(
-        _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis, _hideProcessed);
+        _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis,
+        _hideProcessed, _showNotFound);
 
     private void ToggleHideProcessed()
     {
         _hideProcessed = !_hideProcessed;
         StateHasChanged();
+    }
+
+    private void ToggleShowNotFound()
+    {
+        _showNotFound = CompareState.SetShowNotFound(!_showNotFound);
+        StateHasChanged();
+    }
+
+    private void OnShowNotFoundChanged(bool show)
+    {
+        _showNotFound = show;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnProcessedChanged(bool processed) => StateHasChanged();
@@ -160,18 +177,16 @@ public partial class Tickets
         StateHasChanged();
     }
 
-    private void ClearDates()
-    {
-        _from = null;
-        _to = null;
-        StateHasChanged();
-    }
-
     protected override async Task OnInitializedAsync()
     {
+        _showNotFound = CompareState.ShowNotFound;
+        BssCompareState.ShowNotFoundChanged += OnShowNotFoundChanged;
         await LoadAsync();
         await ProcessPendingAsync();
     }
+
+    public void Dispose() =>
+        BssCompareState.ShowNotFoundChanged -= OnShowNotFoundChanged;
 
     private async Task ProcessPendingAsync()
     {
@@ -470,7 +485,7 @@ public partial class Tickets
     private async Task ExportCsvAsync()
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Id,Submitted,Card,Account,TransactionDate,Trace,Status,MatchBasis,Confidence,ReviewReason,LineNumber,SourceArchive,SourceEntry,MatchedLine,EntryHash");
+        sb.AppendLine("Id,Submitted,Card,Account,TransactionDate,Trace,Amount,Status,MatchBasis,Confidence,ReviewReason,LineNumber,SourceArchive,SourceEntry,MatchedLine,EntryHash");
         foreach (var t in FilteredTickets)
         {
             sb.AppendJoin(',', new[]
@@ -481,6 +496,7 @@ public partial class Tickets
                 Csv(t.AccountEntered),
                 Csv(t.TransactionDate.ToString("yyyy-MM-dd")),
                 Csv(t.TraceEntered),
+                Csv(t.Amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
                 Csv(t.Status.ToString()),
                 Csv(t.MatchBasis.ToString()),
                 Csv(t.Confidence.ToString()),

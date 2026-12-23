@@ -1,4 +1,5 @@
 @page "/tickets"
+@implements IDisposable
 
 <div class="tk-page">
     <div class="tk-page-head">
@@ -50,9 +51,11 @@
                     @onclick="SetSubmittedBasis">Submitted</button>
             <button type="button" class="@(_dateBasis == "txdate" ? "active" : "")"
                     @onclick="SetTxDateBasis">Tx date</button>
-            <button type="button" class="tk-clear-dates" @onclick="ClearDates">Clear dates</button>
             <button type="button" class="tk-hide-processed @(_hideProcessed ? "active" : "")"
                     @onclick="ToggleHideProcessed">Hide processed</button>
+            <button type="button" class="tk-hide-processed @(_showNotFound ? "active" : "")"
+                    title="@(_showNotFound ? "Showing not found tickets" : "Not found tickets are hidden")"
+                    @onclick="ToggleShowNotFound">Show not found</button>
         </div>
         <label class="tk-search" for="tk-search">Search
             <input id="tk-search" type="text" @bind="_search" @bind:event="oninput"
@@ -99,6 +102,7 @@
                         <th><button type="button" class="@SortClass("account")" @onclick="@(() => SortBy("account"))">Account @(SortIndicator("account"))</button></th>
                         <th><button type="button" class="@SortClass("txdate")" @onclick="@(() => SortBy("txdate"))">Tx date @(SortIndicator("txdate"))</button></th>
                         <th><button type="button" class="@SortClass("trace")" @onclick="@(() => SortBy("trace"))">Trace @(SortIndicator("trace"))</button></th>
+                        <th><button type="button" class="@SortClass("amount")" @onclick="@(() => SortBy("amount"))">Amount @(SortIndicator("amount"))</button></th>
                         <th><button type="button" class="@SortClass("status")" @onclick="@(() => SortBy("status"))">Status @(SortIndicator("status"))</button></th>
                         <th><button type="button" class="@SortClass("bank")" @onclick="@(() => SortBy("bank"))">Bank @(SortIndicator("bank"))</button></th>
                         <th><button type="button" class="@SortClass("review")" @onclick="@(() => SortBy("review"))">Review @(SortIndicator("review"))</button></th>
@@ -118,7 +122,7 @@
                             currentDay = day;
                             var collapsed = IsDayCollapsed(day);
                             <tr class="tk-day-divider @(collapsed ? "collapsed" : "")">
-                                <td colspan="11">
+                                <td colspan="12">
                                     <button type="button" class="tk-day-toggle"
                                             aria-expanded="@(collapsed ? "false" : "true")"
                                             @onclick="() => ToggleDay(day)">
@@ -138,6 +142,7 @@
                             <td><code>@t.AccountEntered</code></td>
                             <td>@t.TransactionDate.ToString("MM/dd/yyyy")</td>
                             <td>@t.TraceEntered</td>
+                            <td>@(t.Amount.HasValue ? FormattedAmount(t.Amount.Value) : "—")</td>
                             <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
                             <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
                             <td>@ReviewDisplay(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }</td>
@@ -151,7 +156,7 @@
                         @if (_selected?.Id == t.Id)
                         {
                             <tr class="tk-detail-row">
-                                <td colspan="11">
+                                <td colspan="12">
                                     <div class="tk-detail-content" role="region" aria-label="@("Ticket #" + _selectedNumber + " details")">
         <div class="tk-evidence-summary">
             <div>
