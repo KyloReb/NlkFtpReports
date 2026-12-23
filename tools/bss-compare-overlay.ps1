@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Always-on-top desktop overlay showing the BSS Dispute Inquiry lookup values
     for the ticket currently selected in NlkFtpReports, classifying disputes
@@ -794,7 +794,7 @@ namespace BssCompareOverlay
             Bitmap bitmap = null;
             try
             {
-                // Hide briefly and capture the full primary screen, not just the window rect.
+                // Hide the overlay and capture the whole primary screen.
                 Hide();
                 Application.DoEvents();
                 Thread.Sleep(250);
