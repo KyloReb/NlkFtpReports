@@ -135,6 +135,16 @@ public static class TicketEvidencePresenter
         string.Equals(a.Seq, b.Seq, StringComparison.Ordinal) &&
         string.Equals(a.Trace, b.Trace, StringComparison.Ordinal);
 
+    /// <summary>Submitted amount, falling back to the amount on the matched evidence row.</summary>
+    public static decimal? EffectiveAmount(TicketRecord ticket)
+    {
+        if (ticket.Amount.HasValue) return Math.Abs(ticket.Amount.Value);
+        if (string.IsNullOrWhiteSpace(ticket.MatchedLine)) return null;
+        return TransactionRowParser.TryParse(ticket.MatchedLine, out var row)
+            ? BssClassification.ParseAmount(row.Amount)
+            : null;
+    }
+
     /// <summary>Line window around a match, clamped to the file bounds.</summary>
     public static (int Start, int End) SnippetWindow(int line, int totalLines, int radius = 20)
     {

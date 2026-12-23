@@ -2181,6 +2181,52 @@ mark.fmc-line.fmc-active mark.fmc-match {
   outline-offset: 1px;
 }
 
+.tk-row-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.tk-menu-btn {
+  min-width: 28px;
+  padding: 4px 6px;
+  font-size: 0.95rem;
+}
+
+.tk-row-menu-pop {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 92px;
+  padding: 4px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.tk-row-menu-pop button {
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.tk-row-menu-pop button:hover { background: var(--bg-surface-hover); color: var(--accent); }
+
+.tk-row-menu-pop button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .tk-intro {
   margin: 10px 0 14px;
   font-size: 0.72rem;

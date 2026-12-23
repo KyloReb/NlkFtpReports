@@ -42,6 +42,15 @@ public partial class Tickets
     private int _editNumber;
     private string? _editError;
     private bool _editBusy;
+    private long? _openMenuTicketId;
+
+    private decimal? EffectiveAmountForSelected =>
+        _selected == null ? null : TicketEvidencePresenter.EffectiveAmount(_selected);
+
+    private void ToggleRowMenu(long id) =>
+        _openMenuTicketId = _openMenuTicketId == id ? null : id;
+
+    private void CloseRowMenu() => _openMenuTicketId = null;
 
     private string _statusFilter = "";
     private string _basisFilter = "";

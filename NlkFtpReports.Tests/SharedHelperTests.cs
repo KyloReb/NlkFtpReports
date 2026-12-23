@@ -293,6 +293,43 @@ public class BssFieldsTests
     }
 }
 
+public class EffectiveAmountTests
+{
+    private const string DebitLine =
+        "            12/15/2026 08:32:40   732214  120488  120488    CWD   " +
+        "1285038231         474844******0543        4,218.00      51";
+    private const string ReversalLine =
+        "            12/15/2026 08:32:40   732214  120488  120488    CWD   " +
+        "1285038231         474844******0543       (635.00)       51";
+
+    [Fact]
+    public void SubmittedAmountWinsOverMatchedLine()
+    {
+        var ticket = new TicketRecord { Amount = 100m, MatchedLine = DebitLine };
+        Assert.Equal(100m, TicketEvidencePresenter.EffectiveAmount(ticket));
+    }
+
+    [Fact]
+    public void FallsBackToMatchedLineAmount()
+    {
+        var ticket = new TicketRecord { MatchedLine = DebitLine };
+        Assert.Equal(4218m, TicketEvidencePresenter.EffectiveAmount(ticket));
+    }
+
+    [Fact]
+    public void StripsParenthesesOnReversalAmount()
+    {
+        var ticket = new TicketRecord { MatchedLine = ReversalLine };
+        Assert.Equal(635m, TicketEvidencePresenter.EffectiveAmount(ticket));
+    }
+
+    [Fact]
+    public void ReturnsNullWhenNoAmountExists()
+    {
+        Assert.Null(TicketEvidencePresenter.EffectiveAmount(new TicketRecord()));
+    }
+}
+
 public class BssCompareStateTests
 {
     [Fact]

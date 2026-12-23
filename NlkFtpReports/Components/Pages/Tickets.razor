@@ -134,6 +134,7 @@
                             </tr>
                         }
                         if (showDays && IsDayCollapsed(day)) continue;
+                        var displayAmount = TicketEvidencePresenter.EffectiveAmount(t);
                         <tr class="@(_selected?.Id == t.Id ? "selected" : "")" @onclick="() => Select(t)">
                             <td class="tk-chevron">@(_selected?.Id == t.Id ? "▾" : "▸")</td>
                             <td class="tk-col-num">@t.DailyNumber</td>
@@ -142,15 +143,28 @@
                             <td><code>@t.AccountEntered</code></td>
                             <td>@t.TransactionDate.ToString("MM/dd/yyyy")</td>
                             <td class="tk-mono">@t.TraceEntered</td>
-                            <td class="tk-mono">@(t.Amount.HasValue ? "₱" + FormattedAmount(t.Amount.Value) : "—")</td>
+                            <td class="tk-mono">@(displayAmount.HasValue ? "₱" + FormattedAmount(displayAmount.Value) : "—")</td>
                             <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
                             <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
                             <td>@ReviewDisplay(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }</td>
                             <td>
-                                <button class="tk-mini" @onclick="() => OpenEditDialog(t)"
-                                        @onclick:stopPropagation="true" title="Edit ticket">&#x270E;</button>
-                                <button class="tk-mini" @onclick="() => DeleteAsync(t.Id)"
-                                        @onclick:stopPropagation="true" title="Delete ticket">&#x2715;</button>
+                                <div class="tk-row-menu">
+                                    <button type="button" class="tk-mini tk-menu-btn"
+                                            title="Ticket actions"
+                                            aria-label="@("Ticket #" + t.DailyNumber + " actions")"
+                                            aria-haspopup="menu" aria-expanded="@(_openMenuTicketId == t.Id)"
+                                            @onclick="() => ToggleRowMenu(t.Id)"
+                                            @onclick:stopPropagation="true">&#x22EE;</button>
+                                    @if (_openMenuTicketId == t.Id)
+                                    {
+                                        <div class="tk-row-menu-pop" role="menu" @onclick:stopPropagation="true">
+                                            <button type="button" role="menuitem"
+                                                    @onclick="() => { CloseRowMenu(); OpenEditDialog(t); }">Edit</button>
+                                            <button type="button" role="menuitem"
+                                                    @onclick="async () => { CloseRowMenu(); await DeleteAsync(t.Id); }">Delete</button>
+                                        </div>
+                                    }
+                                </div>
                             </td>
                         </tr>
                         @if (_selected?.Id == t.Id)
@@ -185,11 +199,11 @@
                             <span class="tk-detail-label">Cardholder</span>
                             <span class="tk-detail-value">@(string.IsNullOrWhiteSpace(_selected.AccountName) ? "Not provided" : _selected.AccountName)</span>
                         </div>
-                        @if (_selected.Amount.HasValue)
+                        @if (EffectiveAmountForSelected.HasValue)
                         {
                             <div class="tk-detail-tile">
-                                <span class="tk-detail-label">Submitted amount</span>
-                                <span class="tk-detail-value tk-key">@FormattedAmount(_selected.Amount.Value)</span>
+                                <span class="tk-detail-label">@(_selected.Amount.HasValue ? "Submitted amount" : "Evidence amount")</span>
+                                <span class="tk-detail-value tk-key">@FormattedAmount(EffectiveAmountForSelected.Value)</span>
                             </div>
                         }
                         <div class="tk-detail-tile">
