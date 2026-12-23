@@ -194,6 +194,55 @@ public class BssClassifyTests
     }
 
     [Fact]
+    public async Task NotFoundReversalSetsRemarksAndHasReversalWithFields()
+    {
+        var (db, svc, state) = Create();
+        try
+        {
+            var ticket = NewNotFound(sheetSent: true);
+            ticket.Amount = 8400m;
+            var id = await db.InsertAsync(ticket);
+
+            var result = await svc.ClassifyBssAsync(id, "Reversal", null, "  074469  ",
+                new BssFieldEdit("12/04/2026", "  4748442240092927  ", "  2245006104  ", "  "));
+
+            Assert.True(result.Ok);
+            Assert.Equal("REVERSAL", result.Remarks);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal("REVERSAL", loaded.Remarks);
+            Assert.True(loaded.HasReversal);
+            Assert.Equal("074469", loaded.TraceEntered);
+            Assert.Equal("074469", loaded.TraceNormalized);
+            Assert.Equal("4748442240092927", loaded.CardEntered);
+            Assert.Equal(8400m, loaded.Amount);
+            Assert.True(loaded.SheetDirty);
+            Assert.True(state.Current?.HasReversal);
+            Assert.Equal("074469", state.Current?.Trace);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task SwitchingFromReversalToPayableClearsHasReversal()
+    {
+        var (db, svc, _) = Create();
+        try
+        {
+            var ticket = NewNotFound();
+            ticket.HasReversal = true;
+            var id = await db.InsertAsync(ticket);
+
+            var result = await svc.ClassifyBssAsync(id, "Payable", 5000m, null, null);
+
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.False(loaded.HasReversal);
+            Assert.Equal("Payable", loaded.Remarks);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
     public async Task NotFoundPayableWithoutBssAmountAndSuccessfulWithoutDatrAreRejected()
     {
         var (db, svc, _) = Create();

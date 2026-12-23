@@ -559,12 +559,14 @@ public class TicketDb : IDisposable
     /// are never overwritten; flags an already-sent row for an in-place sheet update.
     /// </summary>
     public Task SetBssClassificationAsync(
-        long id, string remarks, decimal? bssAmount, string? bssTrace, BssFieldEdit? fields) => Task.Run(() =>
+        long id, string remarks, decimal? bssAmount, string? bssTrace, BssFieldEdit? fields,
+        bool hasReversal = false) => Task.Run(() =>
     {
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
             var sql = "UPDATE Tickets SET Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace, " +
+                      "HasReversal=@HasReversal, " +
                       "SheetDirty=CASE WHEN SheetSent=1 THEN 1 ELSE SheetDirty END";
             if (fields != null)
             {
@@ -580,6 +582,7 @@ public class TicketDb : IDisposable
             Add(cmd, "@Remarks", remarks);
             Add(cmd, "@BssAmount", bssAmount?.ToString(CultureInfo.InvariantCulture));
             Add(cmd, "@BssTrace", bssTrace);
+            Add(cmd, "@HasReversal", hasReversal ? 1 : 0);
             if (fields != null)
             {
                 var card = fields.Card?.Trim() ?? "";

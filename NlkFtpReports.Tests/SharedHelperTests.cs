@@ -391,4 +391,12 @@ public class BssClassificationTests
     {
         Assert.False(BssClassification.Evaluate("Successful", null, 4218m, "120488").Ok);
     }
+
+    [Fact]
+    public void ReversalAcceptedWithoutDatrRowOrBssAmount()
+    {
+        var result = BssClassification.Evaluate("Reversal", null, null, null);
+        Assert.True(result.Ok);
+        Assert.Equal("REVERSAL", result.Remarks);
+    }
 }

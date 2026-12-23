@@ -230,15 +230,23 @@ namespace BssCompareOverlay
     internal sealed class OverlayForm : Form
     {
         private const string ScreenshotDir = @"C:\Users\Administrator\Desktop\POSDWD";
+        private static readonly Color Bg = Color.FromArgb(11, 11, 18);
+        private static readonly Color Surface = Color.FromArgb(26, 26, 46);
+        private static readonly Color SurfaceFocus = Color.FromArgb(36, 36, 62);
+        private static readonly Color Gold = Color.FromArgb(240, 208, 96);
+        private static readonly Color Ink = Color.FromArgb(232, 232, 240);
+        private static readonly Color Muted = Color.FromArgb(148, 148, 174);
+        private static readonly Color Success = Color.FromArgb(90, 154, 74);
+        private static readonly Color Error = Color.FromArgb(224, 80, 96);
         private readonly string _url;
         private readonly string _baseUrl;
         private readonly TextBox[] _values = new TextBox[5];
         private readonly Button[] _buttons = new Button[5];
         private readonly string[] _data = new string[5];
-        private readonly Label _head, _conn, _status;
+        private readonly Label _head, _conn, _status, _dirtyLabel;
         private readonly TextBox _bssAmount, _bssTrace;
-        private readonly Button _processedBtn;
-        private readonly Button _showNotFoundBtn;
+        private readonly Button _processedBtn, _showNotFoundBtn, _prevBtn, _nextBtn;
+        private readonly ToolTip _tips = new ToolTip();
         private System.Threading.Timer _poll;
         private string _last = "";
         private string _remarks = "";
@@ -272,57 +280,65 @@ namespace BssCompareOverlay
             StartPosition = FormStartPosition.Manual;
             var area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(Math.Max(area.Left, area.Right - 390), area.Top + 36);
-            ClientSize = new Size(370, 340);
-            BackColor = Color.FromArgb(11, 11, 18);
-            ForeColor = Color.FromArgb(232, 232, 240);
+            ClientSize = new Size(370, 396);
+            BackColor = Bg;
+            ForeColor = Ink;
             Font = new Font("Consolas", 9.5F);
+            KeyPreview = true;
 
+            int tab = 1;
             _head = new Label {
                 Location = new Point(12, 10), Size = new Size(346, 22),
-                ForeColor = Color.FromArgb(240, 208, 96),
+                ForeColor = Gold,
                 Font = new Font("Segoe UI", 10F, FontStyle.Bold),
                 Text = "BSS Compare"
             };
             Controls.Add(_head);
 
             _conn = new Label {
-                Location = new Point(12, 32), Size = new Size(346, 16),
-                ForeColor = Color.FromArgb(148, 148, 174),
+                Location = new Point(12, 32), Size = new Size(200, 16),
+                ForeColor = Muted,
                 Font = new Font("Segoe UI", 8F),
                 Text = "Connecting..."
             };
             Controls.Add(_conn);
 
-            string[] labels = { "Date (From/To)", "Card", "Account", "Trace", "Amount" };
+            _dirtyLabel = new Label {
+                Location = new Point(212, 32), Size = new Size(146, 16),
+                ForeColor = Gold,
+                Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
+                Text = "Edited - save with Reversal/Payable",
+                Visible = false
+            };
+            Controls.Add(_dirtyLabel);
+
+            string[] labels = { "Date (From/To)", "Card", "Account", "Trace (BSS result)", "Amount" };
             for (int i = 0; i < 5; i++)
             {
-                int y = 50 + i * 34;
+                int y = 50 + i * 36;
                 var lab = new Label {
-                    Location = new Point(12, y + 4), Size = new Size(96, 18),
-                    ForeColor = Color.FromArgb(148, 148, 174),
+                    Location = new Point(12, y + 4), Size = new Size(104, 18),
+                    ForeColor = Muted,
                     Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                     Text = labels[i]
                 };
                 var val = new TextBox {
-                    Location = new Point(112, y), Size = new Size(190, 22),
-                    BackColor = Color.FromArgb(26, 26, 46),
-                    ForeColor = Color.FromArgb(232, 232, 240),
+                    Location = new Point(120, y), Size = new Size(182, 24),
+                    BackColor = Surface,
+                    ForeColor = Ink,
                     BorderStyle = BorderStyle.FixedSingle,
                     Font = new Font("Consolas", 9F),
-                    ReadOnly = i == 4
+                    ReadOnly = i == 4,
+                    TabIndex = tab++
                 };
-                var btn = new Button {
-                    Location = new Point(306, y), Size = new Size(52, 22),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(26, 26, 46),
-                    ForeColor = Color.FromArgb(240, 208, 96),
-                    Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                    Text = "Copy"
-                };
+                WireFocus(val);
+                var btn = MakeButton("Copy", 306, y, 52, 24, tab++);
+                btn.AccessibleName = "Copy " + labels[i];
                 int idx = i;
                 val.TextChanged += (s, e) => {
                     if (_applying) return;
                     _fieldsDirty = true;
+                    _dirtyLabel.Visible = true;
                     _data[idx] = _values[idx].Text.Trim();
                 };
                 btn.Click += (s, e) => CopyField(idx);
@@ -330,68 +346,81 @@ namespace BssCompareOverlay
                 _buttons[i] = btn;
                 Controls.Add(lab); Controls.Add(val); Controls.Add(btn);
             }
+            _tips.SetToolTip(_values[3], "Trace seen in BSS - saved to the ticket table and complaint sheet.");
+            _tips.SetToolTip(_values[4], "Ticket amount from reports or BSS classification (read-only).");
 
-            var prev = MakeButton("< Prev", 12, 212, 64, 22);
-            prev.Click += (s, e) => Step(-1);
-            _showNotFoundBtn = MakeButton("Show not found", 82, 212, 206, 22);
+            _prevBtn = MakeButton("< Prev", 12, 230, 64, 24, tab++);
+            _prevBtn.Click += (s, e) => Step(-1);
+            _showNotFoundBtn = MakeButton("Show not found", 82, 230, 206, 24, tab++);
             _showNotFoundBtn.Click += (s, e) => ToggleShowNotFound(!_showNotFound);
-            var next = MakeButton("Next >", 294, 212, 64, 22);
-            next.Click += (s, e) => Step(1);
-            Controls.Add(prev); Controls.Add(_showNotFoundBtn); Controls.Add(next);
+            _nextBtn = MakeButton("Next >", 294, 230, 64, 24, tab++);
+            _nextBtn.Click += (s, e) => Step(1);
+            Controls.Add(_prevBtn); Controls.Add(_showNotFoundBtn); Controls.Add(_nextBtn);
 
             var amountLab = new Label {
-                Location = new Point(12, 244), Size = new Size(76, 16),
-                ForeColor = Color.FromArgb(148, 148, 174),
+                Location = new Point(12, 264), Size = new Size(76, 16),
+                ForeColor = Muted,
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                 Text = "BSS Amount"
             };
             _bssAmount = new TextBox {
-                Location = new Point(90, 240), Size = new Size(96, 20),
-                BackColor = Color.FromArgb(26, 26, 46),
-                ForeColor = Color.FromArgb(232, 232, 240),
-                Font = new Font("Consolas", 9F)
+                Location = new Point(90, 260), Size = new Size(96, 24),
+                BackColor = Surface,
+                ForeColor = Ink,
+                Font = new Font("Consolas", 9F),
+                TabIndex = tab++
             };
+            WireFocus(_bssAmount);
             var traceLab = new Label {
-                Location = new Point(194, 244), Size = new Size(42, 16),
-                ForeColor = Color.FromArgb(148, 148, 174),
+                Location = new Point(194, 264), Size = new Size(58, 16),
+                ForeColor = Muted,
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Text = "Trace"
+                Text = "BSS Trace"
             };
             _bssTrace = new TextBox {
-                Location = new Point(238, 240), Size = new Size(120, 20),
-                BackColor = Color.FromArgb(26, 26, 46),
-                ForeColor = Color.FromArgb(232, 232, 240),
-                Font = new Font("Consolas", 9F)
+                Location = new Point(254, 260), Size = new Size(104, 24),
+                BackColor = Surface,
+                ForeColor = Ink,
+                Font = new Font("Consolas", 9F),
+                TabIndex = tab++
             };
+            WireFocus(_bssTrace);
             Controls.Add(amountLab); Controls.Add(_bssAmount);
             Controls.Add(traceLab); Controls.Add(_bssTrace);
+            _tips.SetToolTip(_bssAmount, "Amount shown in BSS for Payable (saved as ticket amount on NotFound).");
+            _tips.SetToolTip(_bssTrace, "Trace shown in BSS; fills the ticket trace when the lookup Trace is blank.");
 
-            var payable = MakeButton("Payable", 12, 266, 72, 24);
+            var payable = MakeButton("Payable", 12, 290, 62, 26, tab++);
             payable.Click += (s, e) => Classify("Payable");
-            var successful = MakeButton("Successful", 90, 266, 78, 24);
+            var successful = MakeButton("Successful", 78, 290, 72, 26, tab++);
             successful.Click += (s, e) => Classify("Successful");
-            var shot = MakeButton("Screenshot", 174, 266, 80, 24);
+            var reversal = MakeButton("Reversal", 154, 290, 68, 26, tab++);
+            reversal.Click += (s, e) => Classify("Reversal");
+            var shot = MakeButton("Screenshot", 226, 290, 132, 26, tab++);
             shot.Click += (s, e) => CaptureScreenshot();
-            _processedBtn = MakeButton("Mark processed", 260, 266, 98, 24);
+            _processedBtn = MakeButton("Mark processed", 12, 320, 346, 26, tab++);
             _processedBtn.Click += (s, e) => ToggleProcessed();
-            Controls.Add(payable); Controls.Add(successful); Controls.Add(shot);
-            Controls.Add(_processedBtn);
+            Controls.Add(payable); Controls.Add(successful); Controls.Add(reversal);
+            Controls.Add(shot); Controls.Add(_processedBtn);
 
             _status = new Label {
-                Location = new Point(12, 296), Size = new Size(346, 16),
-                ForeColor = Color.FromArgb(240, 208, 96),
+                Location = new Point(12, 352), Size = new Size(346, 28),
+                ForeColor = Gold,
                 Font = new Font("Segoe UI", 8F),
-                Text = "Remarks: -"
+                Text = "Remarks: -",
+                AutoSize = false
             };
             Controls.Add(_status);
 
             var hint = new Label {
-                Location = new Point(12, 314), Size = new Size(346, 18),
-                ForeColor = Color.FromArgb(148, 148, 174),
+                Location = new Point(12, 380), Size = new Size(346, 16),
+                ForeColor = Muted,
                 Font = new Font("Segoe UI", 8F),
                 Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S snip & save"
             };
             Controls.Add(hint);
+
+            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Hide(); };
 
             FormClosed += (s, e) =>
             {
@@ -412,16 +441,34 @@ namespace BssCompareOverlay
             };
         }
 
-        private static Button MakeButton(string text, int x, int y, int w, int h)
+        private static Button MakeButton(string text, int x, int y, int w, int h, int tabIndex = 0)
         {
-            return new Button {
+            var btn = new Button {
                 Location = new Point(x, y), Size = new Size(w, h),
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(26, 26, 46),
-                ForeColor = Color.FromArgb(240, 208, 96),
+                BackColor = Surface,
+                ForeColor = Gold,
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Text = text
+                Text = text,
+                TabIndex = tabIndex
             };
+            btn.FlatAppearance.BorderSize = 1;
+            btn.FlatAppearance.BorderColor = Surface;
+            btn.Enter += (s, e) => btn.FlatAppearance.BorderColor = Gold;
+            btn.Leave += (s, e) => btn.FlatAppearance.BorderColor = Surface;
+            return btn;
+        }
+
+        private static void WireFocus(TextBox box)
+        {
+            box.Enter += (s, e) => box.BackColor = SurfaceFocus;
+            box.Leave += (s, e) => box.BackColor = Surface;
+        }
+
+        private static void SetEnabled(Button btn, bool enabled)
+        {
+            btn.Enabled = enabled;
+            btn.ForeColor = enabled ? Gold : Muted;
         }
 
         private void Ui(Action action)
@@ -454,13 +501,15 @@ namespace BssCompareOverlay
             {
                 Ui(() => {
                     _conn.Text = "Disconnected - retrying...";
-                    _conn.ForeColor = Color.FromArgb(224, 80, 96);
+                    _conn.ForeColor = Error;
                 });
             }
         }
 
         public void Step(int delta)
         {
+            if (delta < 0 && !_prevBtn.Enabled) return;
+            if (delta > 0 && !_nextBtn.Enabled) return;
             var url = _url + (_url.Contains("?") ? "&" : "?") + "step=" + delta;
             try
             {
@@ -472,7 +521,7 @@ namespace BssCompareOverlay
             {
                 Ui(() => {
                     _conn.Text = "Disconnected - retrying...";
-                    _conn.ForeColor = Color.FromArgb(224, 80, 96);
+                    _conn.ForeColor = Error;
                 });
             }
         }
@@ -498,15 +547,23 @@ namespace BssCompareOverlay
                 {
                     _showNotFound = meta[8] == "1";
                     _showNotFoundBtn.Text = _showNotFound ? "Show not found (on)" : "Show not found";
-                    _showNotFoundBtn.ForeColor = Color.FromArgb(
-                        _showNotFound ? 110 : 240, _showNotFound ? 200 : 208, _showNotFound ? 110 : 96);
+                    _showNotFoundBtn.ForeColor = _showNotFound
+                        ? Color.FromArgb(110, 200, 110) : Gold;
                 }
                 if (meta.Length >= 10) _reversal = meta[9] == "1";
+                if (string.Equals(_remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase)) _reversal = true;
                 int pos = 0, total = 0;
                 if (meta.Length >= 6)
                 {
                     int.TryParse(meta[4], out pos);
                     int.TryParse(meta[5], out total);
+                }
+                SetEnabled(_prevBtn, total > 0 && (pos == 0 || pos > 1));
+                SetEnabled(_nextBtn, total > 0 && (pos == 0 || pos < total));
+                if (ticketChanged)
+                {
+                    _bssAmount.Clear();
+                    _bssTrace.Clear();
                 }
                 if (total == 0)
                     _head.Text = "BSS Compare - All processed (0 of 0)";
@@ -528,10 +585,11 @@ namespace BssCompareOverlay
                     }
                     _applying = false;
                     _fieldsDirty = false;
+                    _dirtyLabel.Visible = false;
                 }
             }
             _conn.Text = "Connected - live";
-            _conn.ForeColor = Color.FromArgb(90, 154, 74);
+            _conn.ForeColor = Success;
         }
 
         private void Classify(string kind)
@@ -582,8 +640,18 @@ namespace BssCompareOverlay
                 if (body.Contains("\"ok\":true"))
                 {
                     _fieldsDirty = false;
+                    _dirtyLabel.Visible = false;
                     if (string.Equals(kind, "Payable", StringComparison.OrdinalIgnoreCase))
+                    {
                         _remarks = "Payable";
+                        _reversal = false;
+                    }
+                    else if (string.Equals(kind, "Reversal", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _remarks = "REVERSAL";
+                        _reversal = true;
+                    }
+                    _status.Text = "Remarks: " + _remarks;
                 }
                 _last = "";
             }
@@ -659,17 +727,12 @@ namespace BssCompareOverlay
                     reader.ReadToEnd();
                 _showNotFound = desired;
                 _showNotFoundBtn.Text = desired ? "Show not found (on)" : "Show not found";
-                _showNotFoundBtn.ForeColor = Color.FromArgb(
-                    desired ? 110 : 240, desired ? 200 : 208, desired ? 110 : 96);
+                _showNotFoundBtn.ForeColor = desired ? Color.FromArgb(110, 200, 110) : Gold;
+                _last = "";
                 if (desired)
-                {
-                    _last = "";
-                    Poll();
-                }
+                    System.Threading.ThreadPool.QueueUserWorkItem(_ => Poll());
                 else
-                {
-                    Step(1);
-                }
+                    System.Threading.ThreadPool.QueueUserWorkItem(_ => Step(1));
             }
             catch (Exception ex)
             {

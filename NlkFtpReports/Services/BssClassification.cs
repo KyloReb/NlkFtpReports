@@ -51,6 +51,9 @@ public static class BssClassification
             return new(true, "Successful", "Successful — DATR trace and amount match BSS.");
         }
 
-        return new(false, "", "Choose Payable or Successful.");
+        if (string.Equals(kind, "Reversal", StringComparison.OrdinalIgnoreCase))
+            return new(true, "REVERSAL", "Reversal — confirmed in BSS.");
+
+        return new(false, "", "Choose Payable, Successful or Reversal.");
     }
 }
