@@ -70,7 +70,7 @@ typography:
     fontSize: "0.56rem"
     fontWeight: 600
   mono:
-    fontFamily: "JetBrains Mono, Fira Code, Consolas, monospace"
+    fontFamily: "Roboto Mono, JetBrains Mono, Fira Code, Consolas, monospace"
     fontSize: "0.78rem"
 rounded:
   sm: "6px"
@@ -160,7 +160,7 @@ The palette is a near-monochrome graphite field with one warm gold accent and th
 
 ## Typography
 
-Inter carries the interface; a mono stack (`JetBrains Mono`, `Fira Code`, `Consolas`) carries report text, card/account numbers, trace values and hashes. This is a functional distinction, not decoration — data that must be read digit by digit is monospace.
+Inter carries the interface; a mono stack (`Roboto Mono`, `JetBrains Mono`, `Fira Code`, `Consolas`) carries report text, card/account numbers, trace values and hashes, with self-hosted `Roboto Mono` set explicitly on the ticket table's Amount and Trace cells. This is a functional distinction, not decoration — data that must be read digit by digit is monospace.
 
 ### Hierarchy
 

@@ -141,8 +141,8 @@
                             <td><code>@t.CardEntered</code></td>
                             <td><code>@t.AccountEntered</code></td>
                             <td>@t.TransactionDate.ToString("MM/dd/yyyy")</td>
-                            <td>@t.TraceEntered</td>
-                            <td>@(t.Amount.HasValue ? FormattedAmount(t.Amount.Value) : "—")</td>
+                            <td class="tk-mono">@t.TraceEntered</td>
+                            <td class="tk-mono">@(t.Amount.HasValue ? "₱" + FormattedAmount(t.Amount.Value) : "—")</td>
                             <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
                             <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
                             <td>@ReviewDisplay(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }</td>
