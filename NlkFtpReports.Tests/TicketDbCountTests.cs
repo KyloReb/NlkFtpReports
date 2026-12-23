@@ -46,7 +46,7 @@ public class TicketDbCountTests
     }
 
     [Fact]
-    public async Task UnprocessedCountTracksProcessedFlag()
+    public async Task UnprocessedCountTracksProcessedFlagAndNotFound()
     {
         var path = Path.Combine(Path.GetTempPath(), "nlk-count-" + Guid.NewGuid().ToString("N") + ".db");
         try
@@ -54,16 +54,23 @@ public class TicketDbCountTests
             using var db = new TicketDb(Options.Create(new NlkFtpSettings { TicketDbPath = path }));
             Assert.Equal(0, await db.CountAsync());
             Assert.Equal(0, await db.UnprocessedCountAsync());
+            Assert.Equal(0, await db.ProcessedCountAsync());
 
             var a = await db.InsertAsync(NewTicket(1));
             await db.InsertAsync(NewTicket(2));
             await db.InsertAsync(NewTicket(3, processed: true));
+            var notFound = NewTicket(4);
+            notFound.Status = TicketStatus.NotFound;
+            await db.InsertAsync(notFound);
 
-            Assert.Equal(3, await db.CountAsync());
+            Assert.Equal(4, await db.CountAsync());
+            Assert.Equal(1, await db.ProcessedCountAsync());
             Assert.Equal(2, await db.UnprocessedCountAsync());
+            Assert.Equal(3, await db.UnprocessedCountAsync(includeNotFound: true));
 
             await db.SetBssProcessedAsync(a, true);
             Assert.Equal(1, await db.UnprocessedCountAsync());
+            Assert.Equal(2, await db.ProcessedCountAsync());
 
             await db.SetBssProcessedAsync(a, false);
             Assert.Equal(2, await db.UnprocessedCountAsync());

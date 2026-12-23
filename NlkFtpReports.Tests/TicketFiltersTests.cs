@@ -26,7 +26,7 @@ public class TicketFiltersTests
 
     private static List<TicketRecord> Filter(string basis) =>
         TicketFilters.Apply(Tickets, "", "", new DateTime(2026, 12, 22),
-            new DateTime(2026, 12, 22), "", basis);
+            new DateTime(2026, 12, 22), "", basis, showNotFound: true);
 
     [Fact]
     public void SubmittedDateBasisUsesSubmissionTime() =>
@@ -37,15 +37,24 @@ public class TicketFiltersTests
         Assert.Equal(new[] { 2L }, Filter("txdate").Select(t => t.Id));
 
     [Fact]
-    public void ClearRangeReturnsAllTickets() =>
-        Assert.Equal(2, TicketFilters.Apply(Tickets, "", "", null, null, "", "submitted").Count);
+    public void ClearRangeReturnsAllTicketsWhenNotFoundShown() =>
+        Assert.Equal(2, TicketFilters.Apply(Tickets, "", "", null, null, "", "submitted",
+            showNotFound: true).Count);
+
+    [Fact]
+    public void HideNotFoundByDefault()
+    {
+        var result = TicketFilters.Apply(Tickets, "", "", null, null, "", "submitted");
+        Assert.Equal(new[] { 1L }, result.Select(t => t.Id));
+    }
 
     [Fact]
     public void HideProcessedExcludesOnlyProcessedTickets()
     {
         var tickets = new List<TicketRecord>(Tickets);
         tickets[0].BssProcessed = true;
-        var result = TicketFilters.Apply(tickets, "", "", null, null, "", "txdate", hideProcessed: true);
+        var result = TicketFilters.Apply(tickets, "", "", null, null, "", "txdate",
+            hideProcessed: true, showNotFound: true);
         Assert.Equal(new[] { 2L }, result.Select(t => t.Id));
     }
 }

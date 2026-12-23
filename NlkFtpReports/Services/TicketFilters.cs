@@ -16,12 +16,16 @@ public static class TicketFilters
         DateTime? to,
         string search,
         string dateBasis,
-        bool hideProcessed = false)
+        bool hideProcessed = false,
+        bool showNotFound = false)
     {
         IEnumerable<TicketRecord> query = tickets;
 
         if (hideProcessed)
             query = query.Where(t => !t.BssProcessed);
+
+        if (!showNotFound)
+            query = query.Where(t => t.Status != TicketStatus.NotFound);
 
         if (!string.IsNullOrWhiteSpace(statusFilter) &&
             Enum.TryParse<TicketStatus>(statusFilter, out var status))

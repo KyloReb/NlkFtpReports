@@ -1,6 +1,7 @@
 ﻿@inherits LayoutComponentBase
 @inject IJSRuntime JS
 @inject TicketService Tickets
+@inject BssCompareState CompareState
 @inject NavigationManager Nav
 @implements IDisposable
 
@@ -34,15 +35,18 @@
 @code {
     private bool _isDark = false;
     private int _unprocessedCount;
+    private int _processedCount;
     private int _totalCount;
 
     private string TicketsTooltip =>
-        $"Tickets: {_unprocessedCount} unprocessed ({_totalCount - _unprocessedCount} processed of {_totalCount} total)";
+        $"Tickets: {_unprocessedCount} unprocessed ({_processedCount} processed of {_totalCount} total" +
+        (CompareState.ShowNotFound ? "" : ", not found hidden") + ")";
 
     protected override async Task OnInitializedAsync()
     {
         Nav.LocationChanged += OnLocationChanged;
         TicketService.Changed += OnTicketsChanged;
+        BssCompareState.ShowNotFoundChanged += OnShowNotFoundChanged;
         await LoadTicketCountAsync();
     }
 
@@ -50,10 +54,17 @@
     {
         try
         {
-            _unprocessedCount = await Tickets.UnprocessedCountAsync();
+            _unprocessedCount = await Tickets.UnprocessedCountAsync(CompareState.ShowNotFound);
+            _processedCount = await Tickets.ProcessedCountAsync();
             _totalCount = await Tickets.CountAsync();
         }
-        catch { _unprocessedCount = 0; _totalCount = 0; }
+        catch { _unprocessedCount = 0; _processedCount = 0; _totalCount = 0; }
+    }
+
+    private async void OnShowNotFoundChanged(bool show)
+    {
+        await LoadTicketCountAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
@@ -99,5 +110,6 @@
     {
         Nav.LocationChanged -= OnLocationChanged;
         TicketService.Changed -= OnTicketsChanged;
+        BssCompareState.ShowNotFoundChanged -= OnShowNotFoundChanged;
     }
 }

@@ -58,6 +58,43 @@ public class BssCompareQueueTests
     }
 
     [Fact]
+    public void NotFoundTicketsAreSkippedUnlessShowNotFoundIsOn()
+    {
+        var tickets = Sample();
+        tickets.Add(new() { Id = 5, TransactionDate = new DateTime(2026, 12, 23), Status = TicketStatus.NotFound });
+
+        var hidden = BssCompareQueue.Remaining(tickets);
+        Assert.Equal(new[] { 2L, 4L, 1L }, hidden.Select(t => t.Id));
+        Assert.Equal(2L, BssCompareQueue.Step(hidden, 5, 1)?.Id);
+
+        var shown = BssCompareQueue.Remaining(tickets, showNotFound: true);
+        Assert.Equal(new[] { 5L, 2L, 4L, 1L }, shown.Select(t => t.Id));
+        Assert.Equal(2L, BssCompareQueue.Step(shown, 5, 1)?.Id);
+    }
+
+    [Fact]
+    public void ShowNotFoundChangedRaisesEvent()
+    {
+        var seen = new List<bool>();
+        Action<bool> handler = seen.Add;
+        BssCompareState.ShowNotFoundChanged += handler;
+        try
+        {
+            var state = new BssCompareState();
+            Assert.False(state.ShowNotFound);
+            state.SetShowNotFound(true);
+            Assert.True(state.ShowNotFound);
+            state.SetShowNotFound(false);
+            Assert.Equal(new[] { true, false }, seen);
+        }
+        finally
+        {
+            BssCompareState.ShowNotFoundChanged -= handler;
+            new BssCompareState().SetShowNotFound(false);
+        }
+    }
+
+    [Fact]
     public void PositionCountsOnlyRemainingTickets()
     {
         var remaining = BssCompareQueue.Remaining(Sample());

@@ -8,8 +8,9 @@ namespace NlkFtpReports.Services;
 /// </summary>
 public static class BssCompareQueue
 {
-    public static List<TicketRecord> Remaining(IEnumerable<TicketRecord> tickets) =>
-        tickets.Where(t => !t.BssProcessed)
+    public static List<TicketRecord> Remaining(IEnumerable<TicketRecord> tickets, bool showNotFound = false) =>
+        tickets.Where(t => !t.BssProcessed &&
+                           (showNotFound || t.Status != TicketStatus.NotFound))
             .OrderByDescending(t => t.TransactionDate)
             .ThenByDescending(t => t.Id)
             .ToList();
