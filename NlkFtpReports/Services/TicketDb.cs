@@ -553,23 +553,6 @@ public class TicketDb : IDisposable
         }
     });
 
-    /// <summary>Records a BSS dispute classification and flags an already-sent row for update.</summary>
-    public Task SetBssClassificationAsync(long id, string remarks, decimal? bssAmount, string? bssTrace) => Task.Run(() =>
-    {
-        lock (_sync)
-        {
-            using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "UPDATE Tickets SET Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace, " +
-                              "SheetDirty=CASE WHEN SheetSent=1 THEN 1 ELSE SheetDirty END WHERE Id=@Id";
-            Add(cmd, "@Id", id);
-            Add(cmd, "@Remarks", remarks);
-            Add(cmd, "@BssAmount", bssAmount?.ToString(CultureInfo.InvariantCulture));
-            Add(cmd, "@BssTrace", bssTrace);
-            cmd.ExecuteNonQuery();
-            AddEvent(id, $"BSS classification: {remarks}");
-        }
-    });
-
     /// <summary>Marks (or clears) a ticket as processed after BSS comparison.</summary>
     public Task SetBssProcessedAsync(long id, bool processed) => Task.Run(() =>
     {
@@ -788,12 +771,24 @@ public class TicketDb : IDisposable
         }
     });
 
-    public Task<int> UnprocessedCountAsync() => Task.Run(() =>
+    public Task<int> UnprocessedCountAsync(bool includeNotFound = false) => Task.Run(() =>
     {
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT COUNT(1) FROM Tickets WHERE BssProcessed=0";
+            cmd.CommandText = includeNotFound
+                ? "SELECT COUNT(1) FROM Tickets WHERE BssProcessed=0"
+                : "SELECT COUNT(1) FROM Tickets WHERE BssProcessed=0 AND Status <> 'NotFound'";
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    });
+
+    public Task<int> ProcessedCountAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(1) FROM Tickets WHERE BssProcessed=1";
             return Convert.ToInt32(cmd.ExecuteScalar());
         }
     });

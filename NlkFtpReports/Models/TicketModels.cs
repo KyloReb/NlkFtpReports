@@ -160,6 +160,9 @@ public class TicketVerificationResult
     };
 }
 
+/// <summary>Overlay-supplied BSS lookup fields for a ticket with no report match.</summary>
+public sealed record BssFieldEdit(string? Date, string? Card, string? Account, string? Trace);
+
 /// <summary>Editable entered fields for an existing ticket.</summary>
 public class TicketEdit
 {

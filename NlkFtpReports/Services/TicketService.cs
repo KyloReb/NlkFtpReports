@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Options;
 using NlkFtpReports.Models;
 
@@ -16,6 +17,7 @@ public class TicketService
     private readonly IArchiveService _archive;
     private readonly ComplaintSheetService _sheet;
     private readonly BinService _bins;
+    private readonly BssCompareState _compare;
 
     public TicketService(
         TicketDb db,
@@ -24,7 +26,8 @@ public class TicketService
         IOptions<NlkFtpSettings> settings,
         IArchiveService archive,
         ComplaintSheetService sheet,
-        BinService bins)
+        BinService bins,
+        BssCompareState compare)
     {
         _db = db;
         _verification = verification;
@@ -33,6 +36,7 @@ public class TicketService
         _archive = archive;
         _sheet = sheet;
         _bins = bins;
+        _compare = compare;
     }
 
     /// <summary>Reads a small, numbered window of lines around an evidence match.</summary>
@@ -57,7 +61,10 @@ public class TicketService
 
     public Task<int> CountAsync() => _db.CountAsync();
 
-    public Task<int> UnprocessedCountAsync() => _db.UnprocessedCountAsync();
+    public Task<int> UnprocessedCountAsync(bool includeNotFound = false) =>
+        _db.UnprocessedCountAsync(includeNotFound);
+
+    public Task<int> ProcessedCountAsync() => _db.ProcessedCountAsync();
 
     /// <summary>Marks or clears a ticket as processed after BSS comparison.</summary>
     public async Task<bool> SetBssProcessedAsync(long id, bool processed)
@@ -71,9 +78,13 @@ public class TicketService
         return true;
     }
 
-    /// <summary>Validates and records the operator's BSS classification for a ticket.</summary>
+    /// <summary>
+    /// Validates and records the operator's BSS classification for a ticket.
+    /// For NotFound tickets, overlay-supplied lookup fields and the BSS amount
+    /// are written back so the complaint sheet row is complete.
+    /// </summary>
     public async Task<BssClassificationResult> ClassifyBssAsync(
-        long id, string classification, decimal? bssAmount, string? bssTrace)
+        long id, string classification, decimal? bssAmount, string? bssTrace, BssFieldEdit? fields = null)
     {
         var record = await _db.GetAsync(id);
         if (record == null) return new(false, "", "Ticket not found.");
@@ -87,11 +98,37 @@ public class TicketService
         var result = BssClassification.Evaluate(classification, row, bssAmount, bssTrace);
         if (result.Ok)
         {
-            await _db.SetBssClassificationAsync(id, result.Remarks, bssAmount, bssTrace);
+            var editsApplied = false;
             record.Remarks = result.Remarks;
             record.BssAmount = bssAmount;
             record.BssTrace = bssTrace;
+            if (fields != null && record.Status == TicketStatus.NotFound)
+            {
+                editsApplied = true;
+                if (DateTime.TryParse(fields.Date, CultureInfo.InvariantCulture,
+                        DateTimeStyles.None, out var date))
+                    record.TransactionDate = date.Date;
+                if (fields.Card != null)
+                {
+                    record.CardEntered = fields.Card.Trim();
+                    record.CardNormalized = IdentifierNormalizer.DigitsOnly(fields.Card);
+                }
+                if (fields.Account != null)
+                {
+                    record.AccountEntered = fields.Account.Trim();
+                    record.AccountNormalized = IdentifierNormalizer.DigitsOnly(fields.Account);
+                }
+                if (fields.Trace != null)
+                {
+                    record.TraceEntered = fields.Trace.Trim();
+                    record.TraceNormalized = IdentifierNormalizer.DigitsOnly(fields.Trace);
+                }
+                if (bssAmount.HasValue) record.Amount = Math.Abs(bssAmount.Value);
+            }
             if (record.SheetSent) record.SheetDirty = true;
+            await _db.UpdateAsync(record);
+            if (editsApplied) _compare.Set(record, null);
+            RaiseChanged();
         }
         return result;
     }

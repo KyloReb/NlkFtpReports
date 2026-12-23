@@ -142,7 +142,7 @@ app.MapPost("/api/bss-compare/classify", async (HttpRequest request, TicketServi
         return Results.BadRequest(new { ok = false, message = "Ticket is required." });
 
     var result = await tickets.ClassifyBssAsync(
-        body.TicketId, body.Classification ?? "", body.BssAmount, body.BssTrace);
+        body.TicketId, body.Classification ?? "", body.BssAmount, body.BssTrace, body.Fields);
     if (result.Ok && state.Current?.TicketId == body.TicketId)
         state.SetRemarks(result.Remarks);
     return Results.Json(new { ok = result.Ok, remarks = result.Remarks, message = result.Message });
@@ -177,7 +177,8 @@ app.MapPost("/api/bss-compare/show-not-found", async (HttpRequest request, BssCo
 
 app.Run();
 
-sealed record BssClassificationRequest(long TicketId, string Classification, decimal? BssAmount, string? BssTrace);
+sealed record BssClassificationRequest(
+    long TicketId, string Classification, decimal? BssAmount, string? BssTrace, BssFieldEdit? Fields);
 sealed record BssProcessedRequest(long TicketId, bool Processed);
 sealed record BssShowNotFoundRequest(bool ShowNotFound);
 
