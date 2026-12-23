@@ -15,7 +15,7 @@
 
     Hotkeys: Ctrl+Alt+D/C/A/T copy Date/Card/Account/Trace;
              Ctrl+Alt+Left/Right step Prev/Next;
-             Ctrl+Alt+S capture the foreground BSS window (Payable only);
+             Ctrl+Alt+S select a screen region to capture (Payable or Reversal);
              Ctrl+Alt+P toggle the processed flag for the current ticket.
 #>
 param(
@@ -226,6 +226,85 @@ namespace BssCompareOverlay
         }
     }
 
+    internal sealed class RegionSelectForm : Form
+    {
+        private Point _start;
+        private Point _end;
+        private bool _dragging;
+        public Rectangle Selection { get; private set; }
+
+        public RegionSelectForm()
+        {
+            var bounds = Screen.PrimaryScreen.Bounds;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Location = bounds.Location;
+            Size = bounds.Size;
+            TopMost = true;
+            ShowInTaskbar = false;
+            KeyPreview = true;
+            Cursor = Cursors.Cross;
+            DoubleBuffered = true;
+
+            MouseDown += (s, e) => {
+                if (e.Button != MouseButtons.Left) return;
+                _start = e.Location;
+                _end = e.Location;
+                _dragging = true;
+                Invalidate();
+            };
+            MouseMove += (s, e) => {
+                if (!_dragging) return;
+                _end = e.Location;
+                Invalidate();
+            };
+            MouseUp += (s, e) => {
+                if (!_dragging) return;
+                _dragging = false;
+                var rect = DragRect();
+                if (rect.Width >= 10 && rect.Height >= 10)
+                {
+                    Selection = rect;
+                    DialogResult = DialogResult.OK;
+                }
+                else
+                {
+                    DialogResult = DialogResult.Cancel;
+                }
+                Close();
+            };
+            KeyDown += (s, e) => {
+                if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); }
+            };
+            Paint += (s, e) => {
+                using (var dim = new SolidBrush(Color.FromArgb(100, 0, 0, 0)))
+                {
+                    var rect = _dragging ? DragRect() : Rectangle.Empty;
+                    if (rect.IsEmpty)
+                    {
+                        e.Graphics.FillRectangle(dim, ClientRectangle);
+                    }
+                    else
+                    {
+                        e.Graphics.FillRectangle(dim, 0, 0, Width, rect.Top);
+                        e.Graphics.FillRectangle(dim, 0, rect.Bottom, Width, Height - rect.Bottom);
+                        e.Graphics.FillRectangle(dim, 0, rect.Top, rect.Left, rect.Height);
+                        e.Graphics.FillRectangle(dim, rect.Right, rect.Top, Width - rect.Right, rect.Height);
+                        using (var pen = new Pen(Color.FromArgb(240, 208, 96), 2))
+                            e.Graphics.DrawRectangle(pen, rect);
+                    }
+                }
+            };
+        }
+
+        private Rectangle DragRect()
+        {
+            return new Rectangle(
+                Math.Min(_start.X, _end.X), Math.Min(_start.Y, _end.Y),
+                Math.Abs(_end.X - _start.X), Math.Abs(_end.Y - _start.Y));
+        }
+    }
+
     internal sealed class OverlayForm : Form
     {
         private const string ScreenshotDir = @"C:\Users\Administrator\Desktop\POSDWD";
@@ -243,6 +322,7 @@ namespace BssCompareOverlay
         private string _remarks = "";
         private bool _processed;
         private bool _showNotFound;
+        private bool _reversal;
         private bool _fieldsDirty;
         private bool _applying;
         private long _ticketId;
@@ -250,10 +330,6 @@ namespace BssCompareOverlay
 
         [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Rect { public int Left, Top, Right, Bottom; }
         private const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002;
         private const int WM_HOTKEY = 0x0312;
 
@@ -385,7 +461,7 @@ namespace BssCompareOverlay
                 Location = new Point(12, 314), Size = new Size(346, 18),
                 ForeColor = Color.FromArgb(148, 148, 174),
                 Font = new Font("Segoe UI", 8F),
-                Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S Payable shot"
+                Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S select & save shot"
             };
             Controls.Add(hint);
 
@@ -497,6 +573,7 @@ namespace BssCompareOverlay
                     _showNotFoundBtn.ForeColor = Color.FromArgb(
                         _showNotFound ? 110 : 240, _showNotFound ? 200 : 208, _showNotFound ? 110 : 96);
                 }
+                if (meta.Length >= 10) _reversal = meta[9] == "1";
                 int pos = 0, total = 0;
                 if (meta.Length >= 6)
                 {
@@ -574,7 +651,12 @@ namespace BssCompareOverlay
                     ? match.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\")
                     : body;
                 SetStatus(body.Contains("\"ok\":true") ? message : "Rejected: " + message);
-                if (body.Contains("\"ok\":true")) _fieldsDirty = false;
+                if (body.Contains("\"ok\":true"))
+                {
+                    _fieldsDirty = false;
+                    if (string.Equals(kind, "Payable", StringComparison.OrdinalIgnoreCase))
+                        _remarks = "Payable";
+                }
                 _last = "";
             }
             catch (Exception ex)
@@ -674,40 +756,41 @@ namespace BssCompareOverlay
 
         private void CaptureScreenshot()
         {
-            if (!string.Equals(_remarks, "Payable", StringComparison.OrdinalIgnoreCase))
+            bool isPayable = string.Equals(_remarks, "Payable", StringComparison.OrdinalIgnoreCase);
+            if (!isPayable && !_reversal)
             {
-                SetStatus("Screenshot is only for Payable transactions.");
+                SetStatus("Screenshot is only for Payable or Reversal transactions.");
                 return;
             }
+
+            Hide();
+            Application.DoEvents();
+            Rectangle rect;
+            using (var selector = new RegionSelectForm())
+            {
+                if (selector.ShowDialog() != DialogResult.OK)
+                {
+                    Show(); TopMost = true; BringToFront();
+                    SetStatus("Screenshot cancelled.");
+                    return;
+                }
+                rect = selector.Selection;
+            }
+            Show(); TopMost = true; BringToFront();
 
             Bitmap bitmap = null;
             try
             {
-                // Hide briefly so the BSS browser becomes the foreground window.
-                Hide();
-                Application.DoEvents();
-                Thread.Sleep(150);
-                var hwnd = GetForegroundWindow();
-                Rect rect;
-                if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out rect))
-                    throw new InvalidOperationException("No foreground window to capture.");
-                var width = rect.Right - rect.Left;
-                var height = rect.Bottom - rect.Top;
-                if (width <= 0 || height <= 0)
-                    throw new InvalidOperationException("Foreground window has no visible bounds.");
-                bitmap = new Bitmap(width, height);
+                if (rect.Width <= 0 || rect.Height <= 0)
+                    throw new InvalidOperationException("Selection has no visible bounds.");
+                bitmap = new Bitmap(rect.Width, rect.Height);
                 using (var g = Graphics.FromImage(bitmap))
-                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, new Size(width, height));
+                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, rect.Size);
             }
             catch (Exception ex)
             {
-                Show(); TopMost = true; BringToFront();
                 SetStatus("Capture failed: " + ex.Message);
                 return;
-            }
-            finally
-            {
-                Show(); TopMost = true; BringToFront();
             }
 
             using (var prompt = new ClientPrompt())
@@ -722,6 +805,7 @@ namespace BssCompareOverlay
                 try
                 {
                     var client = Regex.Replace(prompt.ClientName, "[<>:\"/\\\\|?*]", "").Trim();
+                    var tag = isPayable ? "PAYABLE" : "REVERSAL";
                     Directory.CreateDirectory(ScreenshotDir);
                     var ticketDate = DateTime.Today;
                     if (!DateTime.TryParseExact(_data[0], "MM/dd/yyyy",
@@ -729,9 +813,9 @@ namespace BssCompareOverlay
                         ticketDate = DateTime.Today;
                     var dateTag = ticketDate.ToString("MMddyyyy", CultureInfo.InvariantCulture);
 
-                    var pattern = Regex.Escape(client) + "_PAYABLE_(\\d{2})_" + dateTag + ".png";
+                    var pattern = Regex.Escape(client) + "_" + tag + "_(\\d{2})_" + dateTag + ".png";
                     var max = 0;
-                    foreach (var file in Directory.GetFiles(ScreenshotDir, client + "_PAYABLE_*_" + dateTag + ".png"))
+                    foreach (var file in Directory.GetFiles(ScreenshotDir, client + "_" + tag + "_*_" + dateTag + ".png"))
                     {
                         var m = Regex.Match(Path.GetFileName(file), pattern, RegexOptions.IgnoreCase);
                         if (m.Success)
@@ -741,7 +825,7 @@ namespace BssCompareOverlay
                         }
                     }
                     var nextSeq = max + 1;
-                    var fileName = client + "_PAYABLE_" + nextSeq.ToString("D2", CultureInfo.InvariantCulture) +
+                    var fileName = client + "_" + tag + "_" + nextSeq.ToString("D2", CultureInfo.InvariantCulture) +
                                    "_" + dateTag + ".png";
                     var path = Path.Combine(ScreenshotDir, fileName);
                     bitmap.Save(path, ImageFormat.Png);

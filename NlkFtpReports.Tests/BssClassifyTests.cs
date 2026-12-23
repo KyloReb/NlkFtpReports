@@ -147,6 +147,53 @@ public class BssClassifyTests
     }
 
     [Fact]
+    public async Task NotFoundPayableFallsBackToBssTraceAndTrimsFields()
+    {
+        var (db, svc, state) = Create();
+        try
+        {
+            var id = await db.InsertAsync(NewNotFound());
+
+            var result = await svc.ClassifyBssAsync(id, "Payable", 8820m, "  044981  ",
+                new BssFieldEdit("  12/22/2026  ", "  5049049100874378  ", "  0000243410037334  ", "   "));
+
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal("044981", loaded.TraceEntered);
+            Assert.Equal("044981", loaded.TraceNormalized);
+            Assert.Equal("5049049100874378", loaded.CardEntered);
+            Assert.Equal("0000243410037334", loaded.AccountEntered);
+            Assert.Equal("044981", state.Current?.Trace);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task QueueTrimsEnteredIdentifiers()
+    {
+        var (db, svc, _) = Create();
+        try
+        {
+            var queued = await svc.QueueAsync(new[]
+            {
+                new TicketSubmitItem
+                {
+                    CardNumber = "  4895041003556614  ",
+                    AccountNo = "  0000243410037334  ",
+                    TraceNo = "  074469  ",
+                    Date = new DateTime(2026, 12, 22)
+                }
+            });
+
+            var loaded = (await db.GetAsync(queued[0].Id))!;
+            Assert.Equal("4895041003556614", loaded.CardEntered);
+            Assert.Equal("0000243410037334", loaded.AccountEntered);
+            Assert.Equal("074469", loaded.TraceEntered);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
     public async Task NotFoundPayableWithoutBssAmountAndSuccessfulWithoutDatrAreRejected()
     {
         var (db, svc, _) = Create();

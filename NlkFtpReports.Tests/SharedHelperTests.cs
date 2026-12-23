@@ -321,6 +321,15 @@ public class BssCompareStateTests
         Assert.Equal("0.00", snapshot.Amount);
         Assert.Same(snapshot, state.Current);
     }
+
+    [Fact]
+    public void SnapshotCarriesReversalFlag()
+    {
+        var state = new BssCompareState();
+        var snapshot = state.Set(new TicketRecord { Id = 7, HasReversal = true }, null);
+        Assert.True(snapshot.HasReversal);
+        Assert.True(state.SetRemarks("")!.HasReversal);
+    }
 }
 
 public class BssClassificationTests

@@ -114,7 +114,7 @@ app.MapGet("/api/bss-compare", async (HttpRequest request, BssCompareState state
 
     if (string.Equals(request.Query["format"], "text", StringComparison.OrdinalIgnoreCase))
     {
-        var text = $"{snapshot.TicketId}|{snapshot.DailyNumber}|{snapshot.Status}|{snapshot.UpdatedAtUtc.Ticks}|{pos}|{remaining.Count}|{snapshot.Remarks}|{(snapshot.Processed ? "1" : "0")}|{(state.ShowNotFound ? "1" : "0")}\n" +
+        var text = $"{snapshot.TicketId}|{snapshot.DailyNumber}|{snapshot.Status}|{snapshot.UpdatedAtUtc.Ticks}|{pos}|{remaining.Count}|{snapshot.Remarks}|{(snapshot.Processed ? "1" : "0")}|{(state.ShowNotFound ? "1" : "0")}|{(snapshot.HasReversal ? "1" : "0")}\n" +
                    $"{snapshot.Date}\n{snapshot.Card}\n{snapshot.Account}\n{snapshot.Trace}\n{snapshot.Amount}\n";
         return Results.Text(text, "text/plain");
     }

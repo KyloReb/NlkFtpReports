@@ -14,7 +14,8 @@ public sealed record BssCompareSnapshot(
     DateTime UpdatedAtUtc,
     string Remarks = "",
     bool Processed = false,
-    string Amount = "");
+    string Amount = "",
+    bool HasReversal = false);
 
 /// <summary>
 /// Holds the lookup values for the ticket currently selected in the UI so a
@@ -61,7 +62,8 @@ public sealed class BssCompareState
             DateTime.UtcNow,
             ticket?.Remarks ?? "",
             ticket?.BssProcessed ?? false,
-            fields.Amount);
+            fields.Amount,
+            ticket?.HasReversal ?? false);
 
         lock (_gate) _current = snapshot;
         return snapshot;

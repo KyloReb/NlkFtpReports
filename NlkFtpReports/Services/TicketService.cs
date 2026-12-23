@@ -98,6 +98,9 @@ public class TicketService
         if (result.Ok)
         {
             var editsApplied = fields != null && record.Status == TicketStatus.NotFound;
+            if (editsApplied && string.IsNullOrWhiteSpace(fields!.Trace) &&
+                !string.IsNullOrWhiteSpace(bssTrace))
+                fields = fields with { Trace = bssTrace };
             await _db.SetBssClassificationAsync(
                 id, result.Remarks, bssAmount, bssTrace, editsApplied ? fields : null);
             if (editsApplied) _compare.Set(await _db.GetAsync(id), null);
@@ -159,11 +162,11 @@ public class TicketService
                 BatchId = batchId,
                 DailyNumber = dailyNumber,
                 SubmittedAtUtc = DateTime.UtcNow,
-                CardEntered = item.CardNumber ?? "",
+                CardEntered = (item.CardNumber ?? "").Trim(),
                 CardNormalized = IdentifierNormalizer.DigitsOnly(item.CardNumber),
-                AccountEntered = item.AccountNo ?? "",
+                AccountEntered = (item.AccountNo ?? "").Trim(),
                 AccountNormalized = IdentifierNormalizer.DigitsOnly(item.AccountNo),
-                TraceEntered = item.TraceNo ?? "",
+                TraceEntered = (item.TraceNo ?? "").Trim(),
                 TraceNormalized = IdentifierNormalizer.DigitsOnly(item.TraceNo),
                 TransactionDate = item.Date?.Date ?? default,
                 Amount = AmountParser.TryParse(item.Amount, out var parsedAmount)
@@ -302,11 +305,11 @@ public class TicketService
         var error = TicketValidator.Validate(item);
         if (error != null) return error;
 
-        record.CardEntered = edit.CardNumber ?? "";
+        record.CardEntered = (edit.CardNumber ?? "").Trim();
         record.CardNormalized = IdentifierNormalizer.DigitsOnly(edit.CardNumber);
-        record.AccountEntered = edit.AccountNo ?? "";
+        record.AccountEntered = (edit.AccountNo ?? "").Trim();
         record.AccountNormalized = IdentifierNormalizer.DigitsOnly(edit.AccountNo);
-        record.TraceEntered = edit.TraceNo ?? "";
+        record.TraceEntered = (edit.TraceNo ?? "").Trim();
         record.TraceNormalized = IdentifierNormalizer.DigitsOnly(edit.TraceNo);
         record.TransactionDate = edit.TransactionDate?.Date ?? default;
         record.Amount = AmountParser.TryParse(edit.Amount, out var parsedAmount)
