@@ -485,7 +485,7 @@ public partial class Tickets
     private async Task ExportCsvAsync()
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Id,Submitted,Card,Account,TransactionDate,Trace,Amount,Status,MatchBasis,Confidence,ReviewReason,LineNumber,SourceArchive,SourceEntry,MatchedLine,EntryHash");
+        sb.AppendLine("Id,Submitted,Card,Account,TransactionDate,Trace,Status,MatchBasis,Confidence,ReviewReason,LineNumber,SourceArchive,SourceEntry,MatchedLine,EntryHash,Amount");
         foreach (var t in FilteredTickets)
         {
             sb.AppendJoin(',', new[]
@@ -496,7 +496,6 @@ public partial class Tickets
                 Csv(t.AccountEntered),
                 Csv(t.TransactionDate.ToString("yyyy-MM-dd")),
                 Csv(t.TraceEntered),
-                Csv(t.Amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
                 Csv(t.Status.ToString()),
                 Csv(t.MatchBasis.ToString()),
                 Csv(t.Confidence.ToString()),
@@ -505,7 +504,8 @@ public partial class Tickets
                 Csv(t.SourceArchive ?? ""),
                 Csv(t.SourceEntry ?? ""),
                 Csv(t.MatchedLine ?? ""),
-                Csv(t.EntryHash ?? "")
+                Csv(t.EntryHash ?? ""),
+                Csv(t.Amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "")
             });
             sb.AppendLine();
         }

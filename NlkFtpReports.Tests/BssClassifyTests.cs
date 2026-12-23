@@ -17,6 +17,17 @@ public class BssClassifyTests
         return (db, svc, state);
     }
 
+    private static void Cleanup(TicketDb db)
+    {
+        var path = db.DatabasePath;
+        db.Dispose();
+        foreach (var suffix in new[] { "", "-wal", "-shm" })
+        {
+            var file = path + suffix;
+            if (File.Exists(file)) File.Delete(file);
+        }
+    }
+
     private static TicketRecord NewNotFound(bool sheetSent = false) => new()
     {
         BatchId = "batch",
@@ -32,72 +43,125 @@ public class BssClassifyTests
     public async Task NotFoundPayablePersistsEditedFieldsAndAmount()
     {
         var (db, svc, state) = Create();
-        var id = await db.InsertAsync(NewNotFound(sheetSent: true));
-
-        var result = await svc.ClassifyBssAsync(id, "Payable", 9210m, "120488",
-            new BssFieldEdit("12/16/2026", "4162960188571872", "109651139417", "018940"));
-
-        Assert.True(result.Ok);
-        var loaded = (await db.GetAsync(id))!;
-        Assert.Equal("Payable", loaded.Remarks);
-        Assert.Equal("4162960188571872", loaded.CardEntered);
-        Assert.Equal("109651139417", loaded.AccountEntered);
-        Assert.Equal("018940", loaded.TraceEntered);
-        Assert.Equal(9210m, loaded.Amount);
-        Assert.Equal(9210m, loaded.BssAmount);
-        Assert.Equal("120488", loaded.BssTrace);
-        Assert.True(loaded.SheetDirty);
-        Assert.Equal("9210.00", state.Current?.Amount);
-        Assert.Equal("4162960188571872", state.Current?.Card);
-
-        db.Dispose();
-        foreach (var suffix in new[] { "", "-wal", "-shm" })
+        try
         {
-            var file = db.DatabasePath + suffix;
-            if (File.Exists(file)) File.Delete(file);
+            var id = await db.InsertAsync(NewNotFound(sheetSent: true));
+
+            var result = await svc.ClassifyBssAsync(id, "Payable", 9210m, "120488",
+                new BssFieldEdit("12/16/2026", "4162960188571872", "109651139417", "018940"));
+
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal("Payable", loaded.Remarks);
+            Assert.Equal("4162960188571872", loaded.CardEntered);
+            Assert.Equal("109651139417", loaded.AccountEntered);
+            Assert.Equal("018940", loaded.TraceEntered);
+            Assert.Equal(9210m, loaded.Amount);
+            Assert.Equal(9210m, loaded.BssAmount);
+            Assert.Equal("120488", loaded.BssTrace);
+            Assert.True(loaded.SheetDirty);
+            Assert.Equal("9210.00", state.Current?.Amount);
+            Assert.Equal("4162960188571872", state.Current?.Card);
         }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task ClassificationPreservesProcessedAndSheetFlags()
+    {
+        var (db, svc, _) = Create();
+        try
+        {
+            var ticket = NewNotFound(sheetSent: true);
+            ticket.BssProcessed = true;
+            ticket.BssProcessedAtUtc = DateTime.UtcNow;
+            ticket.MerchantName = "Cavite APC Lending Company Inc.";
+            var id = await db.InsertAsync(ticket);
+
+            var result = await svc.ClassifyBssAsync(id, "Payable", 9210m, null,
+                new BssFieldEdit("12/16/2026", "4162960188571872", "109651139417", "018940"));
+
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.True(loaded.BssProcessed);
+            Assert.Equal(ticket.BssProcessedAtUtc!.Value.ToUniversalTime(),
+                loaded.BssProcessedAtUtc!.Value.ToUniversalTime());
+            Assert.True(loaded.SheetSent);
+            Assert.Equal(300, loaded.SheetRow);
+            Assert.Equal(2026, loaded.SheetYear);
+            Assert.True(loaded.SheetDirty);
+            Assert.Equal("Cavite APC Lending Company Inc.", loaded.MerchantName);
+        }
+        finally { Cleanup(db); }
     }
 
     [Fact]
     public async Task VerifiedTicketIgnoresOverlayFieldEdits()
     {
         var (db, svc, _) = Create();
-        var ticket = NewNotFound();
-        ticket.Status = TicketStatus.Verified;
-        ticket.CardEntered = "4162960188571872";
-        var id = await db.InsertAsync(ticket);
-        await db.ReplaceEvidencesAsync(id, new[]
+        try
         {
-            new TicketEvidence
+            var ticket = NewNotFound();
+            ticket.Status = TicketStatus.Verified;
+            ticket.CardEntered = "4162960188571872";
+            var id = await db.InsertAsync(ticket);
+            await db.ReplaceEvidencesAsync(id, new[]
             {
-                IsPrimary = true,
-                MatchedLine = "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
-                              "109651139417      4162960188571872             0.00           0.00"
-            }
-        });
+                new TicketEvidence
+                {
+                    IsPrimary = true,
+                    MatchedLine = "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
+                                  "109651139417      4162960188571872             0.00           0.00"
+                }
+            });
 
-        var result = await svc.ClassifyBssAsync(id, "Payable", 9210m, null,
-            new BssFieldEdit("12/20/2026", "9999999999999999", "", ""));
+            var result = await svc.ClassifyBssAsync(id, "Payable", 9210m, null,
+                new BssFieldEdit("12/20/2026", "9999999999999999", "", ""));
 
-        Assert.True(result.Ok);
-        var loaded = (await db.GetAsync(id))!;
-        Assert.Equal("4162960188571872", loaded.CardEntered);
-        Assert.Equal(new DateTime(2026, 12, 16), loaded.TransactionDate);
-        Assert.Null(loaded.Amount);
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal("4162960188571872", loaded.CardEntered);
+            Assert.Equal(new DateTime(2026, 12, 16), loaded.TransactionDate);
+            Assert.Null(loaded.Amount);
+        }
+        finally { Cleanup(db); }
     }
 
     [Fact]
     public async Task InvalidOverlayDateLeavesTransactionDateUnchanged()
     {
         var (db, svc, _) = Create();
-        var id = await db.InsertAsync(NewNotFound());
+        try
+        {
+            var id = await db.InsertAsync(NewNotFound());
 
-        var result = await svc.ClassifyBssAsync(id, "Payable", 9210m, null,
-            new BssFieldEdit("not-a-date", "4162960188571872", "", ""));
+            var result = await svc.ClassifyBssAsync(id, "Payable", 9210m, null,
+                new BssFieldEdit("not-a-date", "4162960188571872", "", ""));
 
-        Assert.True(result.Ok);
-        var loaded = (await db.GetAsync(id))!;
-        Assert.Equal(new DateTime(2026, 12, 16), loaded.TransactionDate);
-        Assert.Equal("4162960188571872", loaded.CardEntered);
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal(new DateTime(2026, 12, 16), loaded.TransactionDate);
+            Assert.Equal("4162960188571872", loaded.CardEntered);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task NotFoundPayableWithoutBssAmountAndSuccessfulWithoutDatrAreRejected()
+    {
+        var (db, svc, _) = Create();
+        try
+        {
+            var id = await db.InsertAsync(NewNotFound());
+            var edits = new BssFieldEdit("12/16/2026", "4162960188571872", "", "");
+
+            Assert.False((await svc.ClassifyBssAsync(id, "Payable", null, null, edits)).Ok);
+            Assert.False((await svc.ClassifyBssAsync(id, "Successful", 9210m, "018940", edits)).Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal("", loaded.Remarks);
+            Assert.Equal("", loaded.CardEntered);
+            Assert.Null(loaded.Amount);
+        }
+        finally { Cleanup(db); }
     }
 }

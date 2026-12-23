@@ -553,6 +553,54 @@ public class TicketDb : IDisposable
         }
     });
 
+    /// <summary>
+    /// Records a BSS classification and, for NotFound tickets, the overlay-supplied
+    /// lookup fields. Updates only those columns so concurrent processed/sheet flags
+    /// are never overwritten; flags an already-sent row for an in-place sheet update.
+    /// </summary>
+    public Task SetBssClassificationAsync(
+        long id, string remarks, decimal? bssAmount, string? bssTrace, BssFieldEdit? fields) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            var sql = "UPDATE Tickets SET Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace, " +
+                      "SheetDirty=CASE WHEN SheetSent=1 THEN 1 ELSE SheetDirty END";
+            if (fields != null)
+            {
+                sql += @", TransactionDate=COALESCE(@TransactionDate, TransactionDate),
+                          CardEntered=@CardEntered, CardNormalized=@CardNormalized,
+                          AccountEntered=@AccountEntered, AccountNormalized=@AccountNormalized,
+                          TraceEntered=@TraceEntered, TraceNormalized=@TraceNormalized,
+                          Amount=COALESCE(@Amount, Amount)";
+            }
+            sql += " WHERE Id=@Id";
+            cmd.CommandText = sql;
+            Add(cmd, "@Id", id);
+            Add(cmd, "@Remarks", remarks);
+            Add(cmd, "@BssAmount", bssAmount?.ToString(CultureInfo.InvariantCulture));
+            Add(cmd, "@BssTrace", bssTrace);
+            if (fields != null)
+            {
+                var card = fields.Card?.Trim() ?? "";
+                var account = fields.Account?.Trim() ?? "";
+                var trace = fields.Trace?.Trim() ?? "";
+                Add(cmd, "@TransactionDate", DateTime.TryParse(fields.Date, CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var parsed) ? parsed.Date.ToString("yyyy-MM-dd") : null);
+                Add(cmd, "@CardEntered", card);
+                Add(cmd, "@CardNormalized", IdentifierNormalizer.DigitsOnly(card));
+                Add(cmd, "@AccountEntered", account);
+                Add(cmd, "@AccountNormalized", IdentifierNormalizer.DigitsOnly(account));
+                Add(cmd, "@TraceEntered", trace);
+                Add(cmd, "@TraceNormalized", IdentifierNormalizer.DigitsOnly(trace));
+                Add(cmd, "@Amount", bssAmount.HasValue
+                    ? Math.Abs(bssAmount.Value).ToString(CultureInfo.InvariantCulture) : null);
+            }
+            cmd.ExecuteNonQuery();
+            AddEvent(id, $"BSS classification: {remarks}");
+        }
+    });
+
     /// <summary>Marks (or clears) a ticket as processed after BSS comparison.</summary>
     public Task SetBssProcessedAsync(long id, bool processed) => Task.Run(() =>
     {

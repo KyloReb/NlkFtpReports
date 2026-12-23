@@ -305,7 +305,6 @@ namespace BssCompareOverlay
                     ForeColor = Color.FromArgb(232, 232, 240),
                     BorderStyle = BorderStyle.FixedSingle,
                     Font = new Font("Consolas", 9F),
-                    Text = "-",
                     ReadOnly = i == 4
                 };
                 var btn = new Button {
@@ -320,7 +319,7 @@ namespace BssCompareOverlay
                 val.TextChanged += (s, e) => {
                     if (_applying) return;
                     _fieldsDirty = true;
-                    _data[idx] = _values[idx].Text == "-" ? "" : _values[idx].Text.Trim();
+                    _data[idx] = _values[idx].Text.Trim();
                 };
                 btn.Click += (s, e) => CopyField(idx);
                 _values[i] = val;
@@ -520,7 +519,7 @@ namespace BssCompareOverlay
                     for (int i = 0; i < count; i++)
                     {
                         _data[i] = lines[i + 1].Trim();
-                        _values[i].Text = string.IsNullOrEmpty(_data[i]) ? "-" : _data[i];
+                        _values[i].Text = _data[i];
                     }
                     _applying = false;
                     _fieldsDirty = false;
@@ -586,7 +585,9 @@ namespace BssCompareOverlay
 
         private static string Json(string text)
         {
-            return "\"" + (text ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+            var s = (text ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"")
+                .Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
+            return "\"" + s + "\"";
         }
 
         private void ToggleProcessed()

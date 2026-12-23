@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.Extensions.Options;
 using NlkFtpReports.Models;
 
@@ -98,36 +97,10 @@ public class TicketService
         var result = BssClassification.Evaluate(classification, row, bssAmount, bssTrace);
         if (result.Ok)
         {
-            var editsApplied = false;
-            record.Remarks = result.Remarks;
-            record.BssAmount = bssAmount;
-            record.BssTrace = bssTrace;
-            if (fields != null && record.Status == TicketStatus.NotFound)
-            {
-                editsApplied = true;
-                if (DateTime.TryParse(fields.Date, CultureInfo.InvariantCulture,
-                        DateTimeStyles.None, out var date))
-                    record.TransactionDate = date.Date;
-                if (fields.Card != null)
-                {
-                    record.CardEntered = fields.Card.Trim();
-                    record.CardNormalized = IdentifierNormalizer.DigitsOnly(fields.Card);
-                }
-                if (fields.Account != null)
-                {
-                    record.AccountEntered = fields.Account.Trim();
-                    record.AccountNormalized = IdentifierNormalizer.DigitsOnly(fields.Account);
-                }
-                if (fields.Trace != null)
-                {
-                    record.TraceEntered = fields.Trace.Trim();
-                    record.TraceNormalized = IdentifierNormalizer.DigitsOnly(fields.Trace);
-                }
-                if (bssAmount.HasValue) record.Amount = Math.Abs(bssAmount.Value);
-            }
-            if (record.SheetSent) record.SheetDirty = true;
-            await _db.UpdateAsync(record);
-            if (editsApplied) _compare.Set(record, null);
+            var editsApplied = fields != null && record.Status == TicketStatus.NotFound;
+            await _db.SetBssClassificationAsync(
+                id, result.Remarks, bssAmount, bssTrace, editsApplied ? fields : null);
+            if (editsApplied) _compare.Set(await _db.GetAsync(id), null);
             RaiseChanged();
         }
         return result;
