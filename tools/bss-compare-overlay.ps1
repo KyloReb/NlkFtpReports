@@ -15,7 +15,7 @@
 
     Hotkeys: Ctrl+Alt+D/C/A/T copy Date/Card/Account/Trace;
              Ctrl+Alt+Left/Right step Prev/Next;
-             Ctrl+Alt+S select a screen region to capture (Payable or Reversal);
+             Ctrl+Alt+S open Windows snipping tool, then save its clipboard image (Payable or Reversal);
              Ctrl+Alt+P toggle the processed flag for the current ticket.
 #>
 param(
@@ -55,6 +55,7 @@ public static class BssConsoleHider {
 if (-not ('BssCompareOverlay.Runner' -as [type])) {
     Add-Type -ReferencedAssemblies 'System.Windows.Forms', 'System.Drawing' -TypeDefinition @'
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
@@ -226,92 +227,6 @@ namespace BssCompareOverlay
         }
     }
 
-    internal sealed class RegionSelectForm : Form
-    {
-        private Point _start;
-        private Point _end;
-        private bool _dragging;
-        public Rectangle Selection { get; private set; }
-
-        public RegionSelectForm()
-        {
-            var bounds = Screen.PrimaryScreen.Bounds;
-            FormBorderStyle = FormBorderStyle.None;
-            StartPosition = FormStartPosition.Manual;
-            Location = bounds.Location;
-            Size = bounds.Size;
-            TopMost = true;
-            ShowInTaskbar = false;
-            KeyPreview = true;
-            Cursor = Cursors.Cross;
-            DoubleBuffered = true;
-            BackColor = Color.Fuchsia;
-            TransparencyKey = Color.Fuchsia;
-
-            var hint = new Label {
-                Location = new Point(bounds.Left + 20, bounds.Top + 16),
-                Size = new Size(360, 20),
-                BackColor = Color.Fuchsia,
-                ForeColor = Color.FromArgb(240, 208, 96),
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-                Text = "Drag to select the BSS area  -  Esc to cancel"
-            };
-            Controls.Add(hint);
-
-            MouseDown += (s, e) => {
-                if (e.Button != MouseButtons.Left) return;
-                _start = e.Location;
-                _end = e.Location;
-                _dragging = true;
-                Invalidate();
-            };
-            MouseMove += (s, e) => {
-                if (!_dragging) return;
-                _end = e.Location;
-                Invalidate();
-            };
-            MouseUp += (s, e) => {
-                if (!_dragging) return;
-                _dragging = false;
-                var rect = DragRect();
-                if (rect.Width >= 10 && rect.Height >= 10)
-                {
-                    Selection = rect;
-                    DialogResult = DialogResult.OK;
-                }
-                else
-                {
-                    DialogResult = DialogResult.Cancel;
-                }
-                Close();
-            };
-            KeyDown += (s, e) => {
-                if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); }
-            };
-            Paint += (s, e) => {
-                // Leave the form fully transparent until dragging, so the BSS page is visible.
-                if (!_dragging) return;
-                var rect = DragRect();
-                using (var dim = new SolidBrush(Color.FromArgb(40, 40, 48)))
-                {
-                    e.Graphics.FillRectangle(dim, 0, 0, Width, rect.Top);
-                    e.Graphics.FillRectangle(dim, 0, rect.Bottom, Width, Height - rect.Bottom);
-                    e.Graphics.FillRectangle(dim, 0, rect.Top, rect.Left, rect.Height);
-                    e.Graphics.FillRectangle(dim, rect.Right, rect.Top, Width - rect.Right, rect.Height);
-                }
-                using (var pen = new Pen(Color.FromArgb(240, 208, 96), 2))
-                    e.Graphics.DrawRectangle(pen, rect);
-            };
-        }
-
-        private Rectangle DragRect()
-        {
-            return new Rectangle(
-                Math.Min(_start.X, _end.X), Math.Min(_start.Y, _end.Y),
-                Math.Abs(_end.X - _start.X), Math.Abs(_end.Y - _start.Y));
-        }
-    }
-
     internal sealed class OverlayForm : Form
     {
         private const string ScreenshotDir = @"C:\Users\Administrator\Desktop\POSDWD";
@@ -332,11 +247,17 @@ namespace BssCompareOverlay
         private bool _reversal;
         private bool _fieldsDirty;
         private bool _applying;
+        private bool _capturing;
+        private uint _snipBefore;
+        private bool _snipPayable;
+        private DateTime _snipDeadline;
+        private System.Windows.Forms.Timer _snipWait;
         private long _ticketId;
         private int _copied = -1;
 
         [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+        [DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
         private const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002;
         private const int WM_HOTKEY = 0x0312;
 
@@ -468,7 +389,7 @@ namespace BssCompareOverlay
                 Location = new Point(12, 314), Size = new Size(346, 18),
                 ForeColor = Color.FromArgb(148, 148, 174),
                 Font = new Font("Segoe UI", 8F),
-                Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S select & save shot"
+                Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S snip & save"
             };
             Controls.Add(hint);
 
@@ -763,6 +684,7 @@ namespace BssCompareOverlay
 
         private void CaptureScreenshot()
         {
+            if (_capturing) return;
             bool isPayable = string.Equals(_remarks, "Payable", StringComparison.OrdinalIgnoreCase);
             if (!isPayable && !_reversal)
             {
@@ -770,32 +692,69 @@ namespace BssCompareOverlay
                 return;
             }
 
+            _capturing = true;
+            _snipPayable = isPayable;
+            _snipBefore = GetClipboardSequenceNumber();
+            _snipDeadline = DateTime.UtcNow.AddSeconds(90);
             Hide();
             Application.DoEvents();
-            Rectangle rect;
-            using (var selector = new RegionSelectForm())
-            {
-                if (selector.ShowDialog() != DialogResult.OK)
-                {
-                    Show(); TopMost = true; BringToFront();
-                    SetStatus("Screenshot cancelled.");
-                    return;
-                }
-                rect = selector.Selection;
-            }
-            Show(); TopMost = true; BringToFront();
-
-            Bitmap bitmap = null;
             try
             {
-                if (rect.Width <= 0 || rect.Height <= 0)
-                    throw new InvalidOperationException("Selection has no visible bounds.");
-                bitmap = new Bitmap(rect.Width, rect.Height);
-                using (var g = Graphics.FromImage(bitmap))
-                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, rect.Size);
+                try { Process.Start("ms-screenclip:"); }
+                catch { Process.Start("SnippingTool.exe", "/clip"); }
             }
             catch (Exception ex)
             {
+                Show(); TopMost = true; BringToFront();
+                _capturing = false;
+                SetStatus("Could not start snipping tool: " + ex.Message);
+                return;
+            }
+
+            SetStatus("Select the BSS area with the snipping tool (Esc cancels)...");
+            if (_snipWait != null) _snipWait.Dispose();
+            _snipWait = new System.Windows.Forms.Timer { Interval = 200 };
+            _snipWait.Tick += SnipWait_Tick;
+            _snipWait.Start();
+        }
+
+        private void SnipWait_Tick(object sender, EventArgs e)
+        {
+            if (DateTime.UtcNow > _snipDeadline)
+            {
+                _snipWait.Stop();
+                _snipWait.Dispose();
+                _snipWait = null;
+                Show(); TopMost = true; BringToFront();
+                _capturing = false;
+                SetStatus("Screenshot cancelled or timed out.");
+                return;
+            }
+            if (GetClipboardSequenceNumber() == _snipBefore) return;
+            if (!Clipboard.ContainsImage())
+            {
+                _snipBefore = GetClipboardSequenceNumber();
+                return;
+            }
+            _snipWait.Stop();
+            _snipWait.Dispose();
+            _snipWait = null;
+            Show(); TopMost = true; BringToFront();
+            FinishCapture(_snipPayable);
+        }
+
+        private void FinishCapture(bool isPayable)
+        {
+            Bitmap bitmap = null;
+            try
+            {
+                var image = Clipboard.GetImage();
+                if (image == null) throw new InvalidOperationException("No image on clipboard.");
+                bitmap = new Bitmap(image);
+            }
+            catch (Exception ex)
+            {
+                _capturing = false;
                 SetStatus("Capture failed: " + ex.Message);
                 return;
             }
@@ -845,6 +804,7 @@ namespace BssCompareOverlay
                 finally
                 {
                     if (bitmap != null) bitmap.Dispose();
+                    _capturing = false;
                 }
             }
         }
