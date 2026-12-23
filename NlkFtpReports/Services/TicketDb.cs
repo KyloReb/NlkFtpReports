@@ -750,6 +750,43 @@ public class TicketDb : IDisposable
         }
     });
 
+    /// <summary>All stored evidence rows grouped by ticket, in one query.</summary>
+    public Task<Dictionary<long, List<TicketEvidence>>> GetEvidencesByTicketsAsync() => Task.Run(() =>
+    {
+        var result = new Dictionary<long, List<TicketEvidence>>();
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM TicketEvidences ORDER BY TicketId, IsPrimary DESC, LineNumber";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var id = r.GetInt64(r.GetOrdinal("TicketId"));
+                if (!result.TryGetValue(id, out var list))
+                {
+                    list = new List<TicketEvidence>();
+                    result[id] = list;
+                }
+                list.Add(new TicketEvidence
+                {
+                    LineNumber = r.GetInt32(r.GetOrdinal("LineNumber")),
+                    MatchedLine = Str(r, "MatchedLine"),
+                    HeaderLine = Str(r, "HeaderLine"),
+                    ContextBefore = Str(r, "ContextBefore"),
+                    ContextAfter = Str(r, "ContextAfter"),
+                    SourceArchive = Str(r, "SourceArchive"),
+                    SourceEntry = Str(r, "SourceEntry"),
+                    EntryHash = Str(r, "EntryHash"),
+                    Kind = Str(r, "Kind"),
+                    ReviewReason = Str(r, "ReviewReason"),
+                    IsPrimary = r.GetInt32(r.GetOrdinal("IsPrimary")) == 1,
+                    IsDefault = r.GetInt32(r.GetOrdinal("IsDefault")) == 1
+                });
+            }
+        }
+        return result;
+    });
+
     public Task<bool> ExistsDuplicateAsync(string card, string account, string date, string trace) => Task.Run(() =>
     {
         lock (_sync)

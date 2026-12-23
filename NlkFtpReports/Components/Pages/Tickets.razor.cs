@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 using NlkFtpReports.Models;
 using NlkFtpReports.Services;
@@ -15,6 +16,10 @@ public partial class Tickets
     [Inject] private NavigationManager Nav { get; set; } = null!;
     [Inject] private BinService Bins { get; set; } = null!;
     [Inject] private BssCompareState CompareState { get; set; } = null!;
+    [Inject] private IOptions<NlkFtpSettings> AppSettings { get; set; } = null!;
+
+    private IEnumerable<QuickLink> QuickLinks =>
+        AppSettings.Value.QuickLinks ?? Enumerable.Empty<QuickLink>();
 
     private List<TicketRecord> _tickets = new();
     private TicketRecord? _selected;
@@ -43,9 +48,11 @@ public partial class Tickets
     private string? _editError;
     private bool _editBusy;
     private long? _openMenuTicketId;
+    private TicketRecord? _deletingTicket;
+    private Dictionary<long, decimal?> _displayAmounts = new();
 
     private decimal? EffectiveAmountForSelected =>
-        _selected == null ? null : TicketEvidencePresenter.EffectiveAmount(_selected);
+        _selected == null ? null : TicketEvidencePresenter.EffectiveAmount(_selected, _evidences);
 
     private void ToggleRowMenu(long id) =>
         _openMenuTicketId = _openMenuTicketId == id ? null : id;
@@ -62,7 +69,51 @@ public partial class Tickets
     private bool _showNotFound;
     private string _sortColumn = "txdate";
     private bool _sortDescending = true;
+    private int _page = 1;
+    private int _pageSize = 25;
     private readonly HashSet<DateTime> _collapsedDays = new();
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(SortedTickets.Count / (double)_pageSize));
+    private int CurrentPage => Math.Clamp(_page, 1, TotalPages);
+    private List<TicketRecord> PagedTickets =>
+        SortedTickets.Skip((CurrentPage - 1) * _pageSize).Take(_pageSize).ToList();
+    private int FirstRow => SortedTickets.Count == 0 ? 0 : (CurrentPage - 1) * _pageSize + 1;
+    private int LastRow => Math.Min(CurrentPage * _pageSize, SortedTickets.Count);
+
+    private List<int?> PageNumbers
+    {
+        get
+        {
+            var total = TotalPages;
+            if (total <= 7) return Enumerable.Range(1, total).Select(p => (int?)p).ToList();
+            var pages = new SortedSet<int> { 1, total };
+            for (var p = CurrentPage - 1; p <= CurrentPage + 1; p++)
+                if (p >= 1 && p <= total) pages.Add(p);
+            var result = new List<int?>();
+            var prev = 0;
+            foreach (var p in pages)
+            {
+                if (p - prev > 1) result.Add(null);
+                result.Add(p);
+                prev = p;
+            }
+            return result;
+        }
+    }
+
+    private void GoToPage(int page)
+    {
+        _page = Math.Clamp(page, 1, TotalPages);
+        StateHasChanged();
+    }
+
+    private void ResetPage() => _page = 1;
+
+    private void OnPageSizeChanged()
+    {
+        _page = 1;
+        StateHasChanged();
+    }
 
     private List<TicketRecord> SortedTickets
     {
@@ -110,6 +161,7 @@ public partial class Tickets
 
     private void SortBy(string column)
     {
+        ResetPage();
         if (_sortColumn == column)
             _sortDescending = !_sortDescending;
         else
@@ -144,7 +196,7 @@ public partial class Tickets
     }
 
     private int DayCount(DateTime day) =>
-        SortedTickets.Count(t => t.TransactionDate.Date == day.Date);
+        PagedTickets.Count(t => t.TransactionDate.Date == day.Date);
 
     private List<TicketRecord> FilteredTickets => TicketFilters.Apply(
         _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis,
@@ -153,12 +205,14 @@ public partial class Tickets
     private void ToggleHideProcessed()
     {
         _hideProcessed = !_hideProcessed;
+        ResetPage();
         StateHasChanged();
     }
 
     private void ToggleShowNotFound()
     {
         _showNotFound = CompareState.SetShowNotFound(!_showNotFound);
+        ResetPage();
         StateHasChanged();
     }
 
@@ -175,6 +229,7 @@ public partial class Tickets
         _dateBasis = "submitted";
         _sortColumn = "submitted";
         _sortDescending = true;
+        ResetPage();
         StateHasChanged();
     }
 
@@ -183,6 +238,7 @@ public partial class Tickets
         _dateBasis = "txdate";
         _sortColumn = "txdate";
         _sortDescending = true;
+        ResetPage();
         StateHasChanged();
     }
 
@@ -233,6 +289,7 @@ public partial class Tickets
         try
         {
             _tickets = await TicketSvc.ListAsync();
+            _displayAmounts = await TicketSvc.GetDisplayAmountsAsync(_tickets);
         }
         catch (Exception ex)
         {
@@ -547,6 +604,27 @@ public partial class Tickets
             _busy = false;
             StateHasChanged();
         }
+    }
+
+    private void OpenDeleteDialog(TicketRecord ticket)
+    {
+        CloseRowMenu();
+        _deletingTicket = ticket;
+        StateHasChanged();
+    }
+
+    private void CloseDeleteDialog()
+    {
+        _deletingTicket = null;
+        StateHasChanged();
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deletingTicket == null) return;
+        var id = _deletingTicket.Id;
+        CloseDeleteDialog();
+        await DeleteAsync(id);
     }
 
     private async Task DeleteAsync(long id)

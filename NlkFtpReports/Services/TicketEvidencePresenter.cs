@@ -135,14 +135,40 @@ public static class TicketEvidencePresenter
         string.Equals(a.Seq, b.Seq, StringComparison.Ordinal) &&
         string.Equals(a.Trace, b.Trace, StringComparison.Ordinal);
 
-    /// <summary>Submitted amount, falling back to the amount on the matched evidence row.</summary>
-    public static decimal? EffectiveAmount(TicketRecord ticket)
+    /// <summary>
+    /// Submitted amount, otherwise the first non-zero transaction amount from the
+    /// evidence lines (non-reversal rows preferred), falling back to zero if all
+    /// evidence rows are zero balance inquiries.
+    /// </summary>
+    public static decimal? EffectiveAmount(TicketRecord ticket, IEnumerable<TicketEvidence>? evidences = null)
     {
         if (ticket.Amount.HasValue) return Math.Abs(ticket.Amount.Value);
-        if (string.IsNullOrWhiteSpace(ticket.MatchedLine)) return null;
-        return TransactionRowParser.TryParse(ticket.MatchedLine, out var row)
-            ? BssClassification.ParseAmount(row.Amount)
-            : null;
+
+        var lines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(ticket.MatchedLine)) lines.Add(ticket.MatchedLine);
+        if (evidences != null)
+            foreach (var e in Order(evidences))
+                if (!string.IsNullOrWhiteSpace(e.MatchedLine)) lines.Add(e.MatchedLine);
+
+        decimal? zero = null;
+        decimal? reversal = null;
+        foreach (var line in lines)
+        {
+            if (!TransactionRowParser.TryParse(line, out var row)) continue;
+            var amount = BssClassification.ParseAmount(row.Amount);
+            if (!amount.HasValue || amount.Value == 0m)
+            {
+                if (zero == null) zero = 0m;
+                continue;
+            }
+            if (row.IsReversal)
+            {
+                if (reversal == null) reversal = amount.Value;
+                continue;
+            }
+            return amount.Value;
+        }
+        return reversal ?? zero;
     }
 
     /// <summary>Line window around a match, clamped to the file bounds.</summary>

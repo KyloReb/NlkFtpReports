@@ -108,21 +108,7 @@ public static class ComplaintSheetRow
     {
         var matchedLine = TicketEvidencePresenter.PrimaryLine(evidences) ?? ticket.MatchedLine;
 
-        object amount = ticket.Amount.HasValue
-            ? (object)Math.Abs(ticket.Amount.Value)
-            : "";
-        if (!ticket.Amount.HasValue &&
-            !string.IsNullOrWhiteSpace(matchedLine) &&
-            TransactionRowParser.TryParse(matchedLine, out var row))
-        {
-            var cleaned = row.Amount.Replace("(", "").Replace(")", "")
-                .Replace(",", "").Trim();
-            if (decimal.TryParse(cleaned, NumberStyles.Number,
-                    CultureInfo.InvariantCulture, out var parsed))
-            {
-                amount = Math.Abs(parsed);
-            }
-        }
+        object amount = TicketEvidencePresenter.EffectiveAmount(ticket, evidences) ?? (object)"";
 
         var isReversal = ticket.HasReversal || evidences.Any(e =>
             !string.IsNullOrWhiteSpace(e.MatchedLine) &&

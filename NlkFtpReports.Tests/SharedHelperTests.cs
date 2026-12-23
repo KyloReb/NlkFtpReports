@@ -328,6 +328,39 @@ public class EffectiveAmountTests
     {
         Assert.Null(TicketEvidencePresenter.EffectiveAmount(new TicketRecord()));
     }
+
+    [Fact]
+    public void PicksNonZeroDebitFromEvidencesWhenMatchedLineIsZero()
+    {
+        var ticket = new TicketRecord { MatchedLine = DebitLine.Replace("4,218.00", "0.00") };
+        var evidences = new[]
+        {
+            new TicketEvidence { MatchedLine = ticket.MatchedLine, IsPrimary = true },
+            new TicketEvidence { MatchedLine = DebitLine }
+        };
+        Assert.Equal(4218m, TicketEvidencePresenter.EffectiveAmount(ticket, evidences));
+    }
+
+    [Fact]
+    public void PrefersNonReversalDebitOverReversalAmount()
+    {
+        var ticket = new TicketRecord();
+        var evidences = new[]
+        {
+            new TicketEvidence { MatchedLine = ReversalLine },
+            new TicketEvidence { MatchedLine = DebitLine }
+        };
+        Assert.Equal(4218m, TicketEvidencePresenter.EffectiveAmount(ticket, evidences));
+        Assert.Equal(635m, TicketEvidencePresenter.EffectiveAmount(ticket, new[] { evidences[0] }));
+    }
+
+    [Fact]
+    public void FallsBackToZeroWhenAllAmountsAreZero()
+    {
+        var ticket = new TicketRecord { MatchedLine = DebitLine.Replace("4,218.00", "0.00") };
+        Assert.Equal(0m, TicketEvidencePresenter.EffectiveAmount(ticket,
+            new[] { new TicketEvidence { MatchedLine = ticket.MatchedLine } }));
+    }
 }
 
 public class BssCompareStateTests

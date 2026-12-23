@@ -1,0 +1,111 @@
+@using Microsoft.AspNetCore.Components.Web
+@using NlkFtpReports.Models
+
+@if (_linksOpen)
+{
+    <div class="ql-backdrop" @onclick="CloseQuickLinks"></div>
+}
+<span class="ql-wrap">
+    <button class="ql-button @(_linksOpen ? "active" : "")"
+            @onclick="ToggleQuickLinks" @onkeydown="OnQuickLinksKeyDown"
+            title="Quick links" aria-label="Quick links" aria-expanded="@_linksOpen">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+    </button>
+    @if (_linksOpen)
+    {
+        <span class="ql-popover" role="menu">
+            <span class="ql-title">Quick Links</span>
+            <button type="button" class="ql-item ql-action" role="menuitem"
+                    @onclick="OnSubmitTicketClicked">
+                <span class="ql-icon">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 6h16v12H4z" /><path d="M8 10h8" /><path d="M8 14h5" />
+                    </svg>
+                </span>
+                <span class="ql-text">
+                    <span class="ql-label">Submit Ticket</span>
+                    <span class="ql-subtitle">Verify a transaction</span>
+                </span>
+                <svg class="ql-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                     stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" />
+                </svg>
+            </button>
+            @if (RenderTicketsLink)
+            {
+                <a class="ql-item" href="/tickets" role="menuitem" @onclick="() => _linksOpen = false">
+                    <span class="ql-icon">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
+                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 4h14v16H5z" /><path d="M9 9h6" /><path d="M9 13h6" /><path d="M9 17h4" />
+                        </svg>
+                    </span>
+                    <span class="ql-text">
+                        <span class="ql-label">Processed Tickets</span>
+                        <span class="ql-subtitle">Review submitted tickets</span>
+                    </span>
+                    <svg class="ql-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none"
+                         stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                         stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 6l6 6-6 6" />
+                    </svg>
+                </a>
+            }
+            @foreach (var link in Links ?? Enumerable.Empty<QuickLink>())
+            {
+                <a class="ql-item" href="@link.Url" target="_blank" rel="noopener noreferrer"
+                   role="menuitem" @onclick="() => _linksOpen = false">
+                    <span class="ql-icon">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
+                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 4h16v16H4z" /><path d="M4 9h16" /><path d="M9 9v11" />
+                        </svg>
+                    </span>
+                    <span class="ql-text">
+                        <span class="ql-label">@link.Label</span>
+                        @if (!string.IsNullOrWhiteSpace(link.Subtitle))
+                        {
+                            <span class="ql-subtitle">@link.Subtitle</span>
+                        }
+                    </span>
+                    <svg class="ql-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none"
+                         stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                         stroke-linejoin="round" aria-hidden="true">
+                        <path d="M7 17 17 7" /><path d="M9 7h8v8" />
+                    </svg>
+                </a>
+            }
+            @if (!(Links ?? Enumerable.Empty<QuickLink>()).Any())
+            {
+                <span class="ql-empty">No links configured</span>
+            }
+        </span>
+    }
+</span>
+
+@code {
+    [Parameter] public IEnumerable<QuickLink>? Links { get; set; }
+    [Parameter] public EventCallback OnSubmitTicket { get; set; }
+    [Parameter] public bool RenderTicketsLink { get; set; } = true;
+
+    private bool _linksOpen;
+
+    private void ToggleQuickLinks() => _linksOpen = !_linksOpen;
+    private void CloseQuickLinks() => _linksOpen = false;
+    private void OnQuickLinksKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _linksOpen = false;
+    }
+
+    private async Task OnSubmitTicketClicked()
+    {
+        _linksOpen = false;
+        await OnSubmitTicket.InvokeAsync();
+    }
+}

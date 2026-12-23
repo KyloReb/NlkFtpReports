@@ -27,7 +27,7 @@
 
     <div class="tk-filters">
         <label for="tk-status">Status
-            <select id="tk-status" @bind="_statusFilter">
+            <select id="tk-status" @bind="_statusFilter" @bind:after="ResetPage">
                 <option value="">All</option>
                 <option value="Pending">Pending</option>
                 <option value="Verified">Verified</option>
@@ -37,15 +37,15 @@
             </select>
         </label>
         <label for="tk-basis">Match
-            <select id="tk-basis" @bind="_basisFilter">
+            <select id="tk-basis" @bind="_basisFilter" @bind:after="ResetPage">
                 <option value="">All</option>
                 <option value="Card">Card</option>
                 <option value="Account">Account</option>
                 <option value="None">None</option>
             </select>
         </label>
-        <label for="tk-from">From <input id="tk-from" type="date" @bind="_from" @bind:format="yyyy-MM-dd" /></label>
-        <label for="tk-to">To <input id="tk-to" type="date" @bind="_to" @bind:format="yyyy-MM-dd" /></label>
+        <label for="tk-from">From <input id="tk-from" type="date" @bind="_from" @bind:format="yyyy-MM-dd" @bind:after="ResetPage" /></label>
+        <label for="tk-to">To <input id="tk-to" type="date" @bind="_to" @bind:format="yyyy-MM-dd" @bind:after="ResetPage" /></label>
         <div class="tk-date-basis" role="group" aria-label="Date filter basis">
             <button type="button" class="@(_dateBasis == "submitted" ? "active" : "")"
                     @onclick="SetSubmittedBasis">Submitted</button>
@@ -58,7 +58,7 @@
                     @onclick="ToggleShowNotFound">Show not found</button>
         </div>
         <label class="tk-search" for="tk-search">Search
-            <input id="tk-search" type="text" @bind="_search" @bind:event="oninput"
+            <input id="tk-search" type="text" @bind="_search" @bind:event="oninput" @bind:after="ResetPage"
                    placeholder="Card, account, trace..." />
         </label>
         <span class="tk-count">@FilteredTickets.Count ticket(s)</span>
@@ -114,7 +114,7 @@
                         DateTime? currentDay = null;
                         var showDays = _sortColumn == "txdate";
                     }
-                    @foreach (var t in SortedTickets)
+                    @foreach (var t in PagedTickets)
                     {
                         var day = t.TransactionDate.Date;
                         if (showDays && (currentDay == null || currentDay.Value != day))
@@ -134,7 +134,7 @@
                             </tr>
                         }
                         if (showDays && IsDayCollapsed(day)) continue;
-                        var displayAmount = TicketEvidencePresenter.EffectiveAmount(t);
+                        _displayAmounts.TryGetValue(t.Id, out var displayAmount);
                         <tr class="@(_selected?.Id == t.Id ? "selected" : "")" @onclick="() => Select(t)">
                             <td class="tk-chevron">@(_selected?.Id == t.Id ? "▾" : "▸")</td>
                             <td class="tk-col-num">@t.DailyNumber</td>
@@ -161,7 +161,7 @@
                                             <button type="button" role="menuitem"
                                                     @onclick="() => { CloseRowMenu(); OpenEditDialog(t); }">Edit</button>
                                             <button type="button" role="menuitem"
-                                                    @onclick="async () => { CloseRowMenu(); await DeleteAsync(t.Id); }">Delete</button>
+                                                    @onclick="() => OpenDeleteDialog(t)">Delete</button>
                                         </div>
                                     }
                                 </div>
@@ -427,8 +427,50 @@
                 </tbody>
             </table>
         </div>
+        @if (SortedTickets.Count > 0)
+        {
+            <div class="tk-pager" role="navigation" aria-label="Ticket pages">
+                <div class="tk-pager-info">
+                    Showing <strong>@FirstRow–@LastRow</strong> of <strong>@SortedTickets.Count</strong> tickets
+                </div>
+                <div class="tk-pager-controls">
+                    <button type="button" class="tk-pager-btn" @onclick="() => GoToPage(1)"
+                            disabled="@(CurrentPage == 1)" title="First page" aria-label="First page">&#xAB;</button>
+                    <button type="button" class="tk-pager-btn" @onclick="() => GoToPage(CurrentPage - 1)"
+                            disabled="@(CurrentPage == 1)" title="Previous page" aria-label="Previous page">&#x2039;</button>
+                    @foreach (var p in PageNumbers)
+                    {
+                        @if (p == null)
+                        {
+                            <span class="tk-pager-ellipsis" aria-hidden="true">&#x2026;</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="tk-pager-num @(p == CurrentPage ? "active" : "")"
+                                    @onclick="() => GoToPage(p.Value)"
+                                    aria-current="@(p == CurrentPage ? "page" : null)">@p</button>
+                        }
+                    }
+                    <button type="button" class="tk-pager-btn" @onclick="() => GoToPage(CurrentPage + 1)"
+                            disabled="@(CurrentPage == TotalPages)" title="Next page" aria-label="Next page">&#x203A;</button>
+                    <button type="button" class="tk-pager-btn" @onclick="() => GoToPage(TotalPages)"
+                            disabled="@(CurrentPage == TotalPages)" title="Last page" aria-label="Last page">&#xBB;</button>
+                    <label class="tk-pager-size">Per page
+                        <select @bind="_pageSize" @bind:after="OnPageSizeChanged">
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+        }
     }
 
+</div>
+
+<div class="tk-quicklinks-anchor">
+    <QuickLinksButton Links="QuickLinks" OnSubmitTicket="OpenTicketDialog" RenderTicketsLink="false" />
 </div>
 
 @if (_ticketDialogOpen)
@@ -493,6 +535,28 @@
                     <text>Save</text>
                 }
             </button>
+        </div>
+    </div>
+}
+
+@if (_deletingTicket != null)
+{
+    <div class="tk-backdrop" @onclick="CloseDeleteDialog"></div>
+    <div class="tk-dialog" role="alertdialog" aria-modal="true" aria-label="Delete ticket">
+        <div class="tk-head">
+            <h2>Delete ticket #@_deletingTicket.DailyNumber?</h2>
+            <button class="tk-close" @onclick="CloseDeleteDialog" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <p class="tk-intro">
+            This removes the ticket, its evidence and its complaint-sheet state. This cannot be undone.
+        </p>
+        <p class="tk-intro">
+            <code>@_deletingTicket.CardEntered</code> · @_deletingTicket.AccountEntered ·
+            @_deletingTicket.TransactionDate.ToString("MM/dd/yyyy")
+        </p>
+        <div class="tk-dialog-actions">
+            <button class="tk-btn ghost" @onclick="CloseDeleteDialog">Cancel</button>
+            <button class="tk-btn danger" @onclick="ConfirmDeleteAsync">Delete ticket</button>
         </div>
     </div>
 }

@@ -58,6 +58,19 @@ public class TicketService
 
     public Task<List<TicketRecord>> ListAsync() => _db.ListAsync();
 
+    /// <summary>Effective display amount per ticket, including evidence-row amounts.</summary>
+    public async Task<Dictionary<long, decimal?>> GetDisplayAmountsAsync(IEnumerable<TicketRecord> tickets)
+    {
+        var evidences = await _db.GetEvidencesByTicketsAsync();
+        var result = new Dictionary<long, decimal?>();
+        foreach (var ticket in tickets)
+        {
+            evidences.TryGetValue(ticket.Id, out var lines);
+            result[ticket.Id] = TicketEvidencePresenter.EffectiveAmount(ticket, lines);
+        }
+        return result;
+    }
+
     public Task<int> CountAsync() => _db.CountAsync();
 
     public Task<int> UnprocessedCountAsync(bool includeNotFound = false) =>

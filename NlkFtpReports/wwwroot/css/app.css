@@ -2227,6 +2227,97 @@ mark.fmc-line.fmc-active mark.fmc-match {
   outline-offset: 1px;
 }
 
+.tk-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: linear-gradient(160deg, var(--bg-elevated), var(--bg-surface));
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.tk-pager-info strong { color: var(--text-primary); font-weight: 600; }
+
+.tk-pager-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+
+.tk-pager-btn,
+.tk-pager-num {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast),
+              color var(--transition-fast);
+}
+
+.tk-pager-btn:hover:not(:disabled),
+.tk-pager-num:hover:not(.active) {
+  border-color: var(--border-accent);
+  background: var(--accent-glow);
+  color: var(--accent-ink);
+}
+
+.tk-pager-btn:disabled { opacity: 0.35; cursor: default; }
+
+.tk-pager-num.active {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.tk-pager-btn:focus-visible,
+.tk-pager-num:focus-visible,
+.tk-pager-size select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tk-pager-ellipsis { padding: 0 4px; color: var(--text-muted); }
+
+.tk-pager-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  color: var(--text-muted);
+}
+
+.tk-pager-size select {
+  padding: 4px 6px;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.68rem;
+}
+
+.tk-quicklinks-anchor {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 120;
+}
+
+.tk-quicklinks-anchor .ql-wrap {
+  position: relative;
+  right: auto;
+  bottom: auto;
+}
+
 .tk-intro {
   margin: 10px 0 14px;
   font-size: 0.72rem;
@@ -2505,6 +2596,13 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-btn.primary:hover { filter: brightness(1.08); }
 
 .tk-btn.ghost { background: none; }
+
+.tk-btn.danger {
+  background: var(--error);
+  color: #fff;
+}
+
+.tk-btn.danger:hover { filter: brightness(1.08); }
 
 .tk-btn:disabled { opacity: 0.5; cursor: default; }
 

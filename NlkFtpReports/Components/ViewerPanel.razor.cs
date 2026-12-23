@@ -15,19 +15,8 @@ public partial class ViewerPanel : IDisposable
     [Inject] private FindService Find { get; set; } = null!;
     [Inject] private IOptions<NlkFtpSettings> AppSettings { get; set; } = null!;
 
-    private bool _linksOpen;
-
     private IEnumerable<QuickLink> QuickLinks =>
         AppSettings.Value.QuickLinks ?? Enumerable.Empty<QuickLink>();
-
-    private void ToggleQuickLinks() => _linksOpen = !_linksOpen;
-
-    private void CloseQuickLinks() => _linksOpen = false;
-
-    private void OnQuickLinksKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape") _linksOpen = false;
-    }
 
     [Parameter] public OpenTab? Tab { get; set; }
     [Parameter] public double ZoomLevel { get; set; }
@@ -51,11 +40,7 @@ public partial class ViewerPanel : IDisposable
     /// <summary>
     /// Hoisted to Dashboard so split view (two ViewerPanels) still shows one dialog.
     /// </summary>
-    private async Task OpenTicketDialog()
-    {
-        _linksOpen = false;
-        await OnSubmitTicket.InvokeAsync();
-    }
+    private async Task OpenTicketDialog() => await OnSubmitTicket.InvokeAsync();
 
     // Only a window of lines is rendered so large files stay cheap to search
     // and scroll. Overscan covers the scroll-to-window mapping and wrapping.
