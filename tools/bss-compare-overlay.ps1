@@ -15,7 +15,7 @@
 
     Hotkeys: Ctrl+Alt+D/C/A/T copy Date/Card/Account/Trace;
              Ctrl+Alt+Left/Right step Prev/Next;
-             Ctrl+Alt+S open Windows snipping tool, then save its clipboard image (Payable or Reversal);
+             Ctrl+Alt+S capture the foreground BSS window (Payable or Reversal);
              Ctrl+Alt+P toggle the processed flag for the current ticket.
 #>
 param(
@@ -55,7 +55,6 @@ public static class BssConsoleHider {
 if (-not ('BssCompareOverlay.Runner' -as [type])) {
     Add-Type -ReferencedAssemblies 'System.Windows.Forms', 'System.Drawing' -TypeDefinition @'
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
@@ -256,16 +255,15 @@ namespace BssCompareOverlay
         private bool _fieldsDirty;
         private bool _applying;
         private bool _capturing;
-        private uint _snipBefore;
-        private bool _snipPayable;
-        private DateTime _snipDeadline;
-        private System.Windows.Forms.Timer _snipWait;
         private long _ticketId;
         private int _copied = -1;
 
         [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-        [DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect { public int Left, Top, Right, Bottom; }
         private const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002;
         private const int WM_HOTKEY = 0x0312;
 
@@ -416,7 +414,7 @@ namespace BssCompareOverlay
                 Location = new Point(12, 380), Size = new Size(346, 16),
                 ForeColor = Muted,
                 Font = new Font("Segoe UI", 8F),
-                Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S snip & save"
+                Text = "Ctrl+Alt+D/C/A/T copy  -  L/R step  -  S capture shot"
             };
             Controls.Add(hint);
 
@@ -756,70 +754,34 @@ namespace BssCompareOverlay
             }
 
             _capturing = true;
-            _snipPayable = isPayable;
-            _snipBefore = GetClipboardSequenceNumber();
-            _snipDeadline = DateTime.UtcNow.AddSeconds(90);
-            Hide();
-            Application.DoEvents();
-            try
-            {
-                try { Process.Start("ms-screenclip:"); }
-                catch { Process.Start("SnippingTool.exe", "/clip"); }
-            }
-            catch (Exception ex)
-            {
-                Show(); TopMost = true; BringToFront();
-                _capturing = false;
-                SetStatus("Could not start snipping tool: " + ex.Message);
-                return;
-            }
-
-            SetStatus("Select the BSS area with the snipping tool (Esc cancels)...");
-            if (_snipWait != null) _snipWait.Dispose();
-            _snipWait = new System.Windows.Forms.Timer { Interval = 200 };
-            _snipWait.Tick += SnipWait_Tick;
-            _snipWait.Start();
-        }
-
-        private void SnipWait_Tick(object sender, EventArgs e)
-        {
-            if (DateTime.UtcNow > _snipDeadline)
-            {
-                _snipWait.Stop();
-                _snipWait.Dispose();
-                _snipWait = null;
-                Show(); TopMost = true; BringToFront();
-                _capturing = false;
-                SetStatus("Screenshot cancelled or timed out.");
-                return;
-            }
-            if (GetClipboardSequenceNumber() == _snipBefore) return;
-            if (!Clipboard.ContainsImage())
-            {
-                _snipBefore = GetClipboardSequenceNumber();
-                return;
-            }
-            _snipWait.Stop();
-            _snipWait.Dispose();
-            _snipWait = null;
-            Show(); TopMost = true; BringToFront();
-            FinishCapture(_snipPayable);
-        }
-
-        private void FinishCapture(bool isPayable)
-        {
             Bitmap bitmap = null;
             try
             {
-                var image = Clipboard.GetImage();
-                if (image == null) throw new InvalidOperationException("No image on clipboard.");
-                bitmap = new Bitmap(image);
+                // Hide briefly so the BSS browser becomes the foreground window.
+                Hide();
+                Application.DoEvents();
+                Thread.Sleep(250);
+                var hwnd = GetForegroundWindow();
+                Rect rect;
+                if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out rect))
+                    throw new InvalidOperationException("No foreground window to capture.");
+                var width = rect.Right - rect.Left;
+                var height = rect.Bottom - rect.Top;
+                if (width <= 0 || height <= 0)
+                    throw new InvalidOperationException("Foreground window has no visible bounds.");
+                bitmap = new Bitmap(width, height);
+                using (var g = Graphics.FromImage(bitmap))
+                    g.CopyFromScreen(rect.Left, rect.Top, 0, 0, new Size(width, height));
             }
             catch (Exception ex)
             {
-                _capturing = false;
                 SetStatus("Capture failed: " + ex.Message);
+                _capturing = false;
                 return;
+            }
+            finally
+            {
+                Show(); TopMost = true; BringToFront();
             }
 
             using (var prompt = new ClientPrompt())
