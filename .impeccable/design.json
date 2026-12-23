@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-22T04:29:51Z",
+  "generatedAt": "2026-12-23T02:01:26Z",
   "title": "Design System: NLK FTP Reports",
   "extensions": {
     "colorMeta": {
@@ -136,7 +136,7 @@
       "kind": "card",
       "refersTo": "panel",
       "description": "Raised container for a report file's matched lines and source metadata.",
-      "html": "<section class=\"ds-panel\"><strong>DATR — report.txt</strong><p>Source evidence</p></section>",
+      "html": "<section class=\"ds-panel\"><strong>DATR Ã¢â‚¬â€ report.txt</strong><p>Source evidence</p></section>",
       "css": ".ds-panel { padding: 14px 16px; border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; background: rgba(26,26,46,0.85); color: #e8e8f0; font: 0.72rem Inter, 'Segoe UI', sans-serif; } .ds-panel strong { font-weight: 700; } .ds-panel p { margin-top: 3px; color: #9494ae; font-size: 0.62rem; } .ds-panel:hover { background: #22223a; }"
     },
     {
@@ -144,7 +144,7 @@
       "kind": "custom",
       "refersTo": "day-toggle",
       "description": "Full-width native button that collapses a day group in the ticket table.",
-      "html": "<button class=\"ds-day-toggle\" aria-expanded=\"true\"><span class=\"ds-day-caret\">▾</span><span>Thursday, January 1, 2026</span><span class=\"ds-day-count\">1 ticket(s)</span></button>",
+      "html": "<button class=\"ds-day-toggle\" aria-expanded=\"true\"><span class=\"ds-day-caret\">Ã¢â€“Â¾</span><span>Thursday, January 1, 2026</span><span class=\"ds-day-count\">1 ticket(s)</span></button>",
       "css": ".ds-day-toggle { display: flex; align-items: center; width: 100%; padding: 6px 10px; border: 0; background: transparent; color: #e8e8f0; font: inherit; text-align: left; cursor: pointer; } .ds-day-caret { display: inline-block; width: 18px; color: #f0d060; } .ds-day-count { margin-left: 10px; padding: 2px 8px; border: 1px solid rgba(255,255,255,0.06); border-radius: 999px; background: #22223a; color: #9494ae; font-size: 0.6rem; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-day-toggle:hover { background: #22223a; } .ds-day-toggle:focus-visible { outline: 2px solid #f0d060; outline-offset: 1px; }"
     },
     {
@@ -152,7 +152,7 @@
       "kind": "custom",
       "refersTo": "button-ghost",
       "description": "Native button inside a table header; keyboard-accessible sorting.",
-      "html": "<th><button class=\"ds-sort\">TX DATE ▾</button></th>",
+      "html": "<th><button class=\"ds-sort\">TX DATE Ã¢â€“Â¾</button></th>",
       "css": ".ds-sort { display: inline-flex; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; user-select: none; } .ds-sort:hover, .ds-sort:focus-visible { color: #f0d060; } .ds-sort:focus-visible { outline: 2px solid #f0d060; outline-offset: 1px; border-radius: 2px; }"
     },
     {
@@ -160,16 +160,16 @@
       "kind": "button",
       "refersTo": "theme-toggle",
       "description": "Header pill that swaps dark and light themes.",
-      "html": "<button class=\"ds-theme-toggle\" aria-label=\"Toggle theme\">🌙</button>",
+      "html": "<button class=\"ds-theme-toggle\" aria-label=\"Toggle theme\">Ã°Å¸Å’â„¢</button>",
       "css": ".ds-theme-toggle { width: 36px; height: 28px; border: 1px solid rgba(255,255,255,0.1); border-radius: 999px; background: #1a1a2e; color: #9494ae; cursor: pointer; transition: all 0.25s cubic-bezier(0.4,0,0.2,1); } .ds-theme-toggle:hover { border-color: #f0d060; background: rgba(240,208,96,0.15); transform: scale(1.05); } .ds-theme-toggle:active { transform: scale(0.95); } .ds-theme-toggle:focus-visible { outline: 2px solid #f0d060; outline-offset: 1px; }"
     }
   ],
   "narrative": {
     "northStar": "The Operator's Console",
-    "overview": "This is an instrument panel for people who read reports all day, not a marketing surface. The screen is organized around getting from an archive entry to a verified transaction line to a sheet row with the fewest possible moves. Chrome recedes; data is the subject. Density is intentional — small labels, compact rows, and tabular numerals let an analyst keep a full working set in view — while a single warm accent marks the actions and the evidence that matters.\n\nThe visual language is restrained and product-specific: a dark console by default with a light variant for bright offices, hairline borders, muted metadata, and semantic status colors that never rely on color alone (`Verified`, `Needs review`, `Not found`, `Failed` are always written out). It is not a generic dashboard template, a neobrutalist toy, or a consumer app borrowing finance-industry clichés. Matches are shown with a soft glow or highlight behind the actual text rather than with large decorative panels.",
+    "overview": "This is an instrument panel for people who read reports all day, not a marketing surface. The screen is organized around getting from an archive entry to a verified transaction line to a sheet row with the fewest possible moves. Chrome recedes; data is the subject. Density is intentional Ã¢â‚¬â€ small labels, compact rows, and tabular numerals let an analyst keep a full working set in view Ã¢â‚¬â€ while a single warm accent marks the actions and the evidence that matters.\n\nThe visual language is restrained and product-specific: a dark console by default with a light variant for bright offices, hairline borders, muted metadata, and semantic status colors that never rely on color alone (`Verified`, `Needs review`, `Not found`, `Failed` are always written out). It is not a generic dashboard template, a neobrutalist toy, or a consumer app borrowing finance-industry clichÃƒÂ©s. Matches are shown with a soft glow or highlight behind the actual text rather than with large decorative panels.",
     "keyCharacteristics": [
       "Data-first density: compact rows, small type, shared alignment grid across the archive tree, ticket table and evidence table.",
-      "One accent: gold reserved for actions, focus, source-line hits and the current selection — never for large fills.",
+      "One accent: gold reserved for actions, focus, source-line hits and the current selection Ã¢â‚¬â€ never for large fills.",
       "Hairline structure: 1px subtle borders and tonal layering separate regions instead of heavy shadows.",
       "Verbatim evidence: source lines are printed as captured, including masked card numbers and parenthesized reversals.",
       "Stable dual theme: dark and light are both first-class; every token has a value in each."
@@ -203,7 +203,7 @@
       "Do keep every detail card on the shared --bg-elevated / --border-subtle surface; reserve accent borders for row separators."
     ],
     "donts": [
-      "Don't introduce new responsive behavior, carousels, or stacked-card replacements for the tables — this is a dense console, not a mobile-first site.",
+      "Don't introduce new responsive behavior, carousels, or stacked-card replacements for the tables Ã¢â‚¬â€ this is a dense console, not a mobile-first site.",
       "Don't use decorative rgba() literals for accent highlights; use --accent-highlight / --accent-highlight-strong and the review-note tokens.",
       "Don't fill large surfaces with gold; reserve it for actions, focus and evidence.",
       "Don't replace hairline borders with heavy shadows or hard offset shadows.",
