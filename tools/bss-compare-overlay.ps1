@@ -245,6 +245,18 @@ namespace BssCompareOverlay
             KeyPreview = true;
             Cursor = Cursors.Cross;
             DoubleBuffered = true;
+            BackColor = Color.Fuchsia;
+            TransparencyKey = Color.Fuchsia;
+
+            var hint = new Label {
+                Location = new Point(bounds.Left + 20, bounds.Top + 16),
+                Size = new Size(360, 20),
+                BackColor = Color.Fuchsia,
+                ForeColor = Color.FromArgb(240, 208, 96),
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                Text = "Drag to select the BSS area  -  Esc to cancel"
+            };
+            Controls.Add(hint);
 
             MouseDown += (s, e) => {
                 if (e.Button != MouseButtons.Left) return;
@@ -277,23 +289,18 @@ namespace BssCompareOverlay
                 if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); }
             };
             Paint += (s, e) => {
-                using (var dim = new SolidBrush(Color.FromArgb(100, 0, 0, 0)))
+                // Leave the form fully transparent until dragging, so the BSS page is visible.
+                if (!_dragging) return;
+                var rect = DragRect();
+                using (var dim = new SolidBrush(Color.FromArgb(40, 40, 48)))
                 {
-                    var rect = _dragging ? DragRect() : Rectangle.Empty;
-                    if (rect.IsEmpty)
-                    {
-                        e.Graphics.FillRectangle(dim, ClientRectangle);
-                    }
-                    else
-                    {
-                        e.Graphics.FillRectangle(dim, 0, 0, Width, rect.Top);
-                        e.Graphics.FillRectangle(dim, 0, rect.Bottom, Width, Height - rect.Bottom);
-                        e.Graphics.FillRectangle(dim, 0, rect.Top, rect.Left, rect.Height);
-                        e.Graphics.FillRectangle(dim, rect.Right, rect.Top, Width - rect.Right, rect.Height);
-                        using (var pen = new Pen(Color.FromArgb(240, 208, 96), 2))
-                            e.Graphics.DrawRectangle(pen, rect);
-                    }
+                    e.Graphics.FillRectangle(dim, 0, 0, Width, rect.Top);
+                    e.Graphics.FillRectangle(dim, 0, rect.Bottom, Width, Height - rect.Bottom);
+                    e.Graphics.FillRectangle(dim, 0, rect.Top, rect.Left, rect.Height);
+                    e.Graphics.FillRectangle(dim, rect.Right, rect.Top, Width - rect.Right, rect.Height);
                 }
+                using (var pen = new Pen(Color.FromArgb(240, 208, 96), 2))
+                    e.Graphics.DrawRectangle(pen, rect);
             };
         }
 
