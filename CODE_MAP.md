@@ -177,7 +177,7 @@ Note: the Ctrl+F / Escape handler in `App.razor` references `#find-input` and `f
 - Quick links: `.ql-wrap`, `.ql-button`, `.ql-popover`, `.ql-backdrop`, `.ql-item`, `.ql-action`.
 - Ticket dialog: `.tk-backdrop`, `.tk-dialog`, `.tk-grid`, `.tk-field`, `.tk-norm`, `.tk-results`, `.tk-btn`.
 - Responsive breakpoints at 900/700px: page actions wrap and stack, filters go full-width, the table keeps a minimum width with a `.tk-scroll-hint`, and the header hides its subtitle/badge; focus rings and larger `.tk-mini` targets improve accessibility.
-- Tickets page: `.tk-page`, `.tk-filters`, `.tk-table`, `.tk-badge`, `.tk-evidence`, `.tk-proof`, `.tk-matched`, `.tk-hash`; detail strip `.tk-detail-sections`, `.tk-detail-section`, compact `.tk-detail-overview`, `.tk-detail-tiles`, `.tk-detail-tile`, `.tk-detail-label`, `.tk-detail-value`, `.tk-key`, `.tk-bss-shot-btn`, `.tk-screenshot-dialog-img`, `.tk-attach-list`, `.tk-attach-item`, `.tk-attach-body`, `.tk-attach-preview-img`, `.tk-review-cell`, `.tk-review-badges`, `.tk-merchant-hint`, `.tk-detail-merchant`; review severity `.tk-review-note.tk-warn/.tk-ok/.tk-error`.
+- Tickets page: `.tk-page`, `.tk-filters`, `.tk-table`, `.tk-badge`, `.tk-evidence`, `.tk-proof`, `.tk-matched`, `.tk-hash`; detail strip `.tk-detail-sections`, `.tk-detail-section`, compact `.tk-detail-overview`, `.tk-detail-tiles`, `.tk-detail-tile`, `.tk-detail-label`, `.tk-detail-value`, `.tk-key`, `.tk-bss-shot-btn`, `.tk-screenshot-dialog-img`, `.tk-attach-list`, `.tk-attach-item`, `.tk-attach-body`, `.tk-attach-preview-img`, `.tk-review-cell`, `.tk-review-inner`, `.tk-review-badges`, `.tk-merchant-hint`, `.tk-detail-merchant`; review severity `.tk-review-note.tk-warn/.tk-ok/.tk-error`.
 
 ---
 

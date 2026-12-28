@@ -2894,24 +2894,29 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
-.tk-review-cell {
+.tk-review-inner {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex-wrap: nowrap;
 }
 
 .tk-review-badges {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
+  flex: none;
 }
 
 .tk-merchant-hint {
+  display: none;
   flex: none;
   margin-left: auto;
-  transform: translateX(12px);
-  opacity: 0;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 2px 7px;
   border: 1px solid var(--border-accent);
   border-radius: 20px;
@@ -2919,13 +2924,21 @@ mark.fmc-line.fmc-active mark.fmc-match {
   color: var(--accent-ink);
   font-size: 0.6rem;
   font-weight: 700;
-  transition: opacity var(--transition-fast), transform var(--transition-fast);
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+@keyframes tk-merchant-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 .tk-table tbody tr:hover .tk-merchant-hint,
 .tk-table tbody tr:focus-within .tk-merchant-hint {
+  display: inline-block;
   opacity: 1;
   transform: translateX(0);
+  animation: tk-merchant-in var(--transition-fast) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tk-col-num {
@@ -2969,8 +2982,8 @@ mark.fmc-line.fmc-active mark.fmc-match {
 }
 
 .tk-badge.pending { color: var(--text-muted); background: var(--bg-surface); border-color: var(--border-subtle); }
-.tk-badge.payable { color: var(--accent-ink); background: var(--accent-glow); border-color: var(--border-accent); }
-.tk-badge.ok { color: var(--success); background: var(--success-bg); }
+.tk-badge.payable { color: var(--accent-ink); background: var(--accent-highlight); border-color: var(--accent); }
+.tk-badge.ok { color: var(--success); background: var(--success-bg); border-color: var(--success); }
 .tk-badge.processed { color: var(--success); background: var(--success-bg); border-color: var(--border-subtle); }
 .tk-badge.warn { color: var(--warning); background: var(--warning-bg); }
 .tk-badge.reversal { color: var(--error); background: var(--error-bg); border-color: var(--error); }
@@ -3676,10 +3689,10 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tk-merchant-hint {
-    transform: translateX(0);
-    transition: opacity var(--transition-fast);
-  }
+  .tk-merchant-hint { transform: none; }
+
+  .tk-table tbody tr:hover .tk-merchant-hint,
+  .tk-table tbody tr:focus-within .tk-merchant-hint { animation: none; }
 
   .entry-list,
   .skeleton,
