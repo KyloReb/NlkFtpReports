@@ -175,23 +175,38 @@
         <div class="tk-evidence-summary">
             <div class="tk-evidence-title-row">
                 <div>
-                    <strong>Ticket #@_selectedNumber</strong>
+                    <div class="tk-detail-title-line">
+                        <strong>Ticket #@_selectedNumber</strong>
+                        @if (_selected.HasReversal) { <span class="tk-badge reversal">REVERSAL</span> }
+                        @if (_selected.BssProcessed) { <span class="tk-badge processed">Processed</span> }
+                    </div>
                     <span class="tk-evidence-sub">
                         @_selected.MatchBasis · @_selected.Confidence · @_selected.Status
                         @if (_selected.VerifiedAtUtc.HasValue)
                         {
                             <text> · verified @_selected.VerifiedAtUtc.Value.ToLocalTime().ToString("MM/dd/yyyy HH:mm:ss")</text>
                         }
+                        @if (_selected.ReviewReason == "AccountBased")
+                        {
+                            <text> · @ReviewNote(_selected)</text>
+                        }
                     </span>
                 </div>
-                @if (!string.IsNullOrWhiteSpace(_selected.ReviewReason))
-                {
-                    <div class="tk-review-note @ReviewNoteClass(_selected)">
-                        <span class="tk-review-icon">@ReviewNoteIcon(_selected)</span>
-                        <span>@ReviewNote(_selected)</span>
-                    </div>
-                }
+                <div class="tk-evidence-title-actions">
+                    @if (!string.IsNullOrWhiteSpace(_selected.ReviewReason) && _selected.ReviewReason != "AccountBased")
+                    {
+                        <div class="tk-review-note @ReviewNoteClass(_selected)">
+                            <span class="tk-review-icon">@ReviewNoteIcon(_selected)</span>
+                            <span>@ReviewNote(_selected)</span>
+                        </div>
+                    }
+                    <button type="button" class="tk-btn ghost" @onclick="ShowOverlayAsync">Show overlay</button>
+                </div>
             </div>
+            @if (_overlayMessage != null)
+            {
+                <div class="tk-overlay-msg">@_overlayMessage</div>
+            }
             <div class="tk-detail-sections">
                 <section class="tk-detail-section tk-detail-overview">
                     <div class="tk-detail-tiles">
@@ -217,7 +232,13 @@
                     </div>
                 </section>
                 <section class="tk-detail-section">
-                    <h2 class="tk-detail-section-title">Matched row</h2>
+                    <h2 class="tk-detail-section-title">
+                        Matched row
+                        @{
+                            var sourceHint = MatchedSourceHint(_selected, _evidences);
+                        }
+                        @if (sourceHint != null) { <span class="tk-detail-hint">@sourceHint</span> }
+                    </h2>
                     @if (SelectedRow != null)
                     {
                         <div class="tk-detail-tiles">

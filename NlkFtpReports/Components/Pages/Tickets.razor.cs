@@ -49,6 +49,7 @@ public partial class Tickets
     private bool _editBusy;
     private long? _openMenuTicketId;
     private TicketRecord? _deletingTicket;
+    private string? _overlayMessage;
     private Dictionary<long, decimal?> _displayAmounts = new();
 
     private decimal? EffectiveAmountForSelected =>
@@ -359,6 +360,29 @@ public partial class Tickets
 
     private TransactionRow? SelectedRow =>
         ParseRow(TicketEvidencePresenter.PrimaryLine(_evidences) ?? _selected?.MatchedLine);
+
+    public static string? MatchedSourceHint(TicketRecord? ticket, IEnumerable<TicketEvidence> evidences)
+    {
+        var primary = TicketEvidencePresenter.PrimaryEvidence(evidences);
+        var entry = primary?.SourceEntry ?? ticket?.SourceEntry;
+        var archive = primary?.SourceArchive ?? ticket?.SourceArchive;
+        var line = primary?.LineNumber ?? ticket?.LineNumber ?? 0;
+        var file = string.IsNullOrWhiteSpace(entry)
+            ? archive
+            : entry!.Split('/', '\\').Last();
+        if (string.IsNullOrWhiteSpace(file)) return null;
+        return line > 0 ? $"{file} · line {line}" : file;
+    }
+
+    private async Task ShowOverlayAsync()
+    {
+        var ok = false;
+        try { ok = await JS.InvokeAsync<bool>("nlkShowBssOverlay", 5081); } catch { }
+        _overlayMessage = ok
+            ? "Overlay shown on this PC — use Ctrl+Alt+D/C/A/T to copy, Left/Right to step."
+            : "Overlay not running on this PC — run tools\\start-bss-overlay.cmd once.";
+        StateHasChanged();
+    }
 
     private string BankTooltip(TicketRecord ticket)
     {

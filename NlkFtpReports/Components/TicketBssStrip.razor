@@ -10,17 +10,12 @@
                 <button type="button" class="tk-btn ghost" @onclick="ToggleProcessedAsync">
                     @(Ticket?.BssProcessed == true ? "Processed ✓" : "Mark processed")
                 </button>
-                <button type="button" class="tk-btn ghost" @onclick="ShowOverlayAsync">Show overlay</button>
             }
         </div>
     </div>
     @if (!string.IsNullOrEmpty(Ticket?.Remarks))
     {
         <div class="tk-bss-remark">Remarks: @Ticket.Remarks</div>
-    }
-    @if (_overlayMessage != null)
-    {
-        <div class="tk-bss-msg">@_overlayMessage</div>
     }
     <div class="tk-bss-fields">
         <div class="tk-bss-field">
@@ -68,7 +63,6 @@
     [Parameter] public EventCallback<bool> OnProcessedChanged { get; set; }
 
     private char? _copied;
-    private string? _overlayMessage;
 
     private (string Date, string Card, string Account, string Trace, string Amount) Fields =>
         TicketEvidencePresenter.BssFields(Ticket, MatchedRow);
@@ -99,16 +93,6 @@
             await OnProcessedChanged.InvokeAsync(next);
             StateHasChanged();
         }
-    }
-
-    private async Task ShowOverlayAsync()
-    {
-        var ok = false;
-        try { ok = await JS.InvokeAsync<bool>("nlkShowBssOverlay", 5081); } catch { }
-        _overlayMessage = ok
-            ? "Overlay shown on this PC — use Ctrl+Alt+D/C/A/T to copy, Left/Right to step."
-            : "Overlay not running on this PC — run tools\\start-bss-overlay.cmd once.";
-        StateHasChanged();
     }
 
     private async Task CopyTextAsync(string text)

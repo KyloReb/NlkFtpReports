@@ -1,5 +1,6 @@
 using NlkFtpReports.Components.Pages;
 using NlkFtpReports.Models;
+using NlkFtpReports.Services;
 using Xunit;
 
 namespace NlkFtpReports.Tests;
@@ -82,6 +83,33 @@ public class TicketsRowDisplayTests
         };
 
         Assert.Equal(new DateTime(2026, 12, 22), Tickets.PartitionDay(ticket, "submitted"));
+    }
+
+    [Fact]
+    public void MatchedSourceHint_ShowsPrimaryEvidenceFileAndLine()
+    {
+        var evidences = new[]
+        {
+            new TicketEvidence
+            {
+                IsPrimary = true,
+                SourceEntry = @"NLK_REPORTS_EMV\2026\DATR_GHL_sample.txt",
+                LineNumber = 1234,
+                MatchedLine = "12/23/2026 14:28:54 962389 002798 002798 BAL 6707014022 4748446700019015 0.00 0.00"
+            }
+        };
+
+        Assert.Equal("DATR_GHL_sample.txt · line 1234",
+            Tickets.MatchedSourceHint(new TicketRecord(), evidences));
+    }
+
+    [Fact]
+    public void MatchedSourceHint_FallsBackToStoredTicketSource()
+    {
+        var ticket = new TicketRecord { SourceEntry = "DREJ_2026.txt", LineNumber = 42 };
+
+        Assert.Equal("DREJ_2026.txt · line 42",
+            Tickets.MatchedSourceHint(ticket, Array.Empty<TicketEvidence>()));
     }
 
     [Fact]

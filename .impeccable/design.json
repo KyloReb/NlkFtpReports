@@ -8,94 +8,254 @@
         "role": "primary",
         "displayName": "Signal Gold",
         "canonical": "#f0d060",
-        "tonalRamp": ["#3a2f10", "#5c4a18", "#7d6220", "#9e7c29", "#c09631", "#d4aa48", "#e6c878", "#f7ebc5"]
+        "tonalRamp": [
+          "#3a2f10",
+          "#5c4a18",
+          "#7d6220",
+          "#9e7c29",
+          "#c09631",
+          "#d4aa48",
+          "#e6c878",
+          "#f7ebc5"
+        ]
       },
       "accent-ink": {
         "role": "accent-text",
         "displayName": "Gold Ink",
         "canonical": "#f0d060",
-        "tonalRamp": ["#2a1d08", "#4a3410", "#6b4c17", "#8c641f", "#ac7e2c", "#c99b46", "#dcbb79", "#f0dcae"]
+        "tonalRamp": [
+          "#2a1d08",
+          "#4a3410",
+          "#6b4c17",
+          "#8c641f",
+          "#ac7e2c",
+          "#c99b46",
+          "#dcbb79",
+          "#f0dcae"
+        ]
       },
       "accent-glow": {
         "role": "accent-wash",
         "displayName": "Gold Glow",
         "canonical": "rgba(240, 208, 96, 0.15)",
-        "tonalRamp": ["rgba(240,208,96,0.04)", "rgba(240,208,96,0.06)", "rgba(240,208,96,0.08)", "rgba(240,208,96,0.11)", "rgba(240,208,96,0.15)", "rgba(240,208,96,0.20)", "rgba(240,208,96,0.28)", "rgba(240,208,96,0.40)"]
+        "tonalRamp": [
+          "rgba(240,208,96,0.04)",
+          "rgba(240,208,96,0.06)",
+          "rgba(240,208,96,0.08)",
+          "rgba(240,208,96,0.11)",
+          "rgba(240,208,96,0.15)",
+          "rgba(240,208,96,0.20)",
+          "rgba(240,208,96,0.28)",
+          "rgba(240,208,96,0.40)"
+        ]
       },
       "accent-highlight": {
         "role": "match-highlight",
         "displayName": "Match Highlight",
         "canonical": "rgba(215, 168, 74, 0.32)",
-        "tonalRamp": ["rgba(215,168,74,0.06)", "rgba(215,168,74,0.10)", "rgba(215,168,74,0.15)", "rgba(215,168,74,0.22)", "rgba(215,168,74,0.32)", "rgba(215,168,74,0.40)", "rgba(215,168,74,0.52)", "rgba(215,168,74,0.70)"]
+        "tonalRamp": [
+          "rgba(215,168,74,0.06)",
+          "rgba(215,168,74,0.10)",
+          "rgba(215,168,74,0.15)",
+          "rgba(215,168,74,0.22)",
+          "rgba(215,168,74,0.32)",
+          "rgba(215,168,74,0.40)",
+          "rgba(215,168,74,0.52)",
+          "rgba(215,168,74,0.70)"
+        ]
       },
       "canvas": {
         "role": "neutral-bg",
         "displayName": "Console Canvas",
         "canonical": "#0b0b12",
-        "tonalRamp": ["#050508", "#08080e", "#0b0b12", "#101019", "#151521", "#1a1a2e", "#22223a", "#2d2d4a"]
+        "tonalRamp": [
+          "#050508",
+          "#08080e",
+          "#0b0b12",
+          "#101019",
+          "#151521",
+          "#1a1a2e",
+          "#22223a",
+          "#2d2d4a"
+        ]
       },
       "surface": {
         "role": "surface",
         "displayName": "Raised Surface",
         "canonical": "#1a1a2e",
-        "tonalRamp": ["#0d0d18", "#11111c", "#151525", "#1a1a2e", "#22223a", "#2a2a46", "#343454", "#414166"]
+        "tonalRamp": [
+          "#0d0d18",
+          "#11111c",
+          "#151525",
+          "#1a1a2e",
+          "#22223a",
+          "#2a2a46",
+          "#343454",
+          "#414166"
+        ]
       },
       "ink": {
         "role": "text-primary",
         "displayName": "Primary Ink",
         "canonical": "#e8e8f0",
-        "tonalRamp": ["#3a3a48", "#555570", "#6f6f8d", "#9494ae", "#b8b8cc", "#d2d2e0", "#e8e8f0", "#f7f7fb"]
+        "tonalRamp": [
+          "#3a3a48",
+          "#555570",
+          "#6f6f8d",
+          "#9494ae",
+          "#b8b8cc",
+          "#d2d2e0",
+          "#e8e8f0",
+          "#f7f7fb"
+        ]
       },
       "ink-muted": {
         "role": "text-secondary",
         "displayName": "Muted Ink",
         "canonical": "#9494ae",
-        "tonalRamp": ["#33333f", "#444457", "#5f5f79", "#74748f", "#9494ae", "#b0b0c4", "#c8c8d8", "#dedee8"]
+        "tonalRamp": [
+          "#33333f",
+          "#444457",
+          "#5f5f79",
+          "#74748f",
+          "#9494ae",
+          "#b0b0c4",
+          "#c8c8d8",
+          "#dedee8"
+        ]
       },
       "success": {
         "role": "status-success",
         "displayName": "Verified Green",
         "canonical": "#5a9a4a",
-        "tonalRamp": ["#1d3318", "#284322", "#34572b", "#456e38", "#5a9a4a", "#74b363", "#95c988", "#bde0b5"]
+        "tonalRamp": [
+          "#1d3318",
+          "#284322",
+          "#34572b",
+          "#456e38",
+          "#5a9a4a",
+          "#74b363",
+          "#95c988",
+          "#bde0b5"
+        ]
       },
       "warning": {
         "role": "status-warning",
         "displayName": "Review Amber",
         "canonical": "#e0a040",
-        "tonalRamp": ["#3a2a0e", "#574014", "#755718", "#946d1d", "#b9892b", "#dca441", "#e8bd76", "#f3dcb2"]
+        "tonalRamp": [
+          "#3a2a0e",
+          "#574014",
+          "#755718",
+          "#946d1d",
+          "#b9892b",
+          "#dca441",
+          "#e8bd76",
+          "#f3dcb2"
+        ]
       },
       "error": {
         "role": "status-error",
         "displayName": "Error Red",
         "canonical": "#e05060",
-        "tonalRamp": ["#3a1318", "#571a21", "#74232c", "#932f3a", "#b83d4c", "#d85665", "#e88892", "#f4bfc5"]
+        "tonalRamp": [
+          "#3a1318",
+          "#571a21",
+          "#74232c",
+          "#932f3a",
+          "#b83d4c",
+          "#d85665",
+          "#e88892",
+          "#f4bfc5"
+        ]
       }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Page titles such as Processed Tickets." },
-      "headline": { "displayName": "Headline", "purpose": "Dialog titles and the brand mark; tracking -0.02em." },
-      "title": { "displayName": "Title", "purpose": "Section and empty-state titles." },
-      "body": { "displayName": "Body", "purpose": "Proof lines, messages, and general copy." },
-      "subtitle": { "displayName": "Subtitle", "purpose": "Page description, card headers, and evidence summaries." },
-      "control": { "displayName": "Control", "purpose": "Buttons, fields, table cells, and status messages." },
-      "label": { "displayName": "Label", "purpose": "Uppercase table headers and detail-tile labels; 0.08em tracking." },
-      "micro": { "displayName": "Micro", "purpose": "Inline badges, reversal tags, and line annotations." },
-      "mono": { "displayName": "Mono", "purpose": "Report text, identifiers, traces and hashes; functional, never decorative." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles such as Processed Tickets."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Dialog titles and the brand mark; tracking -0.02em."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section and empty-state titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Proof lines, messages, and general copy."
+      },
+      "subtitle": {
+        "displayName": "Subtitle",
+        "purpose": "Page description, card headers, and evidence summaries."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons, fields, table cells, and status messages."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase table headers and detail-tile labels; 0.08em tracking."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Inline badges, reversal tags, and line annotations."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Report text, identifiers, traces and hashes; functional, never decorative."
+      }
     },
     "shadows": [
-      { "name": "ambient-low", "value": "0 1px 3px rgba(0,0,0,0.3)", "purpose": "Subtle raised controls; 0.08 alpha in light theme." },
-      { "name": "ambient-mid", "value": "0 4px 20px rgba(0,0,0,0.4)", "purpose": "Popovers and dialogs; 0.10 alpha in light theme." },
-      { "name": "ambient-high", "value": "0 8px 40px rgba(0,0,0,0.5)", "purpose": "Toasts and splash layer; 0.12 alpha in light theme." }
+      {
+        "name": "ambient-low",
+        "value": "0 1px 3px rgba(0,0,0,0.3)",
+        "purpose": "Subtle raised controls; 0.08 alpha in light theme."
+      },
+      {
+        "name": "ambient-mid",
+        "value": "0 4px 20px rgba(0,0,0,0.4)",
+        "purpose": "Popovers and dialogs; 0.10 alpha in light theme."
+      },
+      {
+        "name": "ambient-high",
+        "value": "0 8px 40px rgba(0,0,0,0.5)",
+        "purpose": "Toasts and splash layer; 0.12 alpha in light theme."
+      }
     ],
     "motion": [
-      { "name": "ease-fast", "value": "0.15s cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Hover and border changes." },
-      { "name": "ease-med", "value": "0.25s cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Theme and panel transitions." },
-      { "name": "ease-slow", "value": "0.4s cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Toasts and splash exit." },
-      { "name": "spin", "value": "0.7s linear infinite", "purpose": "Loading feedback; slowed to 1.8s under reduced motion." }
+      {
+        "name": "ease-fast",
+        "value": "0.15s cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Hover and border changes."
+      },
+      {
+        "name": "ease-med",
+        "value": "0.25s cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Theme and panel transitions."
+      },
+      {
+        "name": "ease-slow",
+        "value": "0.4s cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Toasts and splash exit."
+      },
+      {
+        "name": "spin",
+        "value": "0.7s linear infinite",
+        "purpose": "Loading feedback; slowed to 1.8s under reduced motion."
+      }
     ],
     "breakpoints": [
-      { "name": "table-scroll", "value": "900px" },
-      { "name": "compact", "value": "700px" }
+      {
+        "name": "table-scroll",
+        "value": "900px"
+      },
+      {
+        "name": "compact",
+        "value": "700px"
+      }
     ]
   },
   "components": [
@@ -210,5 +370,10 @@
       "Don't add kicker labels, section numbering, gradient text, glass blur as decoration, or emoji-as-icons.",
       "Don't change factual copy (Verified, Not found, Advised Bank, column meanings) without checking the workflow contract in README.md."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "c4ecbc9ed1ea0f53fc68fb4ab1817d050f3f38d0f79c9ff49ea71b2a02a1a850"
   }
 }

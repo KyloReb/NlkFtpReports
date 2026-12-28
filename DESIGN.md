@@ -143,3 +143,11 @@ Do:
 Components (16): Buttons, Badges and chips, Inputs and filters, Tables, Evidence cards, Dialogs, Theme toggle, BSS Compare Strip, Primary Button, Ghost Button, Status Badge, Field Input, Evidence Panel, Day Divider, Sortable Header, Theme Toggle
 Map: README.md
 Full: .impeccable/design-full.md (read a section when you need its detail)
+
+## Tickets page layout
+
+The tickets page is a single scrollable pane (20px 24px 32px padding) with a wrapping action row, filter strip, hint line and a horizontally scrollable table with a 760px minimum at the 900px breakpoint. Day dividers collapse groups by local date for Tx date and Submitted sorting.
+
+The expanded detail row opens with a header row: `Ticket #` plus `REVERSAL` and `Processed` chips on the left, a muted subtitle (`MatchBasis · Confidence · Status · verified …`) that also carries the `AccountBased` confirm note, and the `Show overlay` ghost button on the upper right. Other review reasons stay as colored notes beside that button; overlay feedback appears directly below the header row.
+
+The `Matched row` title carries a muted source hint (`file · line N`) and its tiles use a 145px minimum column with an 18px column gap so the Date / Time value clears Seq no. The BSS compare strip below keeps the five copyable lookup fields and `Mark processed` / `Processed ✓`; `Show context` and `Reprocess` sit at the bottom right.

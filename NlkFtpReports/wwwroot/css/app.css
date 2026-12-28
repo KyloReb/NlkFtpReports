@@ -2962,6 +2962,27 @@ span.ln.evidence-hit {
   flex-wrap: wrap;
 }
 
+.tk-detail-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tk-evidence-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.tk-overlay-msg {
+  margin-top: 6px;
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
 .tk-evidence-title-row .tk-review-note {
   margin-top: 0;
   padding: 4px 8px;
@@ -3002,10 +3023,19 @@ span.ln.evidence-hit {
   color: var(--text-muted);
 }
 
+.tk-detail-hint {
+  margin-left: 8px;
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
 .tk-detail-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-  gap: 9px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 9px 18px;
 }
 
 .tk-detail-tile {
