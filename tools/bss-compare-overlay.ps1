@@ -833,6 +833,7 @@ namespace BssCompareOverlay
             }
 
             _capturing = true;
+            var capturedTicketId = _ticketId;
             Bitmap bitmap = null;
             try
             {
@@ -893,7 +894,10 @@ namespace BssCompareOverlay
                                    "_" + dateTag + ".png";
                     var path = Path.Combine(ScreenshotDir, fileName);
                     bitmap.Save(path, ImageFormat.Png);
-                    SetStatus("Saved " + fileName);
+                    var uploadError = UploadScreenshot(capturedTicketId, fileName, path);
+                    SetStatus(uploadError == null
+                        ? "Saved " + fileName
+                        : "Saved " + fileName + " (upload failed: " + uploadError + ")");
                 }
                 catch (Exception ex)
                 {
@@ -904,6 +908,31 @@ namespace BssCompareOverlay
                     if (bitmap != null) bitmap.Dispose();
                     _capturing = false;
                 }
+            }
+        }
+
+        private string UploadScreenshot(long ticketId, string fileName, string path)
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                var req = (HttpWebRequest)WebRequest.Create(_baseUrl + "/screenshot?ticketId=" +
+                    ticketId + "&name=" + Uri.EscapeDataString(fileName));
+                req.Method = "POST";
+                req.ContentType = "application/png";
+                req.ContentLength = bytes.Length;
+                req.Timeout = 10000;
+                req.ReadWriteTimeout = 10000;
+                using (var stream = req.GetRequestStream())
+                    stream.Write(bytes, 0, bytes.Length);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var reader = new StreamReader(resp.GetResponseStream()))
+                    reader.ReadToEnd();
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
             }
         }
 
