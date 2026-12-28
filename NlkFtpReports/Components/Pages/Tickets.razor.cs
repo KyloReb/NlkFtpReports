@@ -461,6 +461,14 @@ public partial class Tickets
         return $"Internal {row.Trace} → BSS {bssTrace}";
     }
 
+    public static string? MerchantFirstWord(string? merchant)
+    {
+        if (string.IsNullOrWhiteSpace(merchant)) return null;
+        var trimmed = merchant.Trim();
+        var end = trimmed.IndexOfAny(new[] { ' ', '\t', '\r', '\n' });
+        return end < 0 ? trimmed : trimmed[..end];
+    }
+
     public static MarkupString ReviewMarkup(TicketRecord ticket)
     {
         var sb = new StringBuilder();

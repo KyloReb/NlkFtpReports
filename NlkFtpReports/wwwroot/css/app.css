@@ -2894,6 +2894,31 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
+.tk-review-cell { position: relative; }
+
+.tk-merchant-hint {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translate(12px, -50%);
+  opacity: 0;
+  pointer-events: none;
+  padding: 2px 7px;
+  border: 1px solid var(--border-accent);
+  border-radius: 20px;
+  background: var(--bg-elevated);
+  color: var(--accent-ink);
+  font-size: 0.6rem;
+  font-weight: 700;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+.tk-table tbody tr:hover .tk-merchant-hint,
+.tk-table tbody tr:focus-within .tk-merchant-hint {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
 .tk-col-num {
   width: 56px;
   text-align: center;
@@ -3631,6 +3656,11 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tk-merchant-hint {
+    transform: translate(0, -50%);
+    transition: opacity var(--transition-fast);
+  }
+
   .entry-list,
   .skeleton,
   .ql-popover,

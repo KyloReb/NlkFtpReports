@@ -183,6 +183,18 @@ public class TicketsRowDisplayTests
         Assert.Null(Tickets.BssTraceDiff(new TicketRecord { BssTrace = "021192" }, evidences));
     }
 
+    [Theory]
+    [InlineData("Cavite APC Lending Company Inc.", "Cavite")]
+    [InlineData("DCCCO", "DCCCO")]
+    [InlineData("  KENZO KEISHA BPRC  ", "KENZO")]
+    [InlineData("RB JAMINDAN", "RB")]
+    [InlineData("A&B Partners", "A&B")]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    public void MerchantFirstWord_ReturnsFirstTokenOrNull(string? merchant, string? expected)
+        => Assert.Equal(expected, Tickets.MerchantFirstWord(merchant));
+
     [Fact]
     public void MatchedEvidenceAnchor_UsesPrimaryEvidenceLine()
     {

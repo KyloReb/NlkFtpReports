@@ -128,7 +128,16 @@
                             <td class="tk-mono">@(displayAmount.HasValue ? "₱" + FormattedAmount(displayAmount.Value) : "—")</td>
                             <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
                             <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
-                            <td>@ReviewMarkup(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }</td>
+                            <td class="tk-review-cell">
+                                @ReviewMarkup(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }
+                                @{
+                                    var merchantWord = MerchantFirstWord(t.MerchantName);
+                                }
+                                @if (merchantWord != null)
+                                {
+                                    <span class="tk-merchant-hint" title="@t.MerchantName">@merchantWord</span>
+                                }
+                            </td>
                             <td>
                                 <div class="tk-row-menu">
                                     <button type="button" class="tk-mini tk-menu-btn"
