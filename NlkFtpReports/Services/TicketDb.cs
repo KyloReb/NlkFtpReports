@@ -97,7 +97,8 @@ public class TicketDb : IDisposable
                 BssAmount       TEXT,
                 BssTrace        TEXT,
                 BssProcessed    INTEGER NOT NULL DEFAULT 0,
-                BssProcessedAtUtc TEXT
+                BssProcessedAtUtc TEXT,
+                BssScreenshot   TEXT
             );
             CREATE INDEX IF NOT EXISTS IX_Tickets_Batch   ON Tickets(BatchId);
             CREATE INDEX IF NOT EXISTS IX_Tickets_Date    ON Tickets(TransactionDate);
@@ -232,6 +233,8 @@ public class TicketDb : IDisposable
             Execute("ALTER TABLE Tickets ADD COLUMN BssProcessedAtUtc TEXT");
         if (!HasColumn("Tickets", "MerchantName"))
             Execute("ALTER TABLE Tickets ADD COLUMN MerchantName TEXT NOT NULL DEFAULT ''");
+        if (!HasColumn("Tickets", "BssScreenshot"))
+            Execute("ALTER TABLE Tickets ADD COLUMN BssScreenshot TEXT");
     }
 
     private void Execute(string sql)
@@ -431,7 +434,8 @@ public class TicketDb : IDisposable
             BssTrace = NullableStr(r, "BssTrace"),
             BssProcessed = r.GetInt32(r.GetOrdinal("BssProcessed")) == 1,
             BssProcessedAtUtc = DateTime.TryParse(Str(r, "BssProcessedAtUtc"), out var processedAt)
-                ? processedAt : null
+                ? processedAt : null,
+            BssScreenshot = NullableStr(r, "BssScreenshot")
         };
     }
 
@@ -628,6 +632,19 @@ public class TicketDb : IDisposable
             Add(cmd, "@ProcessedAt", processed ? DateTime.UtcNow.ToString("O") : null);
             cmd.ExecuteNonQuery();
             AddEvent(id, processed ? "BSS comparison processed" : "BSS processed flag cleared");
+        }
+    });
+
+    /// <summary>Records the uploaded BSS screenshot filename for a ticket.</summary>
+    public Task<bool> SetBssScreenshotAsync(long id, string fileName) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE Tickets SET BssScreenshot=@File WHERE Id=@Id";
+            Add(cmd, "@Id", id);
+            Add(cmd, "@File", fileName);
+            return cmd.ExecuteNonQuery() > 0;
         }
     });
 

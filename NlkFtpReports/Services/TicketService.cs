@@ -90,6 +90,14 @@ public class TicketService
         return true;
     }
 
+    /// <summary>Records the uploaded BSS screenshot filename for a ticket.</summary>
+    public async Task<bool> SetBssScreenshotAsync(long id, string fileName)
+    {
+        var ok = await _db.SetBssScreenshotAsync(id, fileName);
+        if (ok) RaiseChanged();
+        return ok;
+    }
+
     /// <summary>
     /// Validates and records the operator's BSS classification for a ticket.
     /// For NotFound tickets, overlay-supplied lookup fields and the BSS amount

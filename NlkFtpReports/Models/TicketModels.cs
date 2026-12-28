@@ -57,6 +57,9 @@ public class TicketRecord
 
     public DateTime? BssProcessedAtUtc { get; set; }
 
+    /// <summary>Filename of the uploaded BSS overlay screenshot, stored in Data/screenshots.</summary>
+    public string? BssScreenshot { get; set; }
+
     public TicketStatus Status { get; set; }
     public MatchBasis MatchBasis { get; set; }
     public Confidence Confidence { get; set; }
