@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 using NlkFtpReports.Models;
@@ -50,6 +51,7 @@ public partial class Tickets
     private long? _openMenuTicketId;
     private bool _detailMenuOpen;
     private TicketRecord? _deletingTicket;
+    private TicketRecord? _screenshotTicket;
     private Dictionary<long, decimal?> _displayAmounts = new();
 
     private decimal? EffectiveAmountForSelected =>
@@ -695,6 +697,25 @@ public partial class Tickets
             _busy = false;
             StateHasChanged();
         }
+    }
+
+    private void OpenScreenshotDialog()
+    {
+        if (_selected == null || !_selected.BssProcessed ||
+            string.IsNullOrWhiteSpace(_selected.BssScreenshot)) return;
+        _screenshotTicket = _selected;
+        StateHasChanged();
+    }
+
+    private void CloseScreenshotDialog()
+    {
+        _screenshotTicket = null;
+        StateHasChanged();
+    }
+
+    private void OnScreenshotKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") CloseScreenshotDialog();
     }
 
     private void OpenDeleteDialog(TicketRecord ticket)

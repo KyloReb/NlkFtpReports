@@ -179,14 +179,20 @@
                     @{
                         var bssSupplied = BssSuppliedItems(_selected);
                         var traceDiff = BssTraceDiff(_selected, _evidences);
+                        var hasScreenshot = _selected.BssProcessed && !string.IsNullOrWhiteSpace(_selected.BssScreenshot);
                     }
-                    @if (bssSupplied.Count > 0)
+                    @if (bssSupplied.Count > 0 || hasScreenshot)
                     {
                         <div class="tk-bss-source" title="Values supplied or confirmed by the BSS Dispute Inquiry overlay, not the internal report">
                             <strong>BSS overlay supplied</strong>
                             @foreach (var item in bssSupplied)
                             {
                                 <span class="tk-bss-source-chip">@item</span>
+                            }
+                            @if (hasScreenshot)
+                            {
+                                <button type="button" class="tk-bss-source-chip tk-bss-shot-btn"
+                                        @onclick="OpenScreenshotDialog">View screenshot</button>
                             }
                             @if (traceDiff != null)
                             {
@@ -280,18 +286,6 @@
                         <div class="tk-detail-empty">@(!string.IsNullOrWhiteSpace(_selected.FailureReason) ? _selected.FailureReason : "No matched transaction line was found.")</div>
                     }
                 </section>
-                @if (_selected.BssProcessed && !string.IsNullOrWhiteSpace(_selected.BssScreenshot))
-                {
-                    var screenshotUrl = "/api/tickets/" + _selected.Id + "/screenshot";
-                    <section class="tk-detail-section tk-screenshot-section">
-                        <h2 class="tk-detail-section-title">BSS screenshot</h2>
-                        <a href="@screenshotUrl" target="_blank" rel="noopener">
-                            <img class="tk-screenshot-thumb" src="@screenshotUrl"
-                                 alt="@("BSS screenshot for Ticket #" + _selectedNumber)" />
-                        </a>
-                        <a class="tk-screenshot-link" href="@screenshotUrl" target="_blank" rel="noopener">Open full size</a>
-                    </section>
-                }
             </div>
         </div>
 
@@ -605,6 +599,25 @@
         <div class="tk-dialog-actions">
             <button class="tk-btn ghost" @onclick="CloseDeleteDialog">Cancel</button>
             <button class="tk-btn danger" @onclick="ConfirmDeleteAsync">Delete ticket</button>
+        </div>
+    </div>
+}
+
+@if (_screenshotTicket != null && !string.IsNullOrWhiteSpace(_screenshotTicket.BssScreenshot))
+{
+    var shotUrl = "/api/tickets/" + _screenshotTicket.Id + "/screenshot";
+    <div class="tk-backdrop" @onclick="CloseScreenshotDialog"></div>
+    <div class="tk-dialog tk-screenshot-dialog" role="dialog" aria-modal="true"
+         aria-label="@("BSS screenshot for Ticket #" + _screenshotTicket.DailyNumber)"
+         tabindex="-1" @onkeydown="OnScreenshotKeyDown">
+        <div class="tk-head">
+            <h2>@("BSS screenshot — Ticket #" + _screenshotTicket.DailyNumber)</h2>
+            <button class="tk-close" @onclick="CloseScreenshotDialog" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <img class="tk-screenshot-dialog-img" src="@shotUrl"
+             alt="@("BSS screenshot for Ticket #" + _screenshotTicket.DailyNumber)" />
+        <div class="tk-screenshot-dialog-foot">
+            <a class="tk-screenshot-link" href="@shotUrl" target="_blank" rel="noopener">Open full size</a>
         </div>
     </div>
 }
