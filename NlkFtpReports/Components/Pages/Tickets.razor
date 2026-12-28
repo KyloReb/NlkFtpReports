@@ -622,8 +622,9 @@
         </div>
         <img class="tk-screenshot-dialog-img" src="@shotUrl"
              alt="@("BSS screenshot for Ticket #" + _screenshotTicket.DailyNumber)" />
-        <div class="tk-screenshot-dialog-foot">
-            <a class="tk-screenshot-link" href="@shotUrl" target="_blank" rel="noopener">Open full size</a>
+        <div class="tk-dialog-actions">
+            <button type="button" class="tk-btn ghost" @onclick="OpenAttachDialog">Change screenshot</button>
+            <a class="tk-btn primary" href="@shotUrl" target="_blank" rel="noopener">Open full size</a>
         </div>
     </div>
 }

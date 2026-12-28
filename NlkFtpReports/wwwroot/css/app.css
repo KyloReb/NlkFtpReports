@@ -3065,16 +3065,6 @@ span.ln.evidence-hit {
   border: 1px solid var(--border-subtle);
 }
 
-.tk-screenshot-dialog-foot {
-  margin-top: 10px;
-  text-align: right;
-}
-
-.tk-screenshot-link {
-  font-size: 0.65rem;
-  color: var(--accent-ink);
-}
-
 .tk-attach-dialog { width: min(980px, calc(100vw - 32px)); }
 
 .tk-attach-head-actions {

@@ -730,8 +730,8 @@ public partial class Tickets
 
     private void OpenAttachDialog()
     {
-        if (_selected == null || !_selected.BssProcessed ||
-            !string.IsNullOrWhiteSpace(_selected.BssScreenshot)) return;
+        if (_selected == null || !_selected.BssProcessed) return;
+        _screenshotTicket = null;
         _attachTicket = _selected;
         _attachError = null;
         _attachSelected = null;
