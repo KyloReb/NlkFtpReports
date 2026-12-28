@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-23T02:01:26Z",
+  "generatedAt": "2026-12-28T04:36:55Z",
   "title": "Design System: NLK FTP Reports",
   "extensions": {
     "colorMeta": {
@@ -374,6 +374,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "c4ecbc9ed1ea0f53fc68fb4ab1817d050f3f38d0f79c9ff49ea71b2a02a1a850"
+    "digest": "34cdcc85fa23fc1b73ff6048246f642ccd6340c84fa8c22e41e9d67fa3360250"
   }
 }
