@@ -74,7 +74,10 @@ public class TicketScreenshotTests
     [InlineData("../evil.png", false)]
     [InlineData(@"sub\evil.png", false)]
     [InlineData("shot.jpg", false)]
+    [InlineData("..evil.png", false)]
     [InlineData("DCCCO_PAYABLE_01_12282026.png", true)]
+    [InlineData("ABC Bank Ltd_PAYABLE_01_12282026.png", true)]
+    [InlineData("A&B_REVERSAL_02_12282026.png", true)]
     public void IsSafeFileName_RejectsUnsafeNames(string? name, bool expected)
         => Assert.Equal(expected, BssScreenshotStore.IsSafeFileName(name));
 

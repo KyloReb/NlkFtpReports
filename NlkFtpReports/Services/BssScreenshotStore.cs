@@ -1,17 +1,19 @@
-using System.Text.RegularExpressions;
-
 namespace NlkFtpReports.Services;
 
 /// <summary>Stores one BSS overlay screenshot PNG per ticket under Data/screenshots.</summary>
 public static class BssScreenshotStore
 {
     public const int MaxBytes = 10 * 1024 * 1024;
-    private static readonly Regex SafeName =
-        new(@"^[A-Za-z0-9][A-Za-z0-9._-]*\.png$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly byte[] PngHeader = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
-    public static bool IsSafeFileName(string? name) =>
-        !string.IsNullOrEmpty(name) && name.Length <= 160 && SafeName.IsMatch(name);
+    /// <summary>Name is only validated, never used to build the stored path.</summary>
+    public static bool IsSafeFileName(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > 200 || name[0] is '.' or ' ' ||
+            !name.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return !name.Any(c => c < ' ' || c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|');
+    }
 
     public static bool IsPng(ReadOnlySpan<byte> bytes) =>
         bytes.Length >= PngHeader.Length && bytes[..PngHeader.Length].SequenceEqual(PngHeader);
