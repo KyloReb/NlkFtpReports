@@ -117,7 +117,8 @@ public class TicketService
             await _db.SetBssClassificationAsync(
                 id, result.Remarks, bssAmount, bssTrace, editsApplied ? fields : null,
                 string.Equals(result.Remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase));
-            _compare.Set(await _db.GetAsync(id), null);
+            if (_compare.Current is null || _compare.Current.TicketId == id)
+                _compare.Set(await _db.GetAsync(id), row);
             RaiseChanged();
         }
         return result;

@@ -278,6 +278,104 @@ public class BssClassifyTests
         finally { Cleanup(db); }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-100)]
+    public async Task ReversalWithNonPositiveBssAmountKeepsTicketAmount(decimal amount)
+    {
+        var (db, svc, _) = Create();
+        try
+        {
+            var ticket = NewNotFound(sheetSent: true);
+            ticket.Status = TicketStatus.Verified;
+            ticket.Amount = 5000m;
+            var id = await db.InsertAsync(ticket);
+
+            var result = await svc.ClassifyBssAsync(id, "Reversal", amount, null);
+
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal(5000m, loaded.Amount);
+            Assert.Null(loaded.BssAmount);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task NonDigitBssTraceKeepsSavedTrace()
+    {
+        var (db, svc, _) = Create();
+        try
+        {
+            var ticket = NewNotFound(sheetSent: true);
+            ticket.Status = TicketStatus.Verified;
+            ticket.TraceEntered = "111111";
+            ticket.TraceNormalized = "111111";
+            var id = await db.InsertAsync(ticket);
+
+            var result = await svc.ClassifyBssAsync(id, "Reversal", null, "N/A");
+
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal("111111", loaded.TraceEntered);
+            Assert.Equal("111111", loaded.TraceNormalized);
+            Assert.Null(loaded.BssTrace);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task ClassifyPreservesMatchedEvidenceFieldsInCompareSnapshot()
+    {
+        var (db, svc, state) = Create();
+        try
+        {
+            var ticket = NewNotFound();
+            ticket.Status = TicketStatus.Verified;
+            ticket.CardEntered = "4162960188571872";
+            var id = await db.InsertAsync(ticket);
+            await db.ReplaceEvidencesAsync(id, new[]
+            {
+                new TicketEvidence
+                {
+                    IsPrimary = true,
+                    MatchedLine = "            12/9/2026 12:11:20    573119  018940  018940    BAL   " +
+                                  "109651139417      4162960188571872             0.00           0.00"
+                }
+            });
+            var line = TicketEvidencePresenter.PrimaryLine(await svc.GetEvidencesAsync(id))!;
+            Assert.True(TransactionRowParser.TryParse(line, out var row));
+            state.Set((await db.GetAsync(id))!, row);
+
+            var result = await svc.ClassifyBssAsync(id, "Payable", 9210m, null);
+
+            Assert.True(result.Ok);
+            Assert.Equal("109651139417", state.Current?.Account);
+            Assert.Equal("018940", state.Current?.Trace);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task ClassifyForOtherTicketDoesNotReplaceCompareSnapshot()
+    {
+        var (db, svc, state) = Create();
+        try
+        {
+            var a = NewNotFound();
+            a.Status = TicketStatus.Verified;
+            var idA = await db.InsertAsync(a);
+            var idB = await db.InsertAsync(NewNotFound());
+            state.Set((await db.GetAsync(idA))!, null);
+
+            var result = await svc.ClassifyBssAsync(idB, "Payable", 9210m, null);
+
+            Assert.True(result.Ok);
+            Assert.Equal(idA, state.Current?.TicketId);
+        }
+        finally { Cleanup(db); }
+    }
+
     [Fact]
     public async Task SwitchingFromReversalToPayableClearsHasReversal()
     {
