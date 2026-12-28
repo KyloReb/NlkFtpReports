@@ -464,9 +464,10 @@ public partial class Tickets
     public static string? MerchantFirstWord(string? merchant)
     {
         if (string.IsNullOrWhiteSpace(merchant)) return null;
-        var trimmed = merchant.Trim();
-        var end = trimmed.IndexOfAny(new[] { ' ', '\t', '\r', '\n' });
-        return end < 0 ? trimmed : trimmed[..end];
+        var words = merchant.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return words[0].Equals("RB", StringComparison.OrdinalIgnoreCase) && words.Length > 1
+            ? words[0] + " " + words[1]
+            : words[0];
     }
 
     public static MarkupString ReviewMarkup(TicketRecord ticket)
@@ -841,6 +842,7 @@ public partial class Tickets
             TransactionDate = ticket.TransactionDate,
             TraceNo = ticket.TraceEntered,
             AccountName = ticket.AccountName,
+            MerchantName = ticket.MerchantName,
             Amount = ticket.Amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? ""
         };
         _editError = null;

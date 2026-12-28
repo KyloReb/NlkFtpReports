@@ -174,5 +174,6 @@ public class TicketEdit
     public DateTime? TransactionDate { get; set; }
     public string TraceNo { get; set; } = "";
     public string AccountName { get; set; } = "";
+    public string MerchantName { get; set; } = "";
     public string Amount { get; set; } = "";
 }

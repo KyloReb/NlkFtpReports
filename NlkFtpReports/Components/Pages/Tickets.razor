@@ -168,6 +168,10 @@
                 <div>
                     <div class="tk-detail-title-line">
                         <strong>Ticket #@_selectedNumber</strong>
+                        @if (!string.IsNullOrWhiteSpace(_selected.MerchantName))
+                        {
+                            <span class="tk-detail-merchant" title="Merchant name">@_selected.MerchantName</span>
+                        }
                         @if (IsReversal(_selected))
                         {
                             <span class="tk-badge reversal" title="@(string.Equals(_selected.Remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase) ? "Confirmed in BSS overlay" : "Reversal")">REVERSAL</span>
@@ -569,6 +573,10 @@
             <label class="tk-field">
                 <span class="tk-label">Account name</span>
                 <input type="text" @bind="_editModel.AccountName" @bind:event="oninput" disabled="@_editBusy" />
+            </label>
+            <label class="tk-field">
+                <span class="tk-label">Merchant name</span>
+                <input type="text" @bind="_editModel.MerchantName" @bind:event="oninput" disabled="@_editBusy" />
             </label>
             <label class="tk-field">
                 <span class="tk-label">Amount</span>

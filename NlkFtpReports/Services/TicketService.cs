@@ -362,6 +362,7 @@ public class TicketService
             ? parsedAmount
             : null;
         record.AccountName = edit.AccountName ?? "";
+        record.MerchantName = edit.MerchantName?.Trim() ?? "";
 
         if (record.SheetSent) record.SheetDirty = true;
 
