@@ -2969,6 +2969,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 }
 
 .tk-badge.pending { color: var(--text-muted); background: var(--bg-surface); border-color: var(--border-subtle); }
+.tk-badge.payable { color: var(--accent-ink); background: var(--accent-glow); border-color: var(--border-accent); }
 .tk-badge.ok { color: var(--success); background: var(--success-bg); }
 .tk-badge.processed { color: var(--success); background: var(--success-bg); border-color: var(--border-subtle); }
 .tk-badge.warn { color: var(--warning); background: var(--warning-bg); }

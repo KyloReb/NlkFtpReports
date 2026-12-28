@@ -135,6 +135,17 @@ public class TicketsRowDisplayTests
             Tickets.ReviewMarkup(ticket).Value);
     }
 
+    [Theory]
+    [InlineData("Payable", "payable", "Payable")]
+    [InlineData("Successful", "ok", "Successful")]
+    public void ReviewMarkup_EmitsBssClassificationChip(string remarks, string cls, string label)
+    {
+        var ticket = new TicketRecord { Remarks = remarks, BssProcessed = true };
+
+        Assert.Equal($"<span class=\"tk-badge {cls}\">{label}</span>",
+            Tickets.ReviewMarkup(ticket).Value);
+    }
+
     [Fact]
     public void BssSuppliedItems_ListsOverlaySuppliedValues()
     {

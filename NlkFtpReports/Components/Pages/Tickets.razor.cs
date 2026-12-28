@@ -482,6 +482,15 @@ public partial class Tickets
             if (sb.Length > 0) sb.Append(' ');
             sb.Append("<span class=\"tk-badge reversal\">REVERSAL</span>");
         }
+        else if (string.Equals(ticket.Remarks, "Payable", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(ticket.Remarks, "Successful", StringComparison.OrdinalIgnoreCase))
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            var cls = string.Equals(ticket.Remarks, "Payable", StringComparison.OrdinalIgnoreCase)
+                ? "payable" : "ok";
+            sb.Append("<span class=\"tk-badge " + cls + "\">" +
+                      WebUtility.HtmlEncode(ticket.Remarks) + "</span>");
+        }
         return new MarkupString(sb.ToString());
     }
 
