@@ -223,6 +223,10 @@
             document.execCommand('copy');
             document.body.removeChild(ta);
         };
+        window.nlkScrollTo = function (id) {
+            var el = document.getElementById(id);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
         window.nlkShowBssOverlay = function (port) {
             var url = 'http://127.0.0.1:' + (port || 5081) + '/show';
             return fetch(url, { mode: 'no-cors', cache: 'no-store' })

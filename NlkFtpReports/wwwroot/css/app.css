@@ -3032,11 +3032,31 @@ span.ln.evidence-hit {
   color: var(--text-muted);
 }
 
+button.tk-detail-hint {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-primary); }
+
 .tk-detail-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
   gap: 9px 18px;
 }
+
+.tk-matched-tiles {
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  column-gap: 20px;
+  overflow-x: auto;
+}
+
+.tk-matched-tiles .tk-detail-label,
+.tk-matched-tiles .tk-detail-value { white-space: nowrap; }
 
 .tk-detail-tile {
   display: flex;

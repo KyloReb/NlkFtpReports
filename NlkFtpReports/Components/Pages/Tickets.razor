@@ -200,6 +200,10 @@
                             <span>@ReviewNote(_selected)</span>
                         </div>
                     }
+                    <button type="button" class="tk-btn ghost" @onclick="() => _showContext = !_showContext">
+                        @(_showContext ? "Hide context" : "Show context")
+                    </button>
+                    <button type="button" class="tk-btn ghost" @onclick="ReprocessAsync" disabled="@_busy">Reprocess</button>
                     <button type="button" class="tk-btn ghost" @onclick="ShowOverlayAsync">Show overlay</button>
                 </div>
             </div>
@@ -236,12 +240,24 @@
                         Matched row
                         @{
                             var sourceHint = MatchedSourceHint(_selected, _evidences);
+                            var evidenceAnchor = MatchedEvidenceAnchor(_selected, _evidences);
                         }
-                        @if (sourceHint != null) { <span class="tk-detail-hint">@sourceHint</span> }
+                        @if (sourceHint != null)
+                        {
+                            if (evidenceAnchor != null)
+                            {
+                                <button type="button" class="tk-detail-hint link" title="Scroll to source line"
+                                        @onclick="ScrollToEvidenceAsync">@sourceHint</button>
+                            }
+                            else
+                            {
+                                <span class="tk-detail-hint">@sourceHint</span>
+                            }
+                        }
                     </h2>
                     @if (SelectedRow != null)
                     {
-                        <div class="tk-detail-tiles">
+                        <div class="tk-detail-tiles tk-matched-tiles">
                             <div class="tk-detail-tile"><span class="tk-detail-label">Date / Time</span><span class="tk-detail-value">@SelectedRow.Date.ToString("MM/dd/yyyy") @SelectedRow.Time</span></div>
                             <div class="tk-detail-tile"><span class="tk-detail-label">Seq no</span><span class="tk-detail-value">@SelectedRow.Seq</span></div>
                             <div class="tk-detail-tile"><span class="tk-detail-label">Trace no</span><span class="tk-detail-value">@SelectedRow.Trace</span></div>
@@ -258,14 +274,6 @@
                         <div class="tk-detail-empty">@(!string.IsNullOrWhiteSpace(_selected.FailureReason) ? _selected.FailureReason : "No matched transaction line was found.")</div>
                     }
                 </section>
-            </div>
-            <TicketBssStrip Ticket="_selected" MatchedRow="SelectedRow" ShowPopOut="true"
-                            OnProcessedChanged="OnProcessedChanged" />
-            <div class="tk-evidence-actions">
-                <button class="tk-btn ghost" @onclick="() => _showContext = !_showContext">
-                    @(_showContext ? "Hide context" : "Show context")
-                </button>
-                <button class="tk-btn ghost" @onclick="ReprocessAsync" disabled="@_busy">Reprocess</button>
             </div>
         </div>
 
@@ -327,7 +335,8 @@
                                         if (p.Row == null) continue;
                                         var lineKey = LineKey(p.Evidence);
                                         var expanded = _expandedRawLines.Contains(lineKey);
-                                        <tr class="tk-row-click @(p.Evidence.IsPrimary ? "primary" : "")"
+                                        <tr id="@("tk-ev-line-" + p.Evidence.LineNumber)"
+                                            class="tk-row-click @(p.Evidence.IsPrimary ? "primary" : "")"
                                             @onclick="() => ToggleRaw(p.Evidence)"
                                             title="Click to show the raw line">
                                             <td class="tk-chevron">@(expanded ? "▾" : "▸")</td>

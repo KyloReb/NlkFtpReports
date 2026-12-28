@@ -228,7 +228,7 @@ public partial class Tickets
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private void OnProcessedChanged(bool processed) => StateHasChanged();
+
 
     private void SetSubmittedBasis()
     {
@@ -372,6 +372,21 @@ public partial class Tickets
             : entry!.Split('/', '\\').Last();
         if (string.IsNullOrWhiteSpace(file)) return null;
         return line > 0 ? $"{file} · line {line}" : file;
+    }
+
+    public static string? MatchedEvidenceAnchor(TicketRecord? ticket, IEnumerable<TicketEvidence> evidences)
+    {
+        var primary = TicketEvidencePresenter.PrimaryEvidence(evidences);
+        return primary == null || primary.LineNumber <= 0 ? null : "tk-ev-line-" + primary.LineNumber;
+    }
+
+    private async Task ScrollToEvidenceAsync()
+    {
+        var anchor = MatchedEvidenceAnchor(_selected, _evidences);
+        if (anchor != null)
+        {
+            try { await JS.InvokeVoidAsync("nlkScrollTo", anchor); } catch { }
+        }
     }
 
     private async Task ShowOverlayAsync()

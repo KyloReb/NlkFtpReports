@@ -104,6 +104,19 @@ public class TicketsRowDisplayTests
     }
 
     [Fact]
+    public void MatchedEvidenceAnchor_UsesPrimaryEvidenceLine()
+    {
+        var evidences = new[]
+        {
+            new TicketEvidence { SourceEntry = "DATR_A.txt", LineNumber = 9097, IsPrimary = true },
+            new TicketEvidence { SourceEntry = "DATR_B.txt", LineNumber = 12 }
+        };
+
+        Assert.Equal("tk-ev-line-9097", Tickets.MatchedEvidenceAnchor(new TicketRecord(), evidences));
+        Assert.Null(Tickets.MatchedEvidenceAnchor(new TicketRecord(), Array.Empty<TicketEvidence>()));
+    }
+
+    [Fact]
     public void MatchedSourceHint_FallsBackToStoredTicketSource()
     {
         var ticket = new TicketRecord { SourceEntry = "DREJ_2026.txt", LineNumber = 42 };

@@ -224,7 +224,7 @@ All detail cards — the ticket summary, matched row and each evidence file — 
 
 ### Detail row and day divider
 
-The selected ticket expands into a full-width detail row directly beneath it, with a labeled region for assistive tech; its row is marked by the gold wash and a 2px leading accent edge. Its header row holds `Ticket #` with `REVERSAL` / `Processed` chips and a muted subtitle that carries the `AccountBased` confirm note on the left, with other review notes and the `Show overlay` ghost button on the upper right. The `Matched row` title carries a muted `file · line N` hint, and its tiles use a 145px minimum column with an 18px column gap. Day dividers are full-width native buttons inside a single table cell, with a caret, a bold date label and a muted count set in a hairline pill. Both use the same ink scale as the rest of the console.
+The selected ticket expands into a full-width detail row directly beneath it, with a labeled region for assistive tech; its row is marked by the gold wash and a 2px leading accent edge. Its header row holds `Ticket #` with `REVERSAL` / `Processed` chips and a muted subtitle that carries the `AccountBased` confirm note on the left, with other review notes plus `Show context`, `Reprocess` and `Show overlay` ghost buttons on the upper right. The `Matched row` title carries a clickable muted `file · line N` hint that scrolls to the source line; its nine tiles stay in a single content-sized row with a 20px column gap and scroll locally when narrow. Day dividers are full-width native buttons inside a single table cell, with a caret, a bold date label and a muted count set in a hairline pill. Both use the same ink scale as the rest of the console.
 
 ### Dialogs
 
@@ -236,7 +236,7 @@ A 36×28px pill in the header that swaps between dark and light. It has a hover 
 
 ### BSS Compare Strip
 
-A compact hairline-separated row inside the ticket detail exposing Date (From/To, `MM/dd/yyyy`), Card, Account and Trace as monospace values with per-field Copy buttons, plus the **Mark processed** action. Missing values show `—` with their copy buttons disabled; feedback is an inline "Copied" label. The **Show overlay** action lives in the detail header row above.
+A compact hairline-separated row on the Compare page exposing Date (From/To, `MM/dd/yyyy`), Card, Account and Trace as monospace values with per-field Copy buttons, plus the **Mark processed** action. Missing values show `—` with their copy buttons disabled; feedback is an inline "Copied" label. Ticket details use the overlay action in their header instead of this strip.
 
 ## Do's and Don'ts
 
