@@ -2519,8 +2519,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
   color: var(--warning);
 }
 
-.tk-error,
-.tk-review-note {
+.tk-error {
   margin-top: 10px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
@@ -2983,10 +2982,10 @@ span.ln.evidence-hit {
   color: var(--text-muted);
 }
 
-.tk-evidence-title-row .tk-review-note {
-  margin-top: 0;
-  padding: 4px 8px;
-  flex-shrink: 0;
+.tk-bss-source {
+  margin-top: 3px;
+  font-size: 0.62rem;
+  color: var(--text-muted);
 }
 
 .tk-detail-sections {
@@ -3049,9 +3048,10 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
 }
 
 .tk-matched-tiles {
-  grid-auto-flow: column;
-  grid-auto-columns: max-content;
-  column-gap: 20px;
+  grid-template-columns: minmax(130px, 1.45fr) minmax(52px, .55fr) minmax(60px, .62fr)
+                         minmax(70px, .72fr) minmax(68px, .7fr) minmax(100px, 1fr)
+                         minmax(145px, 1.35fr) minmax(84px, .85fr) minmax(56px, .58fr);
+  column-gap: 12px;
   overflow-x: auto;
 }
 
@@ -3122,37 +3122,6 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
 .tk-detail-content .tk-detail-sections {
   margin-top: 14px;
   padding-top: 14px;
-}
-
-.tk-review-note.tk-warn {
-  border-color: var(--review-warn-border);
-  background: var(--review-warn-bg);
-  color: var(--text-primary);
-}
-
-.tk-review-note.tk-ok {
-  border-color: var(--review-ok-border);
-  background: var(--review-ok-bg);
-}
-
-.tk-review-note.tk-error {
-  border-color: var(--review-error-border);
-  background: var(--review-error-bg);
-}
-
-.tk-review-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin-right: 8px;
-  border-radius: 50%;
-  font-weight: 700;
-  font-size: 0.65rem;
-  background: var(--accent-glow);
-  color: var(--accent);
-  vertical-align: -3px;
 }
 
 .tk-evidence-summary .tk-evidence-actions,

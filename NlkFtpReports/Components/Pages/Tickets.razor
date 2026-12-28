@@ -177,7 +177,10 @@
                 <div>
                     <div class="tk-detail-title-line">
                         <strong>Ticket #@_selectedNumber</strong>
-                        @if (_selected.HasReversal) { <span class="tk-badge reversal">REVERSAL</span> }
+                        @if (IsReversal(_selected))
+                        {
+                            <span class="tk-badge reversal" title="@(string.Equals(_selected.Remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase) ? "Confirmed in BSS overlay" : "Reversal")">REVERSAL</span>
+                        }
                         @if (_selected.BssProcessed) { <span class="tk-badge processed">Processed</span> }
                     </div>
                     <span class="tk-evidence-sub">
@@ -186,24 +189,27 @@
                         {
                             <text> · verified @_selected.VerifiedAtUtc.Value.ToLocalTime().ToString("MM/dd/yyyy HH:mm:ss")</text>
                         }
-                        @if (_selected.ReviewReason == "AccountBased")
+                        @if (!string.IsNullOrWhiteSpace(_selected.ReviewReason))
                         {
                             <text> · @ReviewNote(_selected)</text>
                         }
                     </span>
+                    @{
+                        var bssSupplied = BssSuppliedSummary(_selected);
+                    }
+                    @if (bssSupplied != null)
+                    {
+                        <div class="tk-bss-source" title="Values supplied or confirmed by the BSS Dispute Inquiry overlay">From BSS overlay: @bssSupplied</div>
+                    }
                 </div>
                 <div class="tk-evidence-title-actions">
-                    @if (!string.IsNullOrWhiteSpace(_selected.ReviewReason) && _selected.ReviewReason != "AccountBased")
-                    {
-                        <div class="tk-review-note @ReviewNoteClass(_selected)">
-                            <span class="tk-review-icon">@ReviewNoteIcon(_selected)</span>
-                            <span>@ReviewNote(_selected)</span>
-                        </div>
-                    }
                     <button type="button" class="tk-btn ghost" @onclick="() => _showContext = !_showContext">
                         @(_showContext ? "Hide context" : "Show context")
                     </button>
                     <button type="button" class="tk-btn ghost" @onclick="ReprocessAsync" disabled="@_busy">Reprocess</button>
+                    <button type="button" class="tk-btn ghost" @onclick="ToggleProcessedAsync">
+                        @(_selected.BssProcessed ? "Processed ✓" : "Mark processed")
+                    </button>
                     <button type="button" class="tk-btn ghost" @onclick="ShowOverlayAsync">Show overlay</button>
                 </div>
             </div>

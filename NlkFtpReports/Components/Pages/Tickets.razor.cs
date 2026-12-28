@@ -380,6 +380,19 @@ public partial class Tickets
         return primary == null || primary.LineNumber <= 0 ? null : "tk-ev-line-" + primary.LineNumber;
     }
 
+    private async Task ToggleProcessedAsync()
+    {
+        if (_selected == null) return;
+        var next = !_selected.BssProcessed;
+        var ok = await TicketSvc.SetBssProcessedAsync(_selected.Id, next);
+        if (ok)
+        {
+            _selected.BssProcessed = next;
+            _selected.BssProcessedAtUtc = next ? DateTime.UtcNow : null;
+            StateHasChanged();
+        }
+    }
+
     private async Task ScrollToEvidenceAsync()
     {
         var anchor = MatchedEvidenceAnchor(_selected, _evidences);
@@ -412,6 +425,26 @@ public partial class Tickets
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
+    public static bool IsReversal(TicketRecord ticket) =>
+        ticket.HasReversal || string.Equals(ticket.Remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase);
+
+    public static string? BssSuppliedSummary(TicketRecord? ticket)
+    {
+        if (ticket == null) return null;
+        var items = new List<string>();
+        if (string.Equals(ticket.Remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase))
+            items.Add("REVERSAL");
+        if (ticket.BssAmount.HasValue) items.Add("amount");
+        if (!string.IsNullOrWhiteSpace(ticket.BssTrace)) items.Add("trace");
+        if (ticket.Status == TicketStatus.NotFound &&
+            (!string.IsNullOrWhiteSpace(ticket.CardEntered) || !string.IsNullOrWhiteSpace(ticket.AccountEntered)))
+        {
+            if (!string.IsNullOrWhiteSpace(ticket.CardEntered)) items.Add("card");
+            if (!string.IsNullOrWhiteSpace(ticket.AccountEntered)) items.Add("account");
+        }
+        return items.Count == 0 ? null : string.Join(" · ", items);
+    }
+
     public static MarkupString ReviewMarkup(TicketRecord ticket)
     {
         var sb = new StringBuilder();
@@ -421,7 +454,7 @@ public partial class Tickets
             sb.Append("<span class=\"tk-badge warn\">AccountConflict</span>");
         else if (reason.Length > 0 && reason != "AccountConflict")
             sb.Append(WebUtility.HtmlEncode(reason));
-        if (ticket.HasReversal)
+        if (IsReversal(ticket))
         {
             if (sb.Length > 0) sb.Append(' ');
             sb.Append("<span class=\"tk-badge reversal\">REVERSAL</span>");
@@ -496,22 +529,6 @@ public partial class Tickets
 
     private static string FormattedAmount(decimal amount) =>
         amount.ToString("#,##0.00", System.Globalization.CultureInfo.InvariantCulture);
-
-    private static string ReviewNoteClass(TicketRecord t) => t.ReviewReason switch
-    {
-        "AccountBased" or "MaskedCard" or "TraceMismatch" or "AccountConflict"
-            or "AccountCandidate" or "Duplicate" => "warn",
-        "Validation" or "VerificationError" or "NotFound" or "CardNotFound" => "error",
-        _ => t.Status == TicketStatus.Verified ? "ok" : "info"
-    };
-
-    private static string ReviewNoteIcon(TicketRecord t) => ReviewNoteClass(t) switch
-    {
-        "warn" => "!",
-        "error" => "✕",
-        "ok" => "✓",
-        _ => "i"
-    };
 
     private static string ReviewNote(TicketRecord t) => t.ReviewReason switch
     {

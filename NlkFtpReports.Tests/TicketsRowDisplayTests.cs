@@ -104,6 +104,53 @@ public class TicketsRowDisplayTests
     }
 
     [Fact]
+    public void IsReversal_IncludesBssRemarksWhenFlagMissing()
+    {
+        var ticket = new TicketRecord { Remarks = "REVERSAL", HasReversal = false };
+
+        Assert.True(Tickets.IsReversal(ticket));
+        Assert.False(Tickets.IsReversal(new TicketRecord { Remarks = "Payable" }));
+    }
+
+    [Fact]
+    public void ReviewMarkup_EmitsReversalChipFromBssRemarks()
+    {
+        var ticket = new TicketRecord { Remarks = "REVERSAL", HasReversal = false, BssProcessed = true };
+
+        Assert.Equal("<span class=\"tk-badge reversal\">REVERSAL</span>",
+            Tickets.ReviewMarkup(ticket).Value);
+    }
+
+    [Fact]
+    public void BssSuppliedSummary_ListsOverlaySuppliedValues()
+    {
+        var ticket = new TicketRecord
+        {
+            Remarks = "REVERSAL",
+            BssAmount = 11325m,
+            BssTrace = "021193",
+            Status = TicketStatus.NeedsReview
+        };
+
+        Assert.Equal("REVERSAL · amount · trace", Tickets.BssSuppliedSummary(ticket));
+        Assert.Null(Tickets.BssSuppliedSummary(new TicketRecord()));
+    }
+
+    [Fact]
+    public void BssSuppliedSummary_IncludesLookupFieldsForNotFound()
+    {
+        var ticket = new TicketRecord
+        {
+            Remarks = "Payable",
+            Status = TicketStatus.NotFound,
+            CardEntered = "5049460507029245",
+            AccountEntered = "4983498596011"
+        };
+
+        Assert.Equal("card · account", Tickets.BssSuppliedSummary(ticket));
+    }
+
+    [Fact]
     public void MatchedEvidenceAnchor_UsesPrimaryEvidenceLine()
     {
         var evidences = new[]
