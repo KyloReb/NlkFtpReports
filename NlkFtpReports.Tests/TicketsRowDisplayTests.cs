@@ -66,6 +66,20 @@ public class TicketsRowDisplayTests
     }
 
     [Fact]
+    public void ReviewMarkup_IgnoresTraceMismatchAndKeepsReversalChip()
+    {
+        var ticket = new TicketRecord
+        {
+            ReviewReason = "TraceMismatch",
+            Remarks = "REVERSAL",
+            BssProcessed = true
+        };
+
+        Assert.Equal("<span class=\"tk-badge reversal\">REVERSAL</span>",
+            Tickets.ReviewMarkup(ticket).Value);
+    }
+
+    [Fact]
     public void ReviewMarkup_IgnoresInformationalAccountBasedReason()
     {
         var ticket = new TicketRecord { ReviewReason = "AccountBased" };

@@ -2985,14 +2985,6 @@ span.ln.evidence-hit {
   flex-wrap: wrap;
 }
 
-.tk-overlay-msg {
-  flex-basis: 100%;
-  text-align: right;
-  margin-top: 2px;
-  font-size: 0.62rem;
-  color: var(--text-muted);
-}
-
 .tk-bss-source {
   display: flex;
   align-items: center;

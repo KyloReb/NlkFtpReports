@@ -50,7 +50,6 @@ public partial class Tickets
     private long? _openMenuTicketId;
     private bool _detailMenuOpen;
     private TicketRecord? _deletingTicket;
-    private string? _overlayMessage;
     private Dictionary<long, decimal?> _displayAmounts = new();
 
     private decimal? EffectiveAmountForSelected =>
@@ -61,8 +60,6 @@ public partial class Tickets
 
     private void CloseRowMenu() => _openMenuTicketId = null;
 
-    private string _statusFilter = "";
-    private string _basisFilter = "";
     private string _search = "";
     private DateTime? _from;
     private DateTime? _to;
@@ -206,7 +203,7 @@ public partial class Tickets
         PagedTickets.Count(t => PartitionDay(t, _sortColumn) == day.Date);
 
     private List<TicketRecord> FilteredTickets => TicketFilters.Apply(
-        _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis,
+        _tickets, "", "", _from, _to, _search, _dateBasis,
         _hideProcessed, _showNotFound);
 
     private void ToggleHideProcessed()
@@ -405,12 +402,7 @@ public partial class Tickets
 
     private async Task ShowOverlayAsync()
     {
-        var ok = false;
-        try { ok = await JS.InvokeAsync<bool>("nlkShowBssOverlay", 5081); } catch { }
-        _overlayMessage = ok
-            ? "Overlay shown on this PC — use Ctrl+Alt+D/C/A/T to copy, Left/Right to step."
-            : "Overlay not running on this PC — run tools\\start-bss-overlay.cmd once.";
-        StateHasChanged();
+        try { await JS.InvokeAsync<bool>("nlkShowBssOverlay", 5081); } catch { }
     }
 
     private string BankTooltip(TicketRecord ticket)
@@ -461,7 +453,8 @@ public partial class Tickets
     {
         var sb = new StringBuilder();
         var reason = string.IsNullOrWhiteSpace(ticket.ReviewReason) ||
-                     ticket.ReviewReason == "AccountBased" ? "" : ticket.ReviewReason;
+                     ticket.ReviewReason is "AccountBased" or "TraceMismatch"
+            ? "" : ticket.ReviewReason;
         if (!ticket.BssProcessed && reason == "AccountConflict")
             sb.Append("<span class=\"tk-badge warn\">AccountConflict</span>");
         else if (reason.Length > 0 && reason != "AccountConflict")
@@ -476,10 +469,10 @@ public partial class Tickets
 
     private static string ReviewText(TicketRecord ticket)
     {
-        // "AccountBased" is an informational verification note shown in the
-        // detail row; it is not a review warning to repeat beside Processed.
+        // These are informational verification notes shown in the detail row;
+        // they are not review warnings to repeat beside Processed.
         var reason = string.IsNullOrWhiteSpace(ticket.ReviewReason) ||
-                     ticket.ReviewReason == "AccountBased"
+                     ticket.ReviewReason is "AccountBased" or "TraceMismatch"
             ? "—" : ticket.ReviewReason;
         if (!ticket.HasReversal) return reason;
         return reason == "—" ? "Reversal" : reason + " · Reversal";
