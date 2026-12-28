@@ -3075,6 +3075,22 @@ span.ln.evidence-hit {
   color: var(--accent-ink);
 }
 
+.tk-attach-dialog { width: min(980px, calc(100vw - 32px)); }
+
+.tk-attach-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tk-attach-sort { font-size: 0.65rem; }
+
+.tk-attach-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
 .tk-attach-list {
   display: flex;
   flex-direction: column;
@@ -3082,6 +3098,34 @@ span.ln.evidence-hit {
   max-height: 60vh;
   overflow-y: auto;
 }
+
+.tk-attach-item.selected {
+  border-color: var(--border-accent);
+  background: var(--accent-glow);
+}
+
+.tk-attach-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tk-attach-preview-img {
+  display: block;
+  width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+  border: 1px solid var(--border-subtle);
+}
+
+.tk-attach-preview-name {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.7rem;
+  overflow-wrap: anywhere;
+}
+
+.tk-attach-confirm { align-self: flex-end; margin-top: 4px; }
 
 .tk-attach-item {
   display: flex;

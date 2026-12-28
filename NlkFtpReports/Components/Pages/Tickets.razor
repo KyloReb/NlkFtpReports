@@ -630,14 +630,23 @@
 
 @if (_attachTicket != null)
 {
+    var preview = SelectedAttachFile;
+    var previewUrl = preview == null ? null :
+        "/api/bss-compare/posdwd-screenshot?name=" + Uri.EscapeDataString(preview.Name);
     <div class="tk-backdrop" @onclick="CloseAttachDialog"></div>
     <div class="tk-dialog tk-attach-dialog" role="dialog" aria-modal="true"
          aria-label="@("Attach screenshot — Ticket #" + _attachTicket.DailyNumber)"
          tabindex="-1" @onkeydown="OnAttachKeyDown">
         <div class="tk-head">
             <h2>@("Attach screenshot — Ticket #" + _attachTicket.DailyNumber)</h2>
-            <button class="tk-close" @onclick="CloseAttachDialog" disabled="@_attachBusy"
-                    title="Close" aria-label="Close">&#x2715;</button>
+            <div class="tk-attach-head-actions">
+                <button type="button" class="tk-btn ghost tk-attach-sort" @onclick="ToggleAttachSort"
+                        title="Sort by captured date and time">
+                    Date / time @(_attachNewestFirst ? "↓ newest" : "↑ oldest")
+                </button>
+                <button class="tk-close" @onclick="CloseAttachDialog" disabled="@_attachBusy"
+                        title="Close" aria-label="Close">&#x2715;</button>
+            </div>
         </div>
         @if (_attachError != null)
         {
@@ -649,15 +658,33 @@
         }
         else
         {
-            <div class="tk-attach-list">
-                @foreach (var file in _attachFiles)
-                {
-                    <button type="button" class="tk-attach-item" disabled="@_attachBusy"
-                            @onclick="() => AttachAsync(file.Name)">
-                        <span class="tk-attach-name">@file.Name</span>
-                        <span class="tk-attach-meta">@file.ModifiedLocal.ToString("MM/dd/yyyy HH:mm") · @(file.Size / 1024) KB</span>
-                    </button>
-                }
+            <div class="tk-attach-body">
+                <div class="tk-attach-list">
+                    @foreach (var file in SortedAttachFiles)
+                    {
+                        <button type="button"
+                                class="tk-attach-item @(_attachSelected == file.Name ? "selected" : "")"
+                                disabled="@_attachBusy" @onclick="() => SelectAttachFile(file.Name)">
+                            <span class="tk-attach-name">@file.Name</span>
+                            <span class="tk-attach-meta">@file.ModifiedLocal.ToString("MM/dd/yyyy HH:mm") · @(file.Size / 1024) KB</span>
+                        </button>
+                    }
+                </div>
+                <div class="tk-attach-preview">
+                    @if (previewUrl != null)
+                    {
+                        <img class="tk-attach-preview-img" src="@previewUrl"
+                             alt="@("Preview of " + preview!.Name)" />
+                        <div class="tk-attach-preview-name">@preview.Name</div>
+                        <div class="tk-attach-meta">@preview.ModifiedLocal.ToString("MM/dd/yyyy HH:mm") · @(preview.Size / 1024) KB</div>
+                        <button type="button" class="tk-btn cta tk-attach-confirm" disabled="@_attachBusy"
+                                @onclick="AttachAsync">Attach screenshot</button>
+                    }
+                    else
+                    {
+                        <div class="tk-detail-empty">Select a screenshot to preview.</div>
+                    }
+                </div>
             </div>
         }
     </div>

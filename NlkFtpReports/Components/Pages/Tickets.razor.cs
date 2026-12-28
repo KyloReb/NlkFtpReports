@@ -54,8 +54,14 @@ public partial class Tickets
     private TicketRecord? _screenshotTicket;
     private TicketRecord? _attachTicket;
     private List<BssScreenshotStore.PosdwdFile> _attachFiles = new();
+    private string? _attachSelected;
+    private bool _attachNewestFirst = true;
     private bool _attachBusy;
     private string? _attachError;
+    private List<BssScreenshotStore.PosdwdFile> SortedAttachFiles =>
+        _attachNewestFirst ? _attachFiles : _attachFiles.AsEnumerable().Reverse().ToList();
+    private BssScreenshotStore.PosdwdFile? SelectedAttachFile =>
+        _attachFiles.FirstOrDefault(f => f.Name == _attachSelected);
     private Dictionary<long, decimal?> _displayAmounts = new();
 
     private decimal? EffectiveAmountForSelected =>
@@ -728,6 +734,8 @@ public partial class Tickets
             !string.IsNullOrWhiteSpace(_selected.BssScreenshot)) return;
         _attachTicket = _selected;
         _attachError = null;
+        _attachSelected = null;
+        _attachNewestFirst = true;
         _attachFiles = TicketSvc.ListPosdwdScreenshots();
         StateHasChanged();
     }
@@ -737,6 +745,7 @@ public partial class Tickets
         if (_attachBusy) return;
         _attachTicket = null;
         _attachError = null;
+        _attachSelected = null;
         StateHasChanged();
     }
 
@@ -745,14 +754,27 @@ public partial class Tickets
         if (e.Key == "Escape") CloseAttachDialog();
     }
 
-    private async Task AttachAsync(string name)
+    private void ToggleAttachSort()
     {
-        if (_attachTicket == null || _attachBusy) return;
+        _attachNewestFirst = !_attachNewestFirst;
+        StateHasChanged();
+    }
+
+    private void SelectAttachFile(string name)
+    {
+        _attachSelected = name;
+        _attachError = null;
+        StateHasChanged();
+    }
+
+    private async Task AttachAsync()
+    {
+        if (_attachTicket == null || _attachSelected == null || _attachBusy) return;
         _attachBusy = true;
         _attachError = null;
         try
         {
-            var stored = await TicketSvc.AttachPosdwdScreenshotAsync(_attachTicket.Id, name);
+            var stored = await TicketSvc.AttachPosdwdScreenshotAsync(_attachTicket.Id, _attachSelected);
             if (stored == null)
             {
                 _attachError = "Could not attach that screenshot.";

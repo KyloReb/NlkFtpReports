@@ -213,6 +213,14 @@ app.MapGet("/api/tickets/{id:long}/screenshot", async (long id, HttpContext ctx,
     return Results.File(path, "image/png");
 });
 
+app.MapGet("/api/bss-compare/posdwd-screenshot", (HttpRequest request, HttpContext ctx) =>
+{
+    ctx.Response.Headers.CacheControl = "no-store";
+    var name = request.Query["name"].ToString();
+    var path = BssScreenshotStore.ResolvePath(BssScreenshotStore.PosdwdDir, name);
+    return path == null ? Results.NotFound() : Results.File(path, "image/png");
+});
+
 app.Run();
 
 sealed record BssClassificationRequest(
