@@ -155,9 +155,6 @@ public partial class Tickets
                 "amount" => desc
                     ? tickets.OrderByDescending(t => t.Amount ?? 0m)
                     : tickets.OrderBy(t => t.Amount ?? 0m),
-                "status" => desc
-                    ? tickets.OrderByDescending(t => t.Status.ToString(), StringComparer.OrdinalIgnoreCase)
-                    : tickets.OrderBy(t => t.Status.ToString(), StringComparer.OrdinalIgnoreCase),
                 "bank" => desc
                     ? tickets.OrderByDescending(t => BankMnemonic(t), StringComparer.OrdinalIgnoreCase)
                     : tickets.OrderBy(t => BankMnemonic(t), StringComparer.OrdinalIgnoreCase),
@@ -498,24 +495,6 @@ public partial class Tickets
         if (!ticket.HasReversal) return reason;
         return reason == "—" ? "Reversal" : reason + " · Reversal";
     }
-
-    private static string StatusLabel(TicketStatus status) => status switch
-    {
-        TicketStatus.Pending => "Pending",
-        TicketStatus.Verified => "Verified",
-        TicketStatus.NeedsReview => "Needs review",
-        TicketStatus.NotFound => "Not found",
-        _ => "Failed"
-    };
-
-    private static string StatusClass(TicketStatus status) => status switch
-    {
-        TicketStatus.Pending => "pending",
-        TicketStatus.Verified => "ok",
-        TicketStatus.NeedsReview => "warn",
-        TicketStatus.NotFound => "missing",
-        _ => "fail"
-    };
 
     private static string LineKey(TicketEvidence evidence) =>
         evidence.SourceEntry + "|" + evidence.LineNumber;

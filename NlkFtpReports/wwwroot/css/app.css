@@ -2894,15 +2894,24 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
-.tk-review-cell { position: relative; }
+.tk-review-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tk-review-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
 
 .tk-merchant-hint {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translate(12px, -50%);
+  flex: none;
+  margin-left: auto;
+  transform: translateX(12px);
   opacity: 0;
-  pointer-events: none;
   padding: 2px 7px;
   border: 1px solid var(--border-accent);
   border-radius: 20px;
@@ -2916,7 +2925,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-table tbody tr:hover .tk-merchant-hint,
 .tk-table tbody tr:focus-within .tk-merchant-hint {
   opacity: 1;
-  transform: translate(0, -50%);
+  transform: translateX(0);
 }
 
 .tk-col-num {
@@ -3667,7 +3676,7 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
 
 @media (prefers-reduced-motion: reduce) {
   .tk-merchant-hint {
-    transform: translate(0, -50%);
+    transform: translateX(0);
     transition: opacity var(--transition-fast);
   }
 

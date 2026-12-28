@@ -85,9 +85,8 @@
                         <th><button type="button" class="@SortClass("txdate")" @onclick="@(() => SortBy("txdate"))">Tx date @(SortIndicator("txdate"))</button></th>
                         <th><button type="button" class="@SortClass("trace")" @onclick="@(() => SortBy("trace"))">Trace @(SortIndicator("trace"))</button></th>
                         <th><button type="button" class="@SortClass("amount")" @onclick="@(() => SortBy("amount"))">Amount @(SortIndicator("amount"))</button></th>
-                        <th><button type="button" class="@SortClass("status")" @onclick="@(() => SortBy("status"))">Status @(SortIndicator("status"))</button></th>
                         <th><button type="button" class="@SortClass("bank")" @onclick="@(() => SortBy("bank"))">Bank @(SortIndicator("bank"))</button></th>
-                        <th><button type="button" class="@SortClass("review")" @onclick="@(() => SortBy("review"))">Review @(SortIndicator("review"))</button></th>
+                        <th><button type="button" class="@SortClass("review")" @onclick="@(() => SortBy("review"))">Remarks @(SortIndicator("review"))</button></th>
                         <th aria-label="Row actions"></th>
                     </tr>
                 </thead>
@@ -104,7 +103,7 @@
                             currentDay = day;
                             var collapsed = IsDayCollapsed(day);
                             <tr class="tk-day-divider @(collapsed ? "collapsed" : "")">
-                                <td colspan="12">
+                                <td colspan="11">
                                     <button type="button" class="tk-day-toggle"
                                             aria-expanded="@(collapsed ? "false" : "true")"
                                             @onclick="() => ToggleDay(day)">
@@ -126,10 +125,11 @@
                             <td>@t.TransactionDate.ToString("MM/dd/yyyy")</td>
                             <td class="tk-mono">@t.TraceEntered</td>
                             <td class="tk-mono">@(displayAmount.HasValue ? "₱" + FormattedAmount(displayAmount.Value) : "—")</td>
-                            <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
                             <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
                             <td class="tk-review-cell">
-                                @ReviewMarkup(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }
+                                <span class="tk-review-badges">
+                                    @ReviewMarkup(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }
+                                </span>
                                 @{
                                     var merchantWord = MerchantFirstWord(t.MerchantName);
                                 }
@@ -161,7 +161,7 @@
                         @if (_selected?.Id == t.Id)
                         {
                             <tr class="tk-detail-row">
-                                <td colspan="12">
+                                <td colspan="11">
                                     <div class="tk-detail-content" role="region" aria-label="@("Ticket #" + _selectedNumber + " details")">
         <div class="tk-evidence-summary">
             <div class="tk-evidence-title-row">
