@@ -67,4 +67,47 @@ public class TicketScreenshotTests
             DeleteTempDb(path);
         }
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("../evil.png", false)]
+    [InlineData(@"sub\evil.png", false)]
+    [InlineData("shot.jpg", false)]
+    [InlineData("DCCCO_PAYABLE_01_12282026.png", true)]
+    public void IsSafeFileName_RejectsUnsafeNames(string? name, bool expected)
+        => Assert.Equal(expected, BssScreenshotStore.IsSafeFileName(name));
+
+    [Fact]
+    public void IsPng_RejectsNonPngBytes()
+    {
+        Assert.False(BssScreenshotStore.IsPng(new byte[] { 1, 2, 3, 4 }));
+        Assert.True(BssScreenshotStore.IsPng(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }));
+    }
+
+    [Fact]
+    public async Task SaveAsync_OverwritesPreviousScreenshotForSameTicket()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "nlk-shots-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 };
+            var second = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 2 };
+            var stored = await BssScreenshotStore.SaveAsync(dir, 42, "DCCCO_PAYABLE_01_12282026.png", first);
+            Assert.Equal("42.png", stored);
+            stored = await BssScreenshotStore.SaveAsync(dir, 42, "DCCCO_REVERSAL_02_12282026.png", second);
+            Assert.Equal("42.png", stored);
+            Assert.Equal(second, await File.ReadAllBytesAsync(BssScreenshotStore.ResolvePath(dir, stored)!));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void ResolvePath_RejectsTraversalName()
+    {
+        Assert.Null(BssScreenshotStore.ResolvePath("C:\\data", "../evil.png"));
+    }
 }

@@ -175,6 +175,44 @@ app.MapPost("/api/bss-compare/show-not-found", async (HttpRequest request, BssCo
     return Results.Json(new { ok = true, showNotFound = show });
 });
 
+app.MapPost("/api/bss-compare/screenshot", async (HttpRequest request, TicketService tickets, TicketDb db) =>
+{
+    long.TryParse(request.Query["ticketId"], out var id);
+    var name = request.Query["name"].ToString();
+    if (id <= 0 || !BssScreenshotStore.IsSafeFileName(name))
+        return Results.BadRequest(new { ok = false, message = "Invalid ticket or filename." });
+    if (await db.GetAsync(id) == null)
+        return Results.NotFound(new { ok = false, message = "Ticket not found." });
+
+    using var ms = new MemoryStream();
+    var buffer = new byte[81920];
+    int read;
+    while ((read = await request.Body.ReadAsync(buffer)) > 0)
+    {
+        if (ms.Length + read > BssScreenshotStore.MaxBytes)
+            return Results.BadRequest(new { ok = false, message = "Screenshot too large." });
+        ms.Write(buffer, 0, read);
+    }
+    var bytes = ms.ToArray();
+    if (!BssScreenshotStore.IsPng(bytes))
+        return Results.BadRequest(new { ok = false, message = "Not a PNG image." });
+
+    var dir = Path.Combine(AppContext.BaseDirectory, "Data", "screenshots");
+    var stored = await BssScreenshotStore.SaveAsync(dir, id, name, bytes);
+    await tickets.SetBssScreenshotAsync(id, stored);
+    return Results.Json(new { ok = true, file = stored });
+});
+
+app.MapGet("/api/tickets/{id:long}/screenshot", async (long id, HttpContext ctx, TicketDb db) =>
+{
+    var ticket = await db.GetAsync(id);
+    var dir = Path.Combine(AppContext.BaseDirectory, "Data", "screenshots");
+    var path = ticket == null ? null : BssScreenshotStore.ResolvePath(dir, ticket.BssScreenshot);
+    if (path == null) return Results.NotFound();
+    ctx.Response.Headers.CacheControl = "no-store";
+    return Results.File(path, "image/png");
+});
+
 app.Run();
 
 sealed record BssClassificationRequest(
