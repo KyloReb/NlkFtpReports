@@ -3047,6 +3047,28 @@ span.ln.evidence-hit {
   color: var(--text-muted);
 }
 
+/* ── Tickets: BSS screenshot ───────────────────────────────────────── */
+.tk-screenshot-section {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.tk-screenshot-section .tk-detail-section-title { margin: 0; }
+
+.tk-screenshot-thumb {
+  display: block;
+  max-width: 320px;
+  max-height: 180px;
+  border: 1px solid var(--border-subtle);
+}
+
+.tk-screenshot-link {
+  align-self: flex-end;
+  font-size: 0.65rem;
+  color: var(--accent-ink);
+}
+
 .tk-detail-hint {
   margin-left: 8px;
   font-size: 0.6rem;

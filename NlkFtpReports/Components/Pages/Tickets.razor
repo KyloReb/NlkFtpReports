@@ -280,6 +280,18 @@
                         <div class="tk-detail-empty">@(!string.IsNullOrWhiteSpace(_selected.FailureReason) ? _selected.FailureReason : "No matched transaction line was found.")</div>
                     }
                 </section>
+                @if (_selected.BssProcessed && !string.IsNullOrWhiteSpace(_selected.BssScreenshot))
+                {
+                    var screenshotUrl = "/api/tickets/" + _selected.Id + "/screenshot";
+                    <section class="tk-detail-section tk-screenshot-section">
+                        <h2 class="tk-detail-section-title">BSS screenshot</h2>
+                        <a href="@screenshotUrl" target="_blank" rel="noopener">
+                            <img class="tk-screenshot-thumb" src="@screenshotUrl"
+                                 alt="@("BSS screenshot for Ticket #" + _selectedNumber)" />
+                        </a>
+                        <a class="tk-screenshot-link" href="@screenshotUrl" target="_blank" rel="noopener">Open full size</a>
+                    </section>
+                }
             </div>
         </div>
 
