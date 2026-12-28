@@ -98,6 +98,29 @@ public class TicketService
         return ok;
     }
 
+    /// <summary>PNG captures available in POSDWD for attaching to earlier tickets.</summary>
+    public List<BssScreenshotStore.PosdwdFile> ListPosdwdScreenshots() =>
+        BssScreenshotStore.ListPosdwdFiles(BssScreenshotStore.PosdwdDir);
+
+    /// <summary>Attaches a POSDWD PNG to a ticket; null means the file was missing or invalid.</summary>
+    public async Task<string?> AttachPosdwdScreenshotAsync(long id, string name)
+    {
+        if (await _db.GetAsync(id) == null) return null;
+        try
+        {
+            var dir = Path.Combine(AppContext.BaseDirectory, "Data", "screenshots");
+            var stored = await BssScreenshotStore.AttachFromPosdwdAsync(
+                BssScreenshotStore.PosdwdDir, name, dir, id);
+            await _db.SetBssScreenshotAsync(id, stored);
+            RaiseChanged();
+            return stored;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Validates and records the operator's BSS classification for a ticket.
     /// For NotFound tickets, overlay-supplied lookup fields and the BSS amount

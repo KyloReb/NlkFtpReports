@@ -180,8 +180,9 @@
                         var bssSupplied = BssSuppliedItems(_selected);
                         var traceDiff = BssTraceDiff(_selected, _evidences);
                         var hasScreenshot = _selected.BssProcessed && !string.IsNullOrWhiteSpace(_selected.BssScreenshot);
+                        var canAttachScreenshot = _selected.BssProcessed && !hasScreenshot;
                     }
-                    @if (bssSupplied.Count > 0 || hasScreenshot)
+                    @if (bssSupplied.Count > 0 || hasScreenshot || canAttachScreenshot)
                     {
                         <div class="tk-bss-source" title="Values supplied or confirmed by the BSS Dispute Inquiry overlay, not the internal report">
                             <strong>BSS overlay supplied</strong>
@@ -198,6 +199,11 @@
                             {
                                 <button type="button" class="tk-bss-source-chip tk-bss-shot-btn"
                                         @onclick="OpenScreenshotDialog">View screenshot</button>
+                            }
+                            @if (canAttachScreenshot)
+                            {
+                                <button type="button" class="tk-bss-source-chip tk-bss-shot-btn"
+                                        @onclick="OpenAttachDialog">Attach screenshot</button>
                             }
                         </div>
                     }
@@ -619,5 +625,40 @@
         <div class="tk-screenshot-dialog-foot">
             <a class="tk-screenshot-link" href="@shotUrl" target="_blank" rel="noopener">Open full size</a>
         </div>
+    </div>
+}
+
+@if (_attachTicket != null)
+{
+    <div class="tk-backdrop" @onclick="CloseAttachDialog"></div>
+    <div class="tk-dialog tk-attach-dialog" role="dialog" aria-modal="true"
+         aria-label="@("Attach screenshot — Ticket #" + _attachTicket.DailyNumber)"
+         tabindex="-1" @onkeydown="OnAttachKeyDown">
+        <div class="tk-head">
+            <h2>@("Attach screenshot — Ticket #" + _attachTicket.DailyNumber)</h2>
+            <button class="tk-close" @onclick="CloseAttachDialog" disabled="@_attachBusy"
+                    title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        @if (_attachError != null)
+        {
+            <div class="tk-error">@_attachError</div>
+        }
+        @if (_attachFiles.Count == 0)
+        {
+            <div class="tk-detail-empty">No PNG files found in POSDWD.</div>
+        }
+        else
+        {
+            <div class="tk-attach-list">
+                @foreach (var file in _attachFiles)
+                {
+                    <button type="button" class="tk-attach-item" disabled="@_attachBusy"
+                            @onclick="() => AttachAsync(file.Name)">
+                        <span class="tk-attach-name">@file.Name</span>
+                        <span class="tk-attach-meta">@file.ModifiedLocal.ToString("MM/dd/yyyy HH:mm") · @(file.Size / 1024) KB</span>
+                    </button>
+                }
+            </div>
+        }
     </div>
 }

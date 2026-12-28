@@ -4,6 +4,8 @@ namespace NlkFtpReports.Services;
 public static class BssScreenshotStore
 {
     public const int MaxBytes = 10 * 1024 * 1024;
+    public const string PosdwdDir = @"C:\Users\Administrator\Desktop\POSDWD";
+    public sealed record PosdwdFile(string Name, long Size, DateTime ModifiedLocal);
     private static readonly byte[] PngHeader = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
     /// <summary>Name is only validated, never used to build the stored path.</summary>
@@ -45,5 +47,26 @@ public static class BssScreenshotStore
         Directory.CreateDirectory(dir);
         await File.WriteAllBytesAsync(path, bytes);
         return stored;
+    }
+
+    /// <summary>PNGs in POSDWD, newest first, for attaching to earlier tickets.</summary>
+    public static List<PosdwdFile> ListPosdwdFiles(string dir)
+    {
+        if (!Directory.Exists(dir)) return new List<PosdwdFile>();
+        return Directory.EnumerateFiles(dir, "*.png")
+            .Select(path => new FileInfo(path))
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(f => new PosdwdFile(f.Name, f.Length, f.LastWriteTimeUtc.ToLocalTime()))
+            .ToList();
+    }
+
+    /// <summary>Copies a POSDWD PNG into the ticket's stored screenshot slot.</summary>
+    public static async Task<string> AttachFromPosdwdAsync(
+        string dir, string name, string destDir, long ticketId)
+    {
+        var path = SafePath(dir, name) ?? throw new ArgumentException("Invalid screenshot name.");
+        var bytes = await File.ReadAllBytesAsync(path);
+        return await SaveAsync(destDir, ticketId, name, bytes);
     }
 }

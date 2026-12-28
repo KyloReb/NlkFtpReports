@@ -52,6 +52,10 @@ public partial class Tickets
     private bool _detailMenuOpen;
     private TicketRecord? _deletingTicket;
     private TicketRecord? _screenshotTicket;
+    private TicketRecord? _attachTicket;
+    private List<BssScreenshotStore.PosdwdFile> _attachFiles = new();
+    private bool _attachBusy;
+    private string? _attachError;
     private Dictionary<long, decimal?> _displayAmounts = new();
 
     private decimal? EffectiveAmountForSelected =>
@@ -716,6 +720,56 @@ public partial class Tickets
     private void OnScreenshotKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") CloseScreenshotDialog();
+    }
+
+    private void OpenAttachDialog()
+    {
+        if (_selected == null || !_selected.BssProcessed ||
+            !string.IsNullOrWhiteSpace(_selected.BssScreenshot)) return;
+        _attachTicket = _selected;
+        _attachError = null;
+        _attachFiles = TicketSvc.ListPosdwdScreenshots();
+        StateHasChanged();
+    }
+
+    private void CloseAttachDialog()
+    {
+        if (_attachBusy) return;
+        _attachTicket = null;
+        _attachError = null;
+        StateHasChanged();
+    }
+
+    private void OnAttachKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") CloseAttachDialog();
+    }
+
+    private async Task AttachAsync(string name)
+    {
+        if (_attachTicket == null || _attachBusy) return;
+        _attachBusy = true;
+        _attachError = null;
+        try
+        {
+            var stored = await TicketSvc.AttachPosdwdScreenshotAsync(_attachTicket.Id, name);
+            if (stored == null)
+            {
+                _attachError = "Could not attach that screenshot.";
+                return;
+            }
+            if (_selected?.Id == _attachTicket.Id)
+            {
+                _selected.BssScreenshot = stored;
+                await LoadAsync();
+            }
+            _attachTicket = null;
+            OpenScreenshotDialog();
+        }
+        finally
+        {
+            _attachBusy = false;
+        }
     }
 
     private void OpenDeleteDialog(TicketRecord ticket)

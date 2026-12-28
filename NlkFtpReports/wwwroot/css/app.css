@@ -3075,6 +3075,38 @@ span.ln.evidence-hit {
   color: var(--accent-ink);
 }
 
+.tk-attach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.tk-attach-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tk-attach-item:hover:not(:disabled) {
+  border-color: var(--border-accent);
+  background: var(--accent-glow);
+}
+
+.tk-attach-item:disabled { opacity: 0.5; cursor: default; }
+.tk-attach-name { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.72rem; }
+.tk-attach-meta { flex: none; font-size: 0.62rem; color: var(--text-muted); }
+
 .tk-detail-hint {
   margin-left: 8px;
   font-size: 0.6rem;
