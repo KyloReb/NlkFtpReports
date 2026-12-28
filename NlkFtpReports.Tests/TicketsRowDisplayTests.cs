@@ -122,7 +122,7 @@ public class TicketsRowDisplayTests
     }
 
     [Fact]
-    public void BssSuppliedSummary_ListsOverlaySuppliedValues()
+    public void BssSuppliedItems_ListsOverlaySuppliedValues()
     {
         var ticket = new TicketRecord
         {
@@ -132,12 +132,13 @@ public class TicketsRowDisplayTests
             Status = TicketStatus.NeedsReview
         };
 
-        Assert.Equal("REVERSAL · amount · trace", Tickets.BssSuppliedSummary(ticket));
-        Assert.Null(Tickets.BssSuppliedSummary(new TicketRecord()));
+        Assert.Equal(new[] { "REVERSAL", "Amount 11,325.00", "Trace 021193" },
+            Tickets.BssSuppliedItems(ticket));
+        Assert.Empty(Tickets.BssSuppliedItems(new TicketRecord()));
     }
 
     [Fact]
-    public void BssSuppliedSummary_IncludesLookupFieldsForNotFound()
+    public void BssSuppliedItems_IncludesLookupFieldsForNotFound()
     {
         var ticket = new TicketRecord
         {
@@ -147,7 +148,25 @@ public class TicketsRowDisplayTests
             AccountEntered = "4983498596011"
         };
 
-        Assert.Equal("card · account", Tickets.BssSuppliedSummary(ticket));
+        Assert.Equal(new[] { "Card 5049460507029245", "Account 4983498596011" },
+            Tickets.BssSuppliedItems(ticket));
+    }
+
+    [Fact]
+    public void BssTraceDiff_ShowsInternalToBssTraceWhenTheyDiffer()
+    {
+        var ticket = new TicketRecord { BssTrace = "021193" };
+        var evidences = new[]
+        {
+            new TicketEvidence
+            {
+                IsPrimary = true,
+                MatchedLine = "12/23/2026 22:15:07 495095 021192 021192 BAL 4983498596011 5049460507029245 0.00 0.00"
+            }
+        };
+
+        Assert.Equal("Internal 021192 → BSS 021193", Tickets.BssTraceDiff(ticket, evidences));
+        Assert.Null(Tickets.BssTraceDiff(new TicketRecord { BssTrace = "021192" }, evidences));
     }
 
     [Fact]

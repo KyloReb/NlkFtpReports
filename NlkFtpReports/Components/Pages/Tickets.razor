@@ -195,28 +195,50 @@
                         }
                     </span>
                     @{
-                        var bssSupplied = BssSuppliedSummary(_selected);
+                        var bssSupplied = BssSuppliedItems(_selected);
+                        var traceDiff = BssTraceDiff(_selected, _evidences);
                     }
-                    @if (bssSupplied != null)
+                    @if (bssSupplied.Count > 0)
                     {
-                        <div class="tk-bss-source" title="Values supplied or confirmed by the BSS Dispute Inquiry overlay">From BSS overlay: @bssSupplied</div>
+                        <div class="tk-bss-source" title="Values supplied or confirmed by the BSS Dispute Inquiry overlay, not the internal report">
+                            <strong>BSS overlay supplied</strong>
+                            @foreach (var item in bssSupplied)
+                            {
+                                <span class="tk-bss-source-chip">@item</span>
+                            }
+                            @if (traceDiff != null)
+                            {
+                                <span class="tk-bss-source-diff">@traceDiff</span>
+                            }
+                            <span class="tk-bss-source-hint">from BSS, not the internal report</span>
+                        </div>
                     }
                 </div>
                 <div class="tk-evidence-title-actions">
-                    <button type="button" class="tk-btn ghost" @onclick="() => _showContext = !_showContext">
-                        @(_showContext ? "Hide context" : "Show context")
-                    </button>
-                    <button type="button" class="tk-btn ghost" @onclick="ReprocessAsync" disabled="@_busy">Reprocess</button>
                     <button type="button" class="tk-btn ghost" @onclick="ToggleProcessedAsync">
-                        @(_selected.BssProcessed ? "Processed ✓" : "Mark processed")
+                        @(_selected.BssProcessed ? "Reopen in overlay" : "Mark processed")
                     </button>
-                    <button type="button" class="tk-btn ghost" @onclick="ShowOverlayAsync">Show overlay</button>
+                    <button type="button" class="tk-btn cta" @onclick="ShowOverlayAsync">Show overlay</button>
+                    <div class="tk-row-menu">
+                        <button type="button" class="tk-btn ghost tk-menu-btn" title="More actions"
+                                aria-label="More ticket actions" aria-haspopup="menu" aria-expanded="@_detailMenuOpen"
+                                @onclick="() => _detailMenuOpen = !_detailMenuOpen">&#x22EE;</button>
+                        @if (_detailMenuOpen)
+                        {
+                            <div class="tk-row-menu-pop tk-detail-menu-pop" role="menu" @onclick="() => _detailMenuOpen = false">
+                                <button type="button" role="menuitem" @onclick="() => _showContext = !_showContext">
+                                    @(_showContext ? "Hide context" : "Show context")
+                                </button>
+                                <button type="button" role="menuitem" @onclick="ReprocessAsync" disabled="@_busy">Reprocess</button>
+                            </div>
+                        }
+                    </div>
+                    @if (_overlayMessage != null)
+                    {
+                        <div class="tk-overlay-msg">@_overlayMessage</div>
+                    }
                 </div>
             </div>
-            @if (_overlayMessage != null)
-            {
-                <div class="tk-overlay-msg">@_overlayMessage</div>
-            }
             <div class="tk-detail-sections">
                 <section class="tk-detail-section tk-detail-overview">
                     <div class="tk-detail-tiles">

@@ -2593,6 +2593,14 @@ mark.fmc-line.fmc-active mark.fmc-match {
   color: var(--bg-primary);
 }
 
+.tk-btn.cta {
+  background: var(--accent-glow);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.tk-btn.cta:hover { background: var(--accent-highlight); }
+
 .tk-btn.primary:hover { filter: brightness(1.08); }
 
 .tk-btn.ghost { background: none; }
@@ -2971,22 +2979,47 @@ span.ln.evidence-hit {
 .tk-evidence-title-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
   flex-wrap: wrap;
 }
 
 .tk-overlay-msg {
-  margin-top: 6px;
+  flex-basis: 100%;
+  text-align: right;
+  margin-top: 2px;
   font-size: 0.62rem;
   color: var(--text-muted);
 }
 
 .tk-bss-source {
-  margin-top: 3px;
-  font-size: 0.62rem;
-  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-glow);
+  font-size: 0.68rem;
+  color: var(--accent-ink);
 }
+
+.tk-bss-source-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--border-accent);
+  border-radius: 20px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.tk-bss-source-diff { color: var(--accent-ink); font-weight: 700; }
+.tk-bss-source-hint { color: var(--text-muted); }
+
+.tk-detail-menu-pop { flex-direction: column; min-width: 140px; }
 
 .tk-detail-sections {
   display: flex;

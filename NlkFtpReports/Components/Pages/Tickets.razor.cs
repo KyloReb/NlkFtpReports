@@ -48,6 +48,7 @@ public partial class Tickets
     private string? _editError;
     private bool _editBusy;
     private long? _openMenuTicketId;
+    private bool _detailMenuOpen;
     private TicketRecord? _deletingTicket;
     private string? _overlayMessage;
     private Dictionary<long, decimal?> _displayAmounts = new();
@@ -428,21 +429,32 @@ public partial class Tickets
     public static bool IsReversal(TicketRecord ticket) =>
         ticket.HasReversal || string.Equals(ticket.Remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase);
 
-    public static string? BssSuppliedSummary(TicketRecord? ticket)
+    public static List<string> BssSuppliedItems(TicketRecord? ticket)
     {
-        if (ticket == null) return null;
         var items = new List<string>();
+        if (ticket == null) return items;
         if (string.Equals(ticket.Remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase))
             items.Add("REVERSAL");
-        if (ticket.BssAmount.HasValue) items.Add("amount");
-        if (!string.IsNullOrWhiteSpace(ticket.BssTrace)) items.Add("trace");
-        if (ticket.Status == TicketStatus.NotFound &&
-            (!string.IsNullOrWhiteSpace(ticket.CardEntered) || !string.IsNullOrWhiteSpace(ticket.AccountEntered)))
+        if (ticket.BssAmount.HasValue)
+            items.Add("Amount " + ticket.BssAmount.Value.ToString("#,##0.00", System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(ticket.BssTrace)) items.Add("Trace " + ticket.BssTrace.Trim());
+        if (ticket.Status == TicketStatus.NotFound)
         {
-            if (!string.IsNullOrWhiteSpace(ticket.CardEntered)) items.Add("card");
-            if (!string.IsNullOrWhiteSpace(ticket.AccountEntered)) items.Add("account");
+            if (!string.IsNullOrWhiteSpace(ticket.CardEntered)) items.Add("Card " + ticket.CardEntered.Trim());
+            if (!string.IsNullOrWhiteSpace(ticket.AccountEntered)) items.Add("Account " + ticket.AccountEntered.Trim());
         }
-        return items.Count == 0 ? null : string.Join(" · ", items);
+        return items;
+    }
+
+    public static string? BssTraceDiff(TicketRecord? ticket, IEnumerable<TicketEvidence> evidences)
+    {
+        var bssTrace = ticket?.BssTrace?.Trim();
+        if (string.IsNullOrWhiteSpace(bssTrace)) return null;
+        var row = ParseRow(TicketEvidencePresenter.PrimaryLine(evidences) ?? ticket?.MatchedLine);
+        if (row == null || string.IsNullOrWhiteSpace(row.Trace)) return null;
+        if (IdentifierNormalizer.Normalize(row.Trace).Digits == IdentifierNormalizer.Normalize(bssTrace).Digits)
+            return null;
+        return $"Internal {row.Trace} → BSS {bssTrace}";
     }
 
     public static MarkupString ReviewMarkup(TicketRecord ticket)
