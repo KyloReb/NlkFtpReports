@@ -2198,9 +2198,9 @@ mark.fmc-line.fmc-active mark.fmc-match {
   right: 0;
   z-index: 20;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 2px;
-  min-width: 92px;
+  min-width: max-content;
   padding: 4px;
   border: 1px solid var(--border-medium);
   border-radius: var(--radius-sm);
@@ -2217,6 +2217,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border-radius: 4px;
   font: inherit;
   font-size: 0.68rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2930,6 +2931,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-badge.ok { color: var(--success); background: var(--success-bg); }
 .tk-badge.processed { color: var(--success); background: var(--success-bg); border-color: var(--border-subtle); }
 .tk-badge.warn { color: var(--warning); background: var(--warning-bg); }
+.tk-badge.reversal { color: var(--error); background: var(--error-bg); border-color: var(--error); }
 .tk-badge.missing,
 .tk-badge.fail { color: var(--error); background: var(--error-bg); }
 
@@ -3030,6 +3032,8 @@ span.ln.evidence-hit {
 
 .tk-key {
   display: inline-block;
+  width: fit-content;
+  white-space: nowrap;
   padding: 1px 5px;
   border-radius: 4px;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;

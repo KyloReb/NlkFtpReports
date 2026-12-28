@@ -112,11 +112,11 @@
                 <tbody>
                     @{
                         DateTime? currentDay = null;
-                        var showDays = _sortColumn == "txdate";
+                        var showDays = _sortColumn is "txdate" or "submitted";
                     }
                     @foreach (var t in PagedTickets)
                     {
-                        var day = t.TransactionDate.Date;
+                        var day = PartitionDay(t, _sortColumn);
                         if (showDays && (currentDay == null || currentDay.Value != day))
                         {
                             currentDay = day;
@@ -146,7 +146,7 @@
                             <td class="tk-mono">@(displayAmount.HasValue ? "₱" + FormattedAmount(displayAmount.Value) : "—")</td>
                             <td><span class="tk-badge @StatusClass(t.Status)">@StatusLabel(t.Status)</span></td>
                             <td><span class="tk-badge bank" title="@BankTooltip(t)">@BankMnemonic(t)</span></td>
-                            <td>@ReviewDisplay(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }</td>
+                            <td>@ReviewMarkup(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }</td>
                             <td>
                                 <div class="tk-row-menu">
                                     <button type="button" class="tk-mini tk-menu-btn"
@@ -311,8 +311,8 @@
                                             title="Click to show the raw line">
                                             <td class="tk-chevron">@(expanded ? "▾" : "▸")</td>
                                             <td>@p.Row.Date.ToString("M/d/yyyy") @p.Row.Time <span class="tk-ev-line">(@p.Evidence.LineNumber)</span></td>
-                                            <td>@HighlightedLine(p.Row.Seq, p.Evidence)</td>
-                                            <td>@HighlightedLine(p.Row.Trace, p.Evidence)</td>
+                                            <td>@HighlightedCell(p.Row.Seq)</td>
+                                            <td>@HighlightedCell(p.Row.Trace)</td>
                                             <td>@p.Row.Atm</td>
                                             <td>
                                                 @p.Row.Code
@@ -321,8 +321,8 @@
                                                     <span class="tk-reversal">Reversal</span>
                                                 }
                                             </td>
-                                            <td>@HighlightedLine(p.Row.Account, p.Evidence)</td>
-                                            <td>@HighlightedLine(p.Row.Card, p.Evidence)</td>
+                                            <td>@HighlightedCell(p.Row.Account)</td>
+                                            <td>@HighlightedCell(p.Row.Card)</td>
                                             <td>@p.Row.Amount</td>
                                             <td>@p.Row.Fee</td>
                                         </tr>

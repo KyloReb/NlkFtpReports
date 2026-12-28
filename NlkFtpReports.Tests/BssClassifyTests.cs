@@ -122,7 +122,7 @@ public class BssClassifyTests
             var loaded = (await db.GetAsync(id))!;
             Assert.Equal("4162960188571872", loaded.CardEntered);
             Assert.Equal(new DateTime(2026, 12, 16), loaded.TransactionDate);
-            Assert.Null(loaded.Amount);
+            Assert.Equal(9210m, loaded.Amount);
         }
         finally { Cleanup(db); }
     }
@@ -218,6 +218,62 @@ public class BssClassifyTests
             Assert.True(loaded.SheetDirty);
             Assert.True(state.Current?.HasReversal);
             Assert.Equal("074469", state.Current?.Trace);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task VerifiedBssTraceAndAmountOverrideInternalReportValues()
+    {
+        var (db, svc, state) = Create();
+        try
+        {
+            var ticket = NewNotFound(sheetSent: true);
+            ticket.Status = TicketStatus.Verified;
+            ticket.TraceEntered = "111111";
+            ticket.TraceNormalized = "111111";
+            ticket.Amount = 5000m;
+            var id = await db.InsertAsync(ticket);
+
+            var result = await svc.ClassifyBssAsync(id, "Reversal", 11325m, "021193", null);
+
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal("021193", loaded.TraceEntered);
+            Assert.Equal("021193", loaded.TraceNormalized);
+            Assert.Equal("021193", loaded.BssTrace);
+            Assert.Equal(11325m, loaded.Amount);
+            Assert.Equal(11325m, loaded.BssAmount);
+            Assert.True(loaded.SheetDirty);
+            Assert.Equal("021193", state.Current?.Trace);
+        }
+        finally { Cleanup(db); }
+    }
+
+    [Fact]
+    public async Task BlankBssFieldsLeaveInternalAndSavedBssValuesUntouched()
+    {
+        var (db, svc, _) = Create();
+        try
+        {
+            var ticket = NewNotFound(sheetSent: true);
+            ticket.Status = TicketStatus.Verified;
+            ticket.TraceEntered = "111111";
+            ticket.TraceNormalized = "111111";
+            ticket.Amount = 5000m;
+            ticket.BssTrace = "021193";
+            ticket.BssAmount = 11325m;
+            var id = await db.InsertAsync(ticket);
+
+            var result = await svc.ClassifyBssAsync(id, "Reversal", null, "", null);
+
+            Assert.True(result.Ok);
+            var loaded = (await db.GetAsync(id))!;
+            Assert.Equal("111111", loaded.TraceEntered);
+            Assert.Equal("111111", loaded.TraceNormalized);
+            Assert.Equal(5000m, loaded.Amount);
+            Assert.Equal("021193", loaded.BssTrace);
+            Assert.Equal(11325m, loaded.BssAmount);
         }
         finally { Cleanup(db); }
     }

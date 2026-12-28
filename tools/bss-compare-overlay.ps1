@@ -47,9 +47,11 @@ using System.Runtime.InteropServices;
 public static class BssConsoleHider {
     [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 }
 '@
 }
+[void][BssConsoleHider]::SetProcessDPIAware()
 [void][BssConsoleHider]::ShowWindow([BssConsoleHider]::GetConsoleWindow(), 0)
 
 if (-not ('BssCompareOverlay.Runner' -as [type])) {
@@ -71,6 +73,25 @@ namespace BssCompareOverlay
 {
     public static class Runner
     {
+        [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
+        // Cap at 1.25x: readable and unclipped at 150% DPI without dominating the screen.
+        public static readonly float DpiScale = GetDpiForSystem() / 96f;
+        public static readonly float UiScale = Math.Min(1.25f, DpiScale);
+
+        public static void ScaleUi(Control form, int width, int height)
+        {
+            if (UiScale <= 1f) return;
+            // GDI already scales point sizes by DPI; only apply the extra UI scale in points.
+            float fontFactor = UiScale / DpiScale;
+            foreach (Control c in form.Controls)
+            {
+                c.Location = new Point((int)(c.Left * UiScale), (int)(c.Top * UiScale));
+                c.Size = new Size((int)(c.Width * UiScale), (int)(c.Height * UiScale));
+                c.Font = new Font(c.Font.FontFamily, c.Font.Size * fontFactor, c.Font.Style);
+            }
+            form.ClientSize = new Size((int)(width * UiScale), (int)(height * UiScale));
+        }
+
         public static void Run(string url, int agentPort)
         {
             Application.EnableVisualStyles();
@@ -198,6 +219,7 @@ namespace BssCompareOverlay
         public ClientPrompt()
         {
             Text = "Subscriber / client name";
+            AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MinimizeBox = false;
@@ -223,6 +245,7 @@ namespace BssCompareOverlay
             AcceptButton = ok;
             CancelButton = cancel;
             Controls.Add(lab); Controls.Add(_box); Controls.Add(ok); Controls.Add(cancel);
+            Runner.ScaleUi(this, 340, 108);
         }
     }
 
@@ -269,7 +292,9 @@ namespace BssCompareOverlay
             _url = url;
             _baseUrl = url.Split('?')[0];
             Text = "BSS Compare";
+            AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
+            MinimizeBox = true;
             TopMost = true;
             ShowInTaskbar = true;
             StartPosition = FormStartPosition.Manual;
@@ -416,6 +441,16 @@ namespace BssCompareOverlay
             };
             Controls.Add(hint);
 
+            var scaled = false;
+            Shown += (s, e) =>
+            {
+                if (scaled) return;
+                scaled = true;
+                Runner.ScaleUi(this, 370, 396);
+                Location = new Point(Math.Max(area.Left, area.Right - (int)(390 * Runner.UiScale)),
+                                     area.Top + (int)(36 * Runner.UiScale));
+            };
+
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Hide(); };
 
             FormClosed += (s, e) =>
@@ -551,6 +586,12 @@ namespace BssCompareOverlay
                 }
                 if (meta.Length >= 10) _reversal = meta[9] == "1";
                 if (string.Equals(_remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase)) _reversal = true;
+                if (_reversal && string.IsNullOrWhiteSpace(_remarks))
+                {
+                    _remarks = "REVERSAL";
+                    _status.Text = "Remarks: REVERSAL";
+                }
+                _status.ForeColor = _reversal ? Error : Gold;
                 int pos = 0, total = 0;
                 if (meta.Length >= 6)
                 {
@@ -594,6 +635,7 @@ namespace BssCompareOverlay
                     }
                 }
             }
+            if (_reversal) _head.Text += "  · REVERSAL";
             _conn.Text = "Connected - live";
             _conn.ForeColor = Success;
         }
@@ -820,6 +862,7 @@ namespace BssCompareOverlay
                 {
                     if (bitmap != null) bitmap.Dispose();
                     SetStatus("Screenshot cancelled.");
+                    _capturing = false;
                     return;
                 }
 

@@ -565,7 +565,16 @@ public class TicketDb : IDisposable
         lock (_sync)
         {
             using var cmd = _connection.CreateCommand();
-            var sql = "UPDATE Tickets SET Remarks=@Remarks, BssAmount=@BssAmount, BssTrace=@BssTrace, " +
+            var bssAmountText = bssAmount?.ToString(CultureInfo.InvariantCulture);
+            var bssAmountAbs = bssAmount.HasValue
+                ? Math.Abs(bssAmount.Value).ToString(CultureInfo.InvariantCulture) : null;
+            var bssTraceText = string.IsNullOrWhiteSpace(bssTrace) ? null : bssTrace.Trim();
+            var bssTraceDigits = bssTraceText == null ? null : IdentifierNormalizer.DigitsOnly(bssTraceText);
+            var sql = "UPDATE Tickets SET Remarks=@Remarks, " +
+                      "BssAmount=COALESCE(@BssAmount,BssAmount), BssTrace=COALESCE(@BssTrace,BssTrace), " +
+                      "Amount=COALESCE(@BssAmountAbs,Amount), " +
+                      "TraceEntered=COALESCE(@BssTrace,TraceEntered), " +
+                      "TraceNormalized=COALESCE(@BssTraceDigits,TraceNormalized), " +
                       "HasReversal=@HasReversal, " +
                       "SheetDirty=CASE WHEN SheetSent=1 THEN 1 ELSE SheetDirty END";
             if (fields != null)
@@ -580,8 +589,10 @@ public class TicketDb : IDisposable
             cmd.CommandText = sql;
             Add(cmd, "@Id", id);
             Add(cmd, "@Remarks", remarks);
-            Add(cmd, "@BssAmount", bssAmount?.ToString(CultureInfo.InvariantCulture));
-            Add(cmd, "@BssTrace", bssTrace);
+            Add(cmd, "@BssAmount", bssAmountText);
+            Add(cmd, "@BssAmountAbs", bssAmountAbs);
+            Add(cmd, "@BssTrace", bssTraceText);
+            Add(cmd, "@BssTraceDigits", bssTraceDigits);
             Add(cmd, "@HasReversal", hasReversal ? 1 : 0);
             if (fields != null)
             {

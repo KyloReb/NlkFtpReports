@@ -1,0 +1,98 @@
+using NlkFtpReports.Components.Pages;
+using NlkFtpReports.Models;
+using Xunit;
+
+namespace NlkFtpReports.Tests;
+
+public class TicketsRowDisplayTests
+{
+    [Fact]
+    public void ReviewMarkup_ShowsAccountConflictAndReversalChipsWhenUnprocessed()
+    {
+        var ticket = new TicketRecord
+        {
+            ReviewReason = "AccountConflict",
+            HasReversal = true,
+            BssProcessed = false
+        };
+
+        var html = Tickets.ReviewMarkup(ticket).Value;
+
+        Assert.Contains("<span class=\"tk-badge warn\">AccountConflict</span>", html);
+        Assert.Contains("<span class=\"tk-badge reversal\">REVERSAL</span>", html);
+    }
+
+    [Fact]
+    public void ReviewMarkup_HidesAccountConflictOnceProcessed()
+    {
+        var ticket = new TicketRecord
+        {
+            ReviewReason = "AccountConflict",
+            HasReversal = false,
+            BssProcessed = true
+        };
+
+        Assert.Equal("", Tickets.ReviewMarkup(ticket).Value);
+    }
+
+    [Fact]
+    public void ReviewMarkup_ShowsOnlyReversalChipWhenProcessedWithReversal()
+    {
+        var ticket = new TicketRecord
+        {
+            ReviewReason = "AccountConflict",
+            HasReversal = true,
+            BssProcessed = true
+        };
+
+        var html = Tickets.ReviewMarkup(ticket).Value;
+
+        Assert.DoesNotContain("AccountConflict", html);
+        Assert.Equal("<span class=\"tk-badge reversal\">REVERSAL</span>", html);
+    }
+
+    [Fact]
+    public void ReviewMarkup_KeepsOtherReasonsHtmlEncoded()
+    {
+        var ticket = new TicketRecord
+        {
+            ReviewReason = "Validation <script>",
+            HasReversal = false,
+            BssProcessed = false
+        };
+
+        Assert.Equal("Validation &lt;script&gt;", Tickets.ReviewMarkup(ticket).Value);
+    }
+
+    [Fact]
+    public void ReviewMarkup_IgnoresInformationalAccountBasedReason()
+    {
+        var ticket = new TicketRecord { ReviewReason = "AccountBased" };
+
+        Assert.Equal("", Tickets.ReviewMarkup(ticket).Value);
+    }
+
+    [Fact]
+    public void PartitionDay_UsesSubmittedDateWhenSortedBySubmitted()
+    {
+        var ticket = new TicketRecord
+        {
+            SubmittedAtUtc = new DateTime(2026, 12, 22, 12, 0, 0, DateTimeKind.Utc),
+            TransactionDate = new DateTime(2026, 12, 10)
+        };
+
+        Assert.Equal(new DateTime(2026, 12, 22), Tickets.PartitionDay(ticket, "submitted"));
+    }
+
+    [Fact]
+    public void PartitionDay_UsesTransactionDateWhenSortedByTxDate()
+    {
+        var ticket = new TicketRecord
+        {
+            SubmittedAtUtc = new DateTime(2026, 12, 22, 12, 0, 0, DateTimeKind.Utc),
+            TransactionDate = new DateTime(2026, 12, 10)
+        };
+
+        Assert.Equal(new DateTime(2026, 12, 10), Tickets.PartitionDay(ticket, "txdate"));
+    }
+}

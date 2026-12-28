@@ -195,8 +195,13 @@ public partial class Tickets
         return prefix + day.ToString("dddd, MMMM d, yyyy");
     }
 
+    public static DateTime PartitionDay(TicketRecord ticket, string sortColumn) =>
+        sortColumn == "submitted"
+            ? ticket.SubmittedAtUtc.ToLocalTime().Date
+            : ticket.TransactionDate.Date;
+
     private int DayCount(DateTime day) =>
-        PagedTickets.Count(t => t.TransactionDate.Date == day.Date);
+        PagedTickets.Count(t => PartitionDay(t, _sortColumn) == day.Date);
 
     private List<TicketRecord> FilteredTickets => TicketFilters.Apply(
         _tickets, _statusFilter, _basisFilter, _from, _to, _search, _dateBasis,
@@ -368,8 +373,22 @@ public partial class Tickets
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
-    private static string ReviewDisplay(TicketRecord ticket) =>
-        ticket.BssProcessed && ReviewText(ticket) == "—" ? "" : ReviewText(ticket);
+    public static MarkupString ReviewMarkup(TicketRecord ticket)
+    {
+        var sb = new StringBuilder();
+        var reason = string.IsNullOrWhiteSpace(ticket.ReviewReason) ||
+                     ticket.ReviewReason == "AccountBased" ? "" : ticket.ReviewReason;
+        if (!ticket.BssProcessed && reason == "AccountConflict")
+            sb.Append("<span class=\"tk-badge warn\">AccountConflict</span>");
+        else if (reason.Length > 0 && reason != "AccountConflict")
+            sb.Append(WebUtility.HtmlEncode(reason));
+        if (ticket.HasReversal)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append("<span class=\"tk-badge reversal\">REVERSAL</span>");
+        }
+        return new MarkupString(sb.ToString());
+    }
 
     private static string ReviewText(TicketRecord ticket)
     {
@@ -484,6 +503,17 @@ public partial class Tickets
 
         var pattern = string.Join("|", tokens.Select(Regex.Escape));
         return (MarkupString)Regex.Replace(escaped, pattern, m => "<mark>" + m.Value + "</mark>");
+    }
+
+    private MarkupString HighlightedCell(string value)
+    {
+        if (_selected == null) return (MarkupString)WebUtility.HtmlEncode(value);
+        var escaped = WebUtility.HtmlEncode(value);
+        var tokens = new[] { _selected.CardNormalized, _selected.AccountNormalized, _selected.TraceNormalized }
+            .Where(x => !string.IsNullOrWhiteSpace(x));
+        return (MarkupString)(tokens.Any(t => escaped.Contains(t, StringComparison.Ordinal))
+            ? "<mark>" + escaped + "</mark>"
+            : escaped);
     }
 
     private Task OpenInViewerAsync(EvidenceFileGroup group) =>
