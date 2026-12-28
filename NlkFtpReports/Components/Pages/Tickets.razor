@@ -189,16 +189,16 @@
                             {
                                 <span class="tk-bss-source-chip">@item</span>
                             }
-                            @if (hasScreenshot)
-                            {
-                                <button type="button" class="tk-bss-source-chip tk-bss-shot-btn"
-                                        @onclick="OpenScreenshotDialog">View screenshot</button>
-                            }
                             @if (traceDiff != null)
                             {
                                 <span class="tk-bss-source-diff">@traceDiff</span>
                             }
                             <span class="tk-bss-source-hint">from BSS, not the internal report</span>
+                            @if (hasScreenshot)
+                            {
+                                <button type="button" class="tk-bss-source-chip tk-bss-shot-btn"
+                                        @onclick="OpenScreenshotDialog">View screenshot</button>
+                            }
                         </div>
                     }
                 </div>
