@@ -174,10 +174,7 @@
                         {
                             <span class="tk-detail-merchant" title="Merchant name">@_selected.MerchantName</span>
                         }
-                        @if (IsReversal(_selected))
-                        {
-                            <span class="tk-badge reversal" title="@(string.Equals(_selected.Remarks, "REVERSAL", StringComparison.OrdinalIgnoreCase) ? "Confirmed in BSS overlay" : "Reversal")">REVERSAL</span>
-                        }
+                        @ClassificationBadge(_selected)
                         @if (_selected.BssProcessed) { <span class="tk-badge processed">Processed</span> }
                     </div>
                     <span class="tk-evidence-sub">

@@ -138,6 +138,23 @@ public class TicketsRowDisplayTests
     [Theory]
     [InlineData("Payable", "payable", "Payable")]
     [InlineData("Successful", "ok", "Successful")]
+    [InlineData("REVERSAL", "reversal", "REVERSAL")]
+    [InlineData("", "", "")]
+    public void ClassificationBadge_SharedByDetailAndRemarks(string remarks, string cls, string label)
+    {
+        var html = Tickets.ClassificationBadge(new TicketRecord { Remarks = remarks }).Value;
+        if (cls.Length == 0)
+        {
+            Assert.Equal("", html);
+            return;
+        }
+        Assert.Contains($"tk-badge {cls}", html);
+        Assert.Contains($">{label}</span>", html);
+    }
+
+    [Theory]
+    [InlineData("Payable", "payable", "Payable")]
+    [InlineData("Successful", "ok", "Successful")]
     public void ReviewMarkup_EmitsBssClassificationChip(string remarks, string cls, string label)
     {
         var ticket = new TicketRecord { Remarks = remarks, BssProcessed = true };

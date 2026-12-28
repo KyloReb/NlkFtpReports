@@ -477,21 +477,28 @@ public partial class Tickets
             sb.Append("<span class=\"tk-badge warn\">AccountConflict</span>");
         else if (reason.Length > 0 && reason != "AccountConflict")
             sb.Append(WebUtility.HtmlEncode(reason));
-        if (IsReversal(ticket))
+        var badge = ClassificationBadge(ticket).Value;
+        if (badge.Length > 0)
         {
             if (sb.Length > 0) sb.Append(' ');
-            sb.Append("<span class=\"tk-badge reversal\">REVERSAL</span>");
-        }
-        else if (string.Equals(ticket.Remarks, "Payable", StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(ticket.Remarks, "Successful", StringComparison.OrdinalIgnoreCase))
-        {
-            if (sb.Length > 0) sb.Append(' ');
-            var cls = string.Equals(ticket.Remarks, "Payable", StringComparison.OrdinalIgnoreCase)
-                ? "payable" : "ok";
-            sb.Append("<span class=\"tk-badge " + cls + "\">" +
-                      WebUtility.HtmlEncode(ticket.Remarks) + "</span>");
+            sb.Append(badge);
         }
         return new MarkupString(sb.ToString());
+    }
+
+    public static MarkupString ClassificationBadge(TicketRecord ticket)
+    {
+        if (IsReversal(ticket))
+            return new MarkupString("<span class=\"tk-badge reversal\">REVERSAL</span>");
+        if (string.Equals(ticket.Remarks, "Payable", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(ticket.Remarks, "Successful", StringComparison.OrdinalIgnoreCase))
+        {
+            var cls = string.Equals(ticket.Remarks, "Payable", StringComparison.OrdinalIgnoreCase)
+                ? "payable" : "ok";
+            return new MarkupString("<span class=\"tk-badge " + cls + "\">" +
+                                    WebUtility.HtmlEncode(ticket.Remarks) + "</span>");
+        }
+        return new MarkupString("");
     }
 
     private static string ReviewText(TicketRecord ticket)
