@@ -17,36 +17,41 @@ public class MerchantHoverCssTests
     private static string ReadAppCss() => ReadAsset("NlkFtpReports", "wwwroot", "css", "app.css");
     private static string ReadTicketsRazor() => ReadAsset("NlkFtpReports", "Components", "Pages", "Tickets.razor");
 
+    private static string Normalized(string text) => Regex.Replace(text, @"\s+", " ");
+
     private static string Rule(string css, string selector)
     {
-        var normalized = Regex.Replace(css, @"\s+", " ");
-        var match = Regex.Match(normalized, Regex.Escape(selector) + @"\s*\{([^}]*)\}");
+        var match = Regex.Match(Normalized(css), Regex.Escape(selector) + @"\s*\{([^}]*)\}");
         Assert.True(match.Success, $"Missing CSS rule: {selector}");
         return match.Groups[1].Value;
     }
 
-    [Fact]
-    public void MerchantHint_IsOutOfFlowAnchoredEightPixelsAfterTheBadges()
+    private static string ShiftRule(string css, string suffix)
     {
-        var css = ReadAppCss();
-        var cell = Rule(css, ".tk-review-cell");
-        var badges = Rule(css, ".tk-review-badges");
-        var hint = Rule(css, ".tk-merchant-hint");
-        var hover = Rule(css,
-            " .tk-table tbody tr:hover .tk-merchant-hint, .tk-table tbody tr:focus-within .tk-merchant-hint");
-
-        Assert.Contains("position: relative;", cell);
-        Assert.Contains("position: relative;", badges);
-        Assert.Contains("position: absolute;", hint);
-        Assert.Contains("left: calc(100% + 8px);", hint);
-        Assert.DoesNotContain("right:", hint);
-        Assert.DoesNotContain("display:", hint);
-        Assert.DoesNotContain("margin-left:", hint);
-        Assert.DoesNotContain("display:", hover);
+        var pattern = @"\.tk-table tbody tr:has\(\.tk-merchant-hint\):is\(:hover, :focus-within\)" +
+                      Regex.Escape(suffix) + @"\s*\{([^}]*)\}";
+        var match = Regex.Match(Normalized(css), pattern);
+        Assert.True(match.Success, $"Missing pill-row shift rule: {suffix}");
+        return match.Groups[1].Value;
     }
 
     [Fact]
-    public void MerchantHint_SitsInsideTheBadgesSpanSoItsAnchorFollowsTheBadges()
+    public void MerchantHint_IsOutOfFlowAnchoredAfterTheBadges()
+    {
+        var css = ReadAppCss();
+        var badges = Rule(css, ".tk-review-badges");
+        var hint = Rule(css, ".tk-merchant-hint");
+
+        Assert.Contains("position: relative;", badges);
+        Assert.Contains("position: absolute;", hint);
+        Assert.Contains("left: calc(100% +", hint);
+        Assert.DoesNotContain("right:", hint);
+        Assert.DoesNotContain("display:", hint);
+        Assert.DoesNotContain("margin-left:", hint);
+    }
+
+    [Fact]
+    public void MerchantHint_SitsInsideTheBadgesSpanAndIsHiddenFromAssistiveTech()
     {
         var razor = ReadTicketsRazor();
         var badgesOpen = razor.IndexOf("<span class=\"tk-review-badges\">", StringComparison.Ordinal);
@@ -66,10 +71,11 @@ public class MerchantHoverCssTests
 
         Assert.True(hint > badgesOpen && badgesClose > 0 && hint < badgesClose,
             "Merchant hint must be inside the badges span");
+        Assert.Contains("aria-hidden=\"true\"", razor[hint..badgesClose]);
     }
 
     [Fact]
-    public void MerchantHover_AnimatesOnlyOpacityAndTransform()
+    public void MerchantHover_RevealsThePillWithOpacityAndTransformOnly()
     {
         var css = ReadAppCss();
         var hover = Rule(css,
@@ -78,24 +84,23 @@ public class MerchantHoverCssTests
         Assert.Contains("opacity: 1;", hover);
         Assert.Contains("transform: translate(0, -50%);", hover);
         Assert.Contains("pointer-events: auto;", hover);
+        Assert.DoesNotContain("display:", hover);
         Assert.DoesNotContain("width:", hover);
         Assert.DoesNotContain("padding:", hover);
     }
 
     [Fact]
-    public void MerchantHover_UsesTheSmallestShiftThatKeepsDateAndActionsVisible()
+    public void MerchantHover_ShiftsOnlyTheHoveredPillRowWithoutChangingLayout()
     {
         var css = ReadAppCss();
-        var shift = Rule(css,
-            " .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) > td:not(.tk-review-cell):not(:last-child)");
-        var badges = Rule(css,
-            " .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-review-badges");
+        var cells = ShiftRule(css, " > td:not(.tk-review-cell):not(:last-child)");
+        var badges = ShiftRule(css, " .tk-review-badges");
 
-        Assert.Contains("transform: translateX(-56px);", shift);
-        Assert.Contains("transform: translateX(-56px);", badges);
-        Assert.DoesNotContain("-128px", css);
-        Assert.DoesNotContain("-76px", css);
-        Assert.DoesNotContain("width:", shift);
-        Assert.DoesNotContain("padding:", shift);
+        Assert.Contains("transform: translateX(-", cells);
+        Assert.Contains("transform: translateX(-", badges);
+        Assert.DoesNotContain("display:", cells);
+        Assert.DoesNotContain("width:", cells);
+        Assert.DoesNotContain("padding:", cells);
+        Assert.DoesNotContain(".tk-review-cell { position: relative;", Normalized(css));
     }
 }

@@ -2894,8 +2894,6 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
-.tk-review-cell { position: relative; }
-
 .tk-review-inner {
   display: flex;
   align-items: center;
