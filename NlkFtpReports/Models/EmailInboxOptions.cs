@@ -44,8 +44,8 @@ public class EmailInboxOptions
         if (!HasCredentials())
             errors.Add("Email inbox credentials are missing: set NLK_EMAIL_PASSWORD or NLK_EMAIL_CLIENT_SECRET.");
         if (PollSeconds < 5 || PollSeconds > 3600) errors.Add("EmailInbox:PollSeconds must be between 5 and 3600.");
-        if (MaxMessagesPerPoll < 1 || MaxMessagesPerPoll > 100)
-            errors.Add("EmailInbox:MaxMessagesPerPoll must be between 1 and 100.");
+        if (MaxMessagesPerPoll < 1 || MaxMessagesPerPoll > 500)
+            errors.Add("EmailInbox:MaxMessagesPerPoll must be between 1 and 500.");
         if (MaxBodyChars < 1) errors.Add("EmailInbox:MaxBodyChars must be positive.");
         if (MaxImageBytesPerFile < 1) errors.Add("EmailInbox:MaxImageBytesPerFile must be positive.");
         if (MaxImageBytesPerEmail < MaxImageBytesPerFile)

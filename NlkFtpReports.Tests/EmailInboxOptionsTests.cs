@@ -6,6 +6,19 @@ namespace NlkFtpReports.Tests;
 public class EmailInboxOptionsTests
 {
     [Fact]
+    public void AllowsBackfillLimitUpTo500()
+    {
+        Environment.SetEnvironmentVariable("NLK_EMAIL_PASSWORD", "secret");
+        try
+        {
+            var options = ValidOptions();
+            options.MaxMessagesPerPoll = 200;
+            Assert.Empty(options.Validate());
+        }
+        finally { Environment.SetEnvironmentVariable("NLK_EMAIL_PASSWORD", null); }
+    }
+
+    [Fact]
     public void DefaultsAreFailClosed()
     {
         var options = new EmailInboxOptions();

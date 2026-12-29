@@ -94,7 +94,7 @@
                             }
                         </div>
                         <div class="er-item-subject">@(string.IsNullOrWhiteSpace(item.Subject) ? "(no subject)" : item.Subject)</div>
-                        <div class="er-muted">@(item.ReceivedUtc?.ToLocalTime().ToString("MM/dd/yyyy HH:mm") ?? "") @if (item.ParseWarning != null) { <span class="tk-badge warn">Review fields</span> }</div>
+                        <div class="er-muted">@(item.ReceivedUtc?.ToLocalTime().ToString("MM/dd/yyyy HH:mm") ?? "")</div>
                     </button>
                 }
             }
