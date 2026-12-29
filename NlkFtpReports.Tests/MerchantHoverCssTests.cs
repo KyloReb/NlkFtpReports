@@ -26,15 +26,6 @@ public class MerchantHoverCssTests
         return match.Groups[1].Value;
     }
 
-    private static string ShiftRule(string css, string suffix)
-    {
-        var pattern = @"\.tk-table tbody tr:has\(\.tk-merchant-hint\):is\(:hover, :focus-within\)" +
-                      Regex.Escape(suffix) + @"\s*\{([^}]*)\}";
-        var match = Regex.Match(Normalized(css), pattern);
-        Assert.True(match.Success, $"Missing pill-row shift rule: {suffix}");
-        return match.Groups[1].Value;
-    }
-
     [Fact]
     public void MerchantHint_IsOutOfFlowAnchoredAfterTheBadges()
     {
@@ -90,29 +81,25 @@ public class MerchantHoverCssTests
     }
 
     [Fact]
-    public void MerchantHover_ShiftsOnlyTheHoveredPillRowWithoutChangingLayout()
+    public void MerchantHover_NeverShiftsAnyRowCells()
     {
-        var css = ReadAppCss();
-        var cells = ShiftRule(css, " > td:not(.tk-review-cell):not(:last-child)");
-        var badges = ShiftRule(css, " .tk-review-badges");
+        var css = Normalized(ReadAppCss());
 
-        Assert.Contains("transform: translateX(-", cells);
-        Assert.Contains("transform: translateX(-", badges);
-        var px = Regex.Match(cells, @"translateX\(-(\d+)px\)");
-        Assert.True(px.Success && int.Parse(px.Groups[1].Value) <= 40,
-            "The hover shift must stay small so date/time and leading columns remain visible");
-        Assert.DoesNotContain("display:", cells);
-        Assert.DoesNotContain("width:", cells);
-        Assert.DoesNotContain("padding:", cells);
-        Assert.DoesNotContain(".tk-review-cell { position: relative;", Normalized(css));
+        Assert.DoesNotContain(":has(.tk-merchant-hint):is(:hover, :focus-within) > td", css);
+        Assert.DoesNotContain(":has(.tk-merchant-hint):is(:hover, :focus-within) .tk-review-badges", css);
+        Assert.DoesNotContain(".tk-review-cell { position: relative;", css);
     }
 
     [Fact]
-    public void RemarksBadgesSitNextToTheActionsButtonWhichStaysClickableOverThePill()
+    public void RemarksCellReservesPillSpaceSoHoverStaysInsideTheColumn()
     {
         var css = ReadAppCss();
+        var cell = Rule(css, ".tk-review-cell");
+        var minWidth = Regex.Match(cell, @"min-width:\s*(\d+)px");
 
-        Assert.Contains("justify-content: flex-end;", Rule(css, ".tk-review-inner"));
+        Assert.True(minWidth.Success && int.Parse(minWidth.Groups[1].Value) >= 220,
+            "Remarks column must reserve room for badges and the pill without shifting the row");
+        Assert.DoesNotContain("justify-content: flex-end;", Rule(css, ".tk-review-inner"));
         Assert.Contains("z-index: 1;", Rule(css, ".tk-row-menu"));
         Assert.Contains("background: var(--bg-elevated);", Rule(css,
             " .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-row-menu .tk-menu-btn"));

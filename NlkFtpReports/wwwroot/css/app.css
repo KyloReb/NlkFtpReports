@@ -2895,10 +2895,11 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
+.tk-review-cell { min-width: 240px; }
+
 .tk-review-inner {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
   min-width: 0;
   flex-wrap: nowrap;
@@ -2941,19 +2942,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
   pointer-events: auto;
 }
 
-/* Only the hovered/focused row with a pill shifts left slightly; the pill may sit under the actions button. */
-.tk-table tbody tr:has(.tk-merchant-hint) > td:not(.tk-review-cell):not(:last-child) {
-  transition: transform var(--transition-fast);
-}
-
-.tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) > td:not(.tk-review-cell):not(:last-child) {
-  transform: translateX(-40px);
-}
-
-.tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-review-badges {
-  transform: translateX(-40px);
-}
-
+/* The pill fits inside the reserved Remarks width; for the 120px cap it may sit under the actions button. */
 .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-row-menu .tk-menu-btn {
   background: var(--bg-elevated);
 }
@@ -3715,9 +3704,6 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
     transform: translate(0, -50%);
     transition: opacity var(--transition-fast);
   }
-
-  .tk-table tbody tr:has(.tk-merchant-hint) > td:not(.tk-review-cell):not(:last-child),
-  .tk-review-badges { transition: none; }
 
   .entry-list,
   .skeleton,
