@@ -79,31 +79,31 @@ public sealed class EmailInboxPoller : BackgroundService
         try
         {
             await using var client = await _clientFactory.OpenAsync(_options, ct);
-            var count = await client.GetMessageCountAsync(ct);
-            var limit = Math.Min(count, Math.Max(1, _options.MaxMessagesPerPoll));
+            var uids = await client.GetUnseenUidsAsync(ct);
+            var limit = Math.Min(uids.Count, Math.Max(1, _options.MaxMessagesPerPoll));
             for (var i = 0; i < limit; i++)
             {
+                var uid = uids[i];
                 ct.ThrowIfCancellationRequested();
                 string? messageId = null;
                 try
                 {
                     run.Polled++;
-                    var envelope = await client.GetMessageAsync(i, ct);
+                    var envelope = await client.GetMessageAsync(uid, ct);
                     if (envelope == null) continue;
                     messageId = NormalizeMessageId(envelope);
 
-                    var merchant = _senders.ResolveMerchant(envelope.Sender);
-                    if (merchant == null)
+                    // Never mark unrelated mail as read; leave it unseen for the operator.
+                    if (_senders.ResolveMerchant(envelope.Sender) == null)
                     {
                         _logger.LogDebug("Ignoring email outside sender allowlist");
-                        await MarkSeenAsync(client, i);
                         continue;
                     }
 
                     if (await _store.HasEmailSubmissionAsync(messageId))
                     {
                         run.Duplicate++;
-                        await MarkSeenAsync(client, i);
+                        await MarkSeenAsync(client, uid);
                         continue;
                     }
 
@@ -146,12 +146,12 @@ public sealed class EmailInboxPoller : BackgroundService
                     if (!await _store.SaveEmailSubmissionWithAttachmentsAsync(submission, rows))
                     {
                         run.Duplicate++;
-                        await MarkSeenAsync(client, i);
+                        await MarkSeenAsync(client, uid);
                         continue;
                     }
 
                     run.New++;
-                    await MarkSeenAsync(client, i);
+                    await MarkSeenAsync(client, uid);
                     _logger.LogInformation(
                         "Email intake captured MessageId={MessageId} Sender={Sender} Images={Images} Warning={HasWarning}",
                         messageId, submission.Sender, rows.Count, warning != null);
@@ -199,12 +199,12 @@ public sealed class EmailInboxPoller : BackgroundService
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..32].ToLowerInvariant();
     }
 
-    private async Task MarkSeenAsync(IEmailInboxClient client, int index)
+    private async Task MarkSeenAsync(IEmailInboxClient client, long uid)
     {
         if (!_options.MarkAsRead) return;
         try
         {
-            await client.MarkSeenAsync(index);
+            await client.MarkSeenAsync(uid);
         }
         catch (Exception ex)
         {

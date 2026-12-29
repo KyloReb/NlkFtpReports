@@ -76,7 +76,7 @@ public class EmailInboxPollerTests : IDisposable
     }
 
     [Fact]
-    public async Task NonAllowlistedSenderIsIgnored()
+    public async Task NonAllowlistedSenderIsIgnoredAndNotMarkedSeen()
     {
         var client = new FakeClient(new[]
         {
@@ -88,7 +88,7 @@ public class EmailInboxPollerTests : IDisposable
         await poller.PollOnceAsync();
 
         Assert.Null(await _db.GetEmailSubmissionAsync("<m3>"));
-        Assert.Single(client.Seen);
+        Assert.Empty(client.Seen);
     }
 
     [Fact]
@@ -195,32 +195,35 @@ public class EmailInboxPollerTests : IDisposable
 
     private sealed class FakeClient : IEmailClientFactory, IEmailInboxClient
     {
-        private readonly IReadOnlyList<EmailMessageEnvelope> _messages;
-        public List<int> Seen { get; } = new();
+        private readonly Dictionary<long, EmailMessageEnvelope> _messages = new();
+        public List<long> Seen { get; } = new();
         public bool FailOnFetch { get; set; }
 
-        public FakeClient(IReadOnlyList<EmailMessageEnvelope> messages) => _messages = messages;
+        public FakeClient(IReadOnlyList<EmailMessageEnvelope> messages)
+        {
+            for (var i = 0; i < messages.Count; i++) _messages[i + 1] = messages[i];
+        }
 
         public Task<IEmailInboxClient> OpenAsync(EmailInboxOptions options, CancellationToken ct = default) =>
             Task.FromResult<IEmailInboxClient>(this);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-        public Task<int> GetMessageCountAsync(CancellationToken ct = default)
+        public Task<IReadOnlyList<long>> GetUnseenUidsAsync(CancellationToken ct = default)
         {
             if (FailOnFetch) throw new IOException("Simulated mailbox disconnect.");
-            return Task.FromResult(_messages.Count);
+            return Task.FromResult<IReadOnlyList<long>>(_messages.Keys.ToList());
         }
 
-        public Task<EmailMessageEnvelope?> GetMessageAsync(int index, CancellationToken ct = default)
+        public Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default)
         {
             if (FailOnFetch) throw new IOException("Simulated mailbox disconnect.");
-            return Task.FromResult(index < _messages.Count ? _messages[index] : null);
+            return Task.FromResult(_messages.GetValueOrDefault(uid));
         }
 
-        public Task MarkSeenAsync(int index, CancellationToken ct = default)
+        public Task MarkSeenAsync(long uid, CancellationToken ct = default)
         {
-            Seen.Add(index);
+            Seen.Add(uid);
             return Task.CompletedTask;
         }
     }

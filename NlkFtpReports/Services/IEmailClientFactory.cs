@@ -16,9 +16,9 @@ public sealed record EmailMessageEnvelope(
 /// <summary>Short-lived IMAP connection for one poll.</summary>
 public interface IEmailInboxClient : IAsyncDisposable
 {
-    Task<int> GetMessageCountAsync(CancellationToken ct = default);
-    Task<EmailMessageEnvelope?> GetMessageAsync(int index, CancellationToken ct = default);
-    Task MarkSeenAsync(int index, CancellationToken ct = default);
+    Task<IReadOnlyList<long>> GetUnseenUidsAsync(CancellationToken ct = default);
+    Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default);
+    Task MarkSeenAsync(long uid, CancellationToken ct = default);
 }
 
 /// <summary>Creates an IMAP client; keeps MailKit behind a testable boundary.</summary>

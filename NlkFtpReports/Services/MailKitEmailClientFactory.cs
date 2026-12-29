@@ -1,5 +1,6 @@
 using MailKit;
 using MailKit.Net.Imap;
+using MailKit.Search;
 using MailKit.Security;
 using MimeKit;
 using NlkFtpReports.Models;
@@ -51,13 +52,15 @@ public sealed class MailKitEmailClientFactory : IEmailClientFactory
             _options = options;
         }
 
-        public Task<int> GetMessageCountAsync(CancellationToken ct = default) =>
-            Task.FromResult(_inbox.Count);
-
-        public async Task<EmailMessageEnvelope?> GetMessageAsync(int index, CancellationToken ct = default)
+        public async Task<IReadOnlyList<long>> GetUnseenUidsAsync(CancellationToken ct = default)
         {
-            if (index < 0 || index >= _inbox.Count) return null;
-            var message = await _inbox.GetMessageAsync(index, ct);
+            var uids = await _inbox.SearchAsync(SearchQuery.NotSeen, ct);
+            return uids.Select(u => (long)u.Id).ToList();
+        }
+
+        public async Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default)
+        {
+            var message = await _inbox.GetMessageAsync(new UniqueId((uint)uid), ct);
             var attachments = new List<EmailAttachmentCandidate>();
 
             foreach (var part in message.BodyParts)
@@ -85,8 +88,8 @@ public sealed class MailKitEmailClientFactory : IEmailClientFactory
                 attachments);
         }
 
-        public Task MarkSeenAsync(int index, CancellationToken ct = default) =>
-            _inbox.SetFlagsAsync(index, MessageFlags.Seen, true, ct);
+        public Task MarkSeenAsync(long uid, CancellationToken ct = default) =>
+            _inbox.SetFlagsAsync(new UniqueId((uint)uid), MessageFlags.Seen, true, ct);
 
         public async ValueTask DisposeAsync()
         {
