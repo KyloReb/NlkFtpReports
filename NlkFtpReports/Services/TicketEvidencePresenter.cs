@@ -51,11 +51,11 @@ public static class TicketEvidencePresenter
     }
 
     /// <summary>
-    /// Resolves the most complete evidence line for the primary transaction.
-    /// Existing tickets may have a stored primary row that is masked or missing
-    /// amount/fee while a sibling report has the full row; this picks the full
-    /// row without merging fields from different lines. Only rows with the same
-    /// Date, Time, Seq and Trace as the stored primary are considered.
+    /// Resolves the evidence line used as the ticket's matched row: prefer any
+    /// non-zero transaction amount (non-reversal first, same date as the stored
+    /// primary first, then completeness) across all files; when every row is a
+    /// 0.00 balance inquiry, keep the most complete row for the same transaction
+    /// as the stored primary without merging fields from different lines.
     /// </summary>
     public static TicketEvidence? PrimaryEvidence(IEnumerable<TicketEvidence> evidences)
     {
@@ -70,11 +70,20 @@ public static class TicketEvidencePresenter
         for (var i = 0; i < list.Count; i++)
         {
             if (!TransactionRowParser.TryParse(list[i].MatchedLine, out var row)) continue;
-            if (!SameTransaction(baseRow, row)) continue;
             candidates.Add((list[i], row, i));
         }
 
+        var withAmount = candidates
+            .Where(c => BssClassification.ParseAmount(c.Row.Amount) is { } amount && amount != 0m)
+            .OrderBy(c => c.Row.IsReversal ? 1 : 0)
+            .ThenBy(c => c.Row.Date == baseRow.Date ? 0 : 1)
+            .ThenByDescending(c => TransactionRowParser.Completeness(c.Row))
+            .ThenBy(c => c.Index)
+            .FirstOrDefault();
+        if (withAmount.Evidence != null) return withAmount.Evidence;
+
         return candidates
+            .Where(c => SameTransaction(baseRow, c.Row))
             .OrderByDescending(c => TransactionRowParser.Completeness(c.Row))
             .ThenBy(c => c.Index)
             .Select(c => c.Evidence)

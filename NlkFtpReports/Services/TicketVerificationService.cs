@@ -217,6 +217,7 @@ public class TicketVerificationService
             .OrderBy(m => m.Priority)
             .ThenByDescending(m => AutoOpenPatternMatcher.IsDefault(m.Candidate.EntryKey, patterns))
             .ThenByDescending(m => (int)m.Confidence)
+            .ThenByDescending(m => BssClassification.ParseAmount(m.Candidate.Row.Amount) is { } amount && amount != 0m ? 1 : 0)
             .ThenByDescending(m => TransactionRowParser.Completeness(m.Candidate.Row))
             .ThenBy(m => m.Candidate.LineNumber)
             .ToList();
