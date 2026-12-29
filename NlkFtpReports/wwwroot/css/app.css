@@ -2183,6 +2183,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 
 .tk-row-menu {
   position: relative;
+  z-index: 1;
   display: inline-block;
 }
 
@@ -2897,6 +2898,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-review-inner {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   min-width: 0;
   flex-wrap: nowrap;
@@ -2939,17 +2941,21 @@ mark.fmc-line.fmc-active mark.fmc-match {
   pointer-events: auto;
 }
 
-/* Only the hovered/focused row with a pill shifts left just enough to fit the pill before the actions button. */
+/* Only the hovered/focused row with a pill shifts left slightly; the pill may sit under the actions button. */
 .tk-table tbody tr:has(.tk-merchant-hint) > td:not(.tk-review-cell):not(:last-child) {
   transition: transform var(--transition-fast);
 }
 
 .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) > td:not(.tk-review-cell):not(:last-child) {
-  transform: translateX(-56px);
+  transform: translateX(-40px);
 }
 
 .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-review-badges {
-  transform: translateX(-56px);
+  transform: translateX(-40px);
+}
+
+.tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-row-menu .tk-menu-btn {
+  background: var(--bg-elevated);
 }
 
 .tk-col-num {

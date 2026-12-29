@@ -98,9 +98,23 @@ public class MerchantHoverCssTests
 
         Assert.Contains("transform: translateX(-", cells);
         Assert.Contains("transform: translateX(-", badges);
+        var px = Regex.Match(cells, @"translateX\(-(\d+)px\)");
+        Assert.True(px.Success && int.Parse(px.Groups[1].Value) <= 40,
+            "The hover shift must stay small so date/time and leading columns remain visible");
         Assert.DoesNotContain("display:", cells);
         Assert.DoesNotContain("width:", cells);
         Assert.DoesNotContain("padding:", cells);
         Assert.DoesNotContain(".tk-review-cell { position: relative;", Normalized(css));
+    }
+
+    [Fact]
+    public void RemarksBadgesSitNextToTheActionsButtonWhichStaysClickableOverThePill()
+    {
+        var css = ReadAppCss();
+
+        Assert.Contains("justify-content: flex-end;", Rule(css, ".tk-review-inner"));
+        Assert.Contains("z-index: 1;", Rule(css, ".tk-row-menu"));
+        Assert.Contains("background: var(--bg-elevated);", Rule(css,
+            " .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-row-menu .tk-menu-btn"));
     }
 }
