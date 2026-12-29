@@ -31,6 +31,8 @@ public sealed class EmailApprovalService
         var item = edited ?? JsonSerializer.Deserialize<TicketSubmitItem>(submission.DerivedJson ?? "{}") ?? new();
         if (string.IsNullOrWhiteSpace(item.MerchantName))
             item.MerchantName = submission.MerchantName ?? "";
+        if (string.IsNullOrWhiteSpace(item.MerchantName))
+            return new(false, "Merchant name is required before approval.", null);
         var error = TicketValidator.Validate(item);
         if (error != null) return new(false, error, null);
 

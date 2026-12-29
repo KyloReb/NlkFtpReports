@@ -30,6 +30,7 @@
 .er-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 10px; }
 .er-fields label { display: flex; flex-direction: column; gap: 4px; font-size: var(--label, 0.6rem); color: var(--text-muted); }
 .er-fields input, .er-fields textarea, .er-registry-add input { background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-medium); border-radius: var(--radius-sm); padding: 6px 8px; font-size: var(--control, 0.68rem); }
+.er-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .er-actions { display: flex; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 10px; }
 .er-empty { color: var(--text-muted); font-size: var(--body, 0.78rem); padding: 12px; }
 .er-registry { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }

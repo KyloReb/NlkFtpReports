@@ -76,19 +76,63 @@ public class EmailInboxPollerTests : IDisposable
     }
 
     [Fact]
-    public async Task NonAllowlistedSenderIsIgnoredAndNotMarkedSeen()
+    public async Task NonAllowlistedSenderEntersReviewWithWarningAndMarksSeen()
     {
         var client = new FakeClient(new[]
         {
             new EmailMessageEnvelope("<m3>", "stranger@example.com", "Hello",
-                DateTime.UtcNow, "Card number: 4895 0416 0185 6812", null, null, [])
+                DateTime.UtcNow, EmailFixture.Read("plain-text-complaint.txt"), null, null, [])
         });
         var poller = MakePoller(client);
 
         await poller.PollOnceAsync();
 
-        Assert.Null(await _db.GetEmailSubmissionAsync("<m3>"));
+        var submission = await _db.GetEmailSubmissionAsync("<m3>");
+        Assert.NotNull(submission);
+        Assert.Equal("AwaitingReview", submission!.Status);
+        Assert.True(string.IsNullOrWhiteSpace(submission.MerchantName));
+        Assert.Contains("Unlisted sender", submission.ParseWarning);
+        Assert.Single(client.Seen);
+        Assert.Equal(0, await _db.CountAsync());
+    }
+
+    [Fact]
+    public async Task AutomatedNoReplySenderIsSkippedWithoutMarkingSeen()
+    {
+        var client = new FakeClient(new[]
+        {
+            new EmailMessageEnvelope("<m-auto>", "no-reply@accounts.google.com", "Security alert",
+                DateTime.UtcNow, "Your password changed", null, null, [])
+        });
+        var poller = MakePoller(client);
+
+        var run = await poller.PollOnceAsync();
+
+        Assert.Null(await _db.GetEmailSubmissionAsync("<m-auto>"));
         Assert.Empty(client.Seen);
+        Assert.Equal(1, run.Polled);
+        Assert.Equal(0, run.New);
+    }
+
+    [Fact]
+    public async Task MultipleComplaintBlocksBecomeSeparateReviewItems()
+    {
+        var body = EmailFixture.Read("multi-block-complaint.txt");
+        var client = new FakeClient(new[]
+        {
+            new EmailMessageEnvelope("<multi>", "client@example.com", "Multiple debits",
+                DateTime.UtcNow, body, null, null, [])
+        });
+        var poller = MakePoller(client);
+
+        var run = await poller.PollOnceAsync();
+
+        Assert.Equal(2, run.New);
+        Assert.Equal(2, (await _db.ListEmailSubmissionsAsync("AwaitingReview")).Count);
+        Assert.NotNull(await _db.GetEmailSubmissionAsync("<multi>"));
+        Assert.NotNull(await _db.GetEmailSubmissionAsync("<multi>#2"));
+        Assert.Single(client.Seen);
+        Assert.Equal(0, await _db.CountAsync());
     }
 
     [Fact]

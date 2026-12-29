@@ -148,16 +148,17 @@
                                 }
                             </div>
                         </div>
-                        @if (inbox.IsAllowlisted)
-                        {
+                        <div class="er-head-actions">
                             <button type="button" class="tk-btn primary" disabled="@_inboxBusy"
-                                    @onclick="@(() => CaptureInboxAsync(inbox))">Capture for review</button>
-                        }
-                        else
-                        {
-                            <button type="button" class="tk-btn ghost"
-                                    @onclick="@(() => AddSenderFromInbox(inbox.Sender))">Add to sender registry</button>
-                        }
+                                    @onclick="@(() => CaptureInboxAsync(inbox))">
+                                @(_inboxBlockCount > 1 ? $"Capture {_inboxBlockCount} blocks for review" : "Capture for review")
+                            </button>
+                            @if (!inbox.IsAllowlisted)
+                            {
+                                <button type="button" class="tk-btn ghost"
+                                        @onclick="@(() => AddSenderFromInbox(inbox.Sender))">Add to sender registry</button>
+                            }
+                        </div>
                     </div>
 
                     @if (_inboxError != null)

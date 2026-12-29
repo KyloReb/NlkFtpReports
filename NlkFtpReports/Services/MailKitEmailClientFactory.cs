@@ -54,11 +54,7 @@ public sealed class MailKitEmailClientFactory : IEmailClientFactory
         public async Task<IReadOnlyList<long>> GetCandidateUidsAsync(
             IReadOnlyCollection<string> allowedSenders, bool includeSeen, CancellationToken ct = default)
         {
-            // Gmail SEARCH FROM is a substring filter; the poller re-checks exact addresses.
-            var query = includeSeen && allowedSenders.Count > 0
-                ? allowedSenders.Select(s => (SearchQuery)SearchQuery.FromContains(s))
-                    .Aggregate((a, b) => a.Or(b))
-                : SearchQuery.NotSeen;
+            var query = includeSeen ? SearchQuery.All : SearchQuery.NotSeen;
             var uids = await _inbox.SearchAsync(query, ct);
             var ids = uids.Select(u => (long)u.Id).ToList();
             return includeSeen ? ids.OrderDescending().ToList() : ids;

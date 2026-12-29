@@ -24,6 +24,7 @@ public partial class NewEmailReview
     private EmailInboxPreviewItem? _selectedInbox;
     private string? _inboxBody;
     private string? _inboxWarning;
+    private int _inboxBlockCount;
     private string? _inboxError;
     private bool _inboxBusy;
     private List<EmailSubmissionRecord> _items = new();
@@ -221,8 +222,15 @@ public partial class NewEmailReview
                 });
             }
             _attachments = await Store.ListEmailAttachmentsAsync(messageId);
-            _inboxWarning = string.Join(" ", new[] { parsedWarning(message, saved.Saved.Count) }
-                .Concat(saved.Warnings).Where(w => !string.IsNullOrWhiteSpace(w)));
+            var parsed = EmailComplaintParser.ParseAll(message.BodyText, message.BodyHtml,
+                Senders, message.Sender, InboxOptions.Value.SenderMerchantConflictPolicy,
+                InboxOptions.Value.MaxBodyChars, saved.Saved.Count);
+            _inboxBlockCount = parsed.Count;
+            var warnings = parsed.Select(p => p.ParseWarning).Concat(saved.Warnings)
+                .Where(w => !string.IsNullOrWhiteSpace(w)).Distinct().ToList();
+            if (parsed.Count > 1)
+                warnings.Add($"{parsed.Count} complaint blocks found; capturing creates {parsed.Count} review items.");
+            _inboxWarning = warnings.Count > 0 ? string.Join(" ", warnings) : null;
         }
         catch (Exception ex)
         {
@@ -233,19 +241,11 @@ public partial class NewEmailReview
             _inboxBusy = false;
             StateHasChanged();
         }
-
-        string? parsedWarning(EmailMessageEnvelope envelope, int images)
-        {
-            var parsed = EmailComplaintParser.Parse(envelope.BodyText, envelope.BodyHtml,
-                Senders, envelope.Sender, InboxOptions.Value.SenderMerchantConflictPolicy,
-                InboxOptions.Value.MaxBodyChars, images);
-            return parsed.ParseWarning;
-        }
     }
 
     private async Task CaptureInboxAsync(EmailInboxPreviewItem item)
     {
-        if (_inboxBusy || !item.IsAllowlisted) return;
+        if (_inboxBusy) return;
         _inboxBusy = true;
         _inboxError = null;
         StateHasChanged();
@@ -264,36 +264,13 @@ public partial class NewEmailReview
                 return;
             }
             var saved = await AttachmentStore.SaveAsync(messageId, message.Attachments);
-            var body = EmailContentNormalizer.Normalize(
-                message.BodyText, message.BodyHtml, InboxOptions.Value.MaxBodyChars);
-            var parsed = EmailComplaintParser.Parse(message.BodyText, message.BodyHtml,
-                Senders, message.Sender, InboxOptions.Value.SenderMerchantConflictPolicy,
-                InboxOptions.Value.MaxBodyChars, saved.Saved.Count);
-            var now = DateTime.UtcNow;
-            var submission = new EmailSubmissionRecord
-            {
-                MessageId = messageId,
-                Sender = item.Sender,
-                Subject = item.Subject,
-                ReceivedUtc = item.ReceivedUtc,
-                BodyText = body,
-                BodyHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes(body))),
-                Status = "AwaitingReview",
-                MerchantName = parsed.Item.MerchantName,
-                DerivedJson = JsonSerializer.Serialize(parsed.Item),
-                ParseWarning = string.Join(" ", new[] { parsed.ParseWarning }
-                    .Concat(saved.Warnings).Where(w => !string.IsNullOrWhiteSpace(w))),
-                CreatedUtc = now,
-                UpdatedUtc = now
-            };
-            var rows = saved.Saved.Select(a => new EmailAttachmentRecord
-            {
-                MessageId = messageId, FileName = a.FileName, ContentType = a.ContentType,
-                Bytes = a.Bytes, StoredPath = a.StoredPath, Sha256 = a.Sha256, IsImage = a.IsImage
-            }).ToList();
-            await Store.SaveEmailSubmissionWithAttachmentsAsync(submission, rows);
-            _notice = "Captured for review. No ticket created until you approve.";
+            var blocks = EmailSubmissionFactory.BuildBlocks(
+                message, messageId, Senders, InboxOptions.Value, saved);
+            foreach (var (submission, rows) in blocks)
+                await Store.SaveEmailSubmissionWithAttachmentsAsync(submission, rows);
+            _notice = blocks.Count > 1
+                ? $"Captured {blocks.Count} complaint blocks for review. No ticket created until you approve."
+                : "Captured for review. No ticket created until you approve.";
             await SetTabAsync("AwaitingReview");
             await SelectAsync(messageId);
         }

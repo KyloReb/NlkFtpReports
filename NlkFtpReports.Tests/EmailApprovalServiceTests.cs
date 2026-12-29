@@ -78,6 +78,30 @@ public class EmailApprovalServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ApproveRequiresMerchantNameForUnlistedSender()
+    {
+        await _db.InsertEmailSubmissionAsync(new EmailSubmissionRecord
+        {
+            MessageId = "<approve-3>", Sender = "stranger@example.com",
+            Status = "AwaitingReview", MerchantName = null,
+            DerivedJson = System.Text.Json.JsonSerializer.Serialize(new TicketSubmitItem
+            {
+                CardNumber = "4895041601856812",
+                Date = new DateTime(2026, 12, 15),
+                MerchantName = ""
+            }),
+            CreatedUtc = DateTime.UtcNow, UpdatedUtc = DateTime.UtcNow
+        });
+
+        var result = await _approval.ApproveAsync("<approve-3>");
+
+        Assert.False(result.Ok);
+        Assert.Contains("Merchant", result.Error);
+        Assert.Equal("AwaitingReview", (await _db.GetEmailSubmissionAsync("<approve-3>"))!.Status);
+        Assert.Equal(0, await _db.CountAsync());
+    }
+
+    [Fact]
     public async Task RejectRecordsNoteAndCreatesNoTicket()
     {
         await SeedSubmission();

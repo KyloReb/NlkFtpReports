@@ -16,7 +16,7 @@ public class EmailComplaintParserTests
         Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
         Assert.Contains("1,250.00", result.Item.Amount);
         Assert.Equal("REDACTED CARDHOLDER", result.Item.AccountName);
-        Assert.Null(result.ParseWarning);
+        Assert.Contains("Unlisted sender", result.ParseWarning);
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public class EmailComplaintParserTests
         Assert.Equal(new DateTime(2026, 12, 15), result.Item.Date);
         Assert.Contains("1,250.00", result.Item.Amount);
         Assert.DoesNotContain("hidden-secret", result.Item.ReferenceText);
-        Assert.Null(result.ParseWarning);
+        Assert.Contains("Unlisted sender", result.ParseWarning);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class EmailComplaintParserTests
         Assert.Equal("1111222233334444", result.Item.CardNumber);
         Assert.Equal(new DateTime(2026, 12, 16), result.Item.Date);
         Assert.DoesNotContain("9999", result.Item.CardNumber);
-        Assert.Null(result.ParseWarning);
+        Assert.Contains("Unlisted sender", result.ParseWarning);
     }
 
     [Fact]

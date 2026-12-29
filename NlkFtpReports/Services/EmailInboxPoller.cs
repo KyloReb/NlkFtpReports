@@ -94,10 +94,10 @@ public sealed class EmailInboxPoller : BackgroundService
                     if (envelope == null) continue;
                     messageId = NormalizeMessageId(envelope);
 
-                    // Never mark unrelated mail as read; leave it unseen for the operator.
-                    if (_senders.ResolveMerchant(envelope.Sender) == null)
+                    // Automated no-reply/OTP/security mail is not a customer complaint.
+                    if (EmailSubmissionFactory.IsAutomatedSender(envelope.Sender))
                     {
-                        _logger.LogDebug("Ignoring email outside sender allowlist");
+                        _logger.LogDebug("Ignoring automated sender without marking seen");
                         continue;
                     }
 
@@ -109,53 +109,30 @@ public sealed class EmailInboxPoller : BackgroundService
                     }
 
                     var saved = await _attachments.SaveAsync(messageId, envelope.Attachments, ct);
-                    var body = EmailContentNormalizer.Normalize(
-                        envelope.BodyText, envelope.BodyHtml, _options.MaxBodyChars);
-                    var parsed = EmailComplaintParser.Parse(
-                        envelope.BodyText, envelope.BodyHtml, _senders, envelope.Sender,
-                        _options.SenderMerchantConflictPolicy, _options.MaxBodyChars, saved.Saved.Count);
+                    var blocks = EmailSubmissionFactory.BuildBlocks(
+                        envelope, messageId, _senders, _options, saved);
 
-                    var warning = JoinWarnings(new[] { parsed.ParseWarning }.Concat(saved.Warnings));
-                    var now = DateTime.UtcNow;
-                    var submission = new EmailSubmissionRecord
+                    // Commit every block before \Seen so a crash is deduped next poll.
+                    var added = 0;
+                    foreach (var (submission, rows) in blocks)
                     {
-                        MessageId = messageId,
-                        Sender = envelope.Sender.Trim().ToLowerInvariant(),
-                        Subject = envelope.Subject,
-                        ReceivedUtc = envelope.ReceivedUtc,
-                        BodyText = body,
-                        BodyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))),
-                        Status = "AwaitingReview",
-                        MerchantName = parsed.Item.MerchantName,
-                        DerivedJson = JsonSerializer.Serialize(parsed.Item),
-                        ParseWarning = warning,
-                        CreatedUtc = now,
-                        UpdatedUtc = now
-                    };
-                    var rows = saved.Saved.Select(a => new EmailAttachmentRecord
-                    {
-                        MessageId = messageId,
-                        FileName = a.FileName,
-                        ContentType = a.ContentType,
-                        Bytes = a.Bytes,
-                        StoredPath = a.StoredPath,
-                        Sha256 = a.Sha256,
-                        IsImage = a.IsImage
-                    }).ToList();
-
-                    // Commit before \Seen so a crash before MarkSeen is deduped next poll.
-                    if (!await _store.SaveEmailSubmissionWithAttachmentsAsync(submission, rows))
-                    {
-                        run.Duplicate++;
-                        await MarkSeenAsync(client, uid);
-                        continue;
+                        if (await _store.HasEmailSubmissionAsync(submission.MessageId))
+                        {
+                            run.Duplicate++;
+                            continue;
+                        }
+                        if (await _store.SaveEmailSubmissionWithAttachmentsAsync(submission, rows))
+                        {
+                            added++;
+                            _logger.LogInformation(
+                                "Email intake captured MessageId={MessageId} Sender={Sender} Images={Images} Warning={HasWarning}",
+                                submission.MessageId, submission.Sender, rows.Count,
+                                submission.ParseWarning != null);
+                        }
                     }
-
-                    run.New++;
+                    if (added == 0) run.Duplicate++;
+                    else run.New += added;
                     await MarkSeenAsync(client, uid);
-                    _logger.LogInformation(
-                        "Email intake captured MessageId={MessageId} Sender={Sender} Images={Images} Warning={HasWarning}",
-                        messageId, submission.Sender, rows.Count, warning != null);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -228,12 +205,6 @@ public sealed class EmailInboxPoller : BackgroundService
             CapturedUtc = DateTime.UtcNow,
             Replayable = true
         });
-    }
-
-    private static string? JoinWarnings(IEnumerable<string?> parts)
-    {
-        var joined = string.Join(" ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
-        return joined.Length == 0 ? null : joined;
     }
 
     private static string Truncate(string? value, int max) =>

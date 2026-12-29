@@ -74,8 +74,9 @@ public sealed class EmailReplyService
         message.Body = new TextPart("plain") { Text = body.Replace("\r\n", "\n") + "\n" };
         if (!string.IsNullOrWhiteSpace(submission.MessageId))
         {
-            message.Headers["In-Reply-To"] = submission.MessageId;
-            message.Headers["References"] = submission.MessageId;
+            var originalId = EmailSubmissionFactory.OriginalMessageId(submission.MessageId);
+            message.Headers["In-Reply-To"] = originalId;
+            message.Headers["References"] = originalId;
         }
 
         string messageId;

@@ -93,6 +93,22 @@ public class EmailReplyServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ThreadedReplyUsesOriginalMessageIdForSplitBlocks()
+    {
+        var ticketId = await SeedLinkedTicket();
+        await _db.UpdateEmailSubmissionAsync(new EmailSubmissionRecord
+        {
+            MessageId = "<orig-1>#2", Sender = "client@example.com",
+            Subject = "Disputed debit", Status = "Approved", TicketId = ticketId,
+            CreatedUtc = DateTime.UtcNow, UpdatedUtc = DateTime.UtcNow
+        });
+
+        Assert.True((await _service.SendAsync(ticketId, "Follow-up", "Payable")).Ok);
+
+        Assert.Contains("In-Reply-To: <orig-1>", _sender.Messages.Single().ToString());
+    }
+
+    [Fact]
     public async Task SmtpFailureDoesNotMarkReplySent()
     {
         var ticketId = await SeedLinkedTicket();
