@@ -487,6 +487,8 @@ public partial class Tickets
             sb.Append("<span class=\"tk-badge warn\">AccountConflict</span>");
         else if (reason == "AwaitingReports")
             sb.Append("<span class=\"tk-badge warn\">For next-day report</span>");
+        else if (reason is "CardNotFound" or "NotFound")
+            sb.Append($"<span class=\"tk-badge fail\">{WebUtility.HtmlEncode(reason)}</span>");
         else if (reason.Length > 0 && reason != "AccountConflict")
             sb.Append(WebUtility.HtmlEncode(reason));
         var badge = ClassificationBadge(ticket).Value;

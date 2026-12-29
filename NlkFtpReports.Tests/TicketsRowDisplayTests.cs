@@ -52,6 +52,24 @@ public class TicketsRowDisplayTests
         Assert.Equal("<span class=\"tk-badge reversal\">REVERSAL</span>", html);
     }
 
+    [Theory]
+    [InlineData("CardNotFound")]
+    [InlineData("NotFound")]
+    public void ReviewMarkup_ShowsNotFoundChip(string reason)
+    {
+        var ticket = new TicketRecord
+        {
+            Status = TicketStatus.NotFound,
+            ReviewReason = reason,
+            BssProcessed = false
+        };
+
+        var html = Tickets.ReviewMarkup(ticket).Value;
+
+        Assert.Contains("tk-badge fail", html);
+        Assert.Contains(reason, html);
+    }
+
     [Fact]
     public void ReviewMarkup_KeepsOtherReasonsHtmlEncoded()
     {
