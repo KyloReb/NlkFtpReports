@@ -61,14 +61,16 @@ public sealed class ComplaintSheetService
     {
         if (_url is null || rows.Count == 0) return new SheetSendResult(false, 0);
 
-        var payload = new
+        var token = Environment.GetEnvironmentVariable("NLK_COMPLAINT_SHEET_TOKEN");
+        var payload = new Dictionary<string, object?>
         {
-            year,
-            rows,
-            row = targetRow > 0 ? targetRow : (int?)null,
-            clearYear = clearYear > 0 ? clearYear : (int?)null,
-            clearRow = clearRow > 0 ? clearRow : (int?)null
+            ["year"] = year,
+            ["rows"] = rows,
+            ["row"] = targetRow > 0 ? targetRow : null,
+            ["clearYear"] = clearYear > 0 ? clearYear : null,
+            ["clearRow"] = clearRow > 0 ? clearRow : null
         };
+        if (!string.IsNullOrWhiteSpace(token)) payload["token"] = token.Trim();
         var json = JsonSerializer.Serialize(payload);
 
         for (var attempt = 1; attempt <= 2; attempt++)

@@ -49,6 +49,23 @@ public class ComplaintSheetServiceTests
     }
 
     [Fact]
+    public async Task IncludesWriteTokenWhenConfigured()
+    {
+        Environment.SetEnvironmentVariable("NLK_COMPLAINT_SHEET_TOKEN", "sheet-write-token");
+        try
+        {
+            var handler = new FakeHandler((HttpStatusCode.OK, "{\"ok\":true,\"start\":308,\"rows\":1}"));
+            var service = Service("https://example.test/exec", handler);
+
+            var ok = await service.SendAsync(new[] { new object[] { "", "row" } });
+
+            Assert.True(ok.Ok);
+            Assert.Contains("\"token\":\"sheet-write-token\"", handler.LastJson);
+        }
+        finally { Environment.SetEnvironmentVariable("NLK_COMPLAINT_SHEET_TOKEN", null); }
+    }
+
+    [Fact]
     public async Task SuccessPostsOneJsonArrayOfRows()
     {
         var handler = new FakeHandler((HttpStatusCode.OK, "{\"ok\":true,\"start\":283,\"rows\":1}"));

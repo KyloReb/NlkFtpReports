@@ -60,7 +60,7 @@ function setup() {
   const max = sheet.getMaxRows();
   if (max > headerRow) sheet.getRange(headerRow + 1, 1, max - headerRow, 14).clearContent();
   return {
-    ok: true, v: 5, fileId: ss.getId(), url: ss.getUrl(),
+    ok: true, v: 6, fileId: ss.getId(), url: ss.getUrl(),
     headerRow: headerRow, firstDataRow: headerRow + 1, header: header
   };
 }
@@ -73,17 +73,32 @@ function text_(obj) {
 function doGet(e) {
   try {
     if (!e || !e.parameter || e.parameter.token !== SETUP_TOKEN)
-      return text_({ ok: false, error: 'unauthorized', v: 5 });
+      return text_({ ok: false, error: 'unauthorized', v: 6 });
     return text_(setup());
   } catch (err) {
-    return text_({ ok: false, error: String(err), v: 5 });
+    return text_({ ok: false, error: String(err), v: 6 });
   }
+}
+
+function writeToken_() {
+  return String(PropertiesService.getScriptProperties().getProperty('WRITE_TOKEN') || '').trim();
 }
 
 function doPost(e) {
   try {
     const payload = JSON.parse(e.postData.contents);
-    if (payload && payload.action === 'setup') return text_(setup());
+    if (payload && payload.action === 'setup') {
+      if (!e || !e.parameter || e.parameter.token !== SETUP_TOKEN)
+        return text_({ ok: false, error: 'unauthorized', v: 6 });
+      return text_(setup());
+    }
+
+    // Fail closed: writes require a shared token stored in Script Properties
+    // (NLK_COMPLAINT_SHEET_TOKEN on the app side), never hardcoded in the repo.
+    const expected = writeToken_();
+    if (!expected) return text_({ ok: false, error: 'WRITE_TOKEN not configured', v: 6 });
+    if (String(payload && payload.token || '') !== expected)
+      return text_({ ok: false, error: 'unauthorized', v: 6 });
 
     const year = payload && payload.year ? Number(payload.year) : 2026;
     const rows = Array.isArray(payload)
@@ -110,8 +125,8 @@ function doPost(e) {
         sheet.getRange(next + i, 14, 1, 1).setValue(row[10]);
       }
     });
-    return text_({ ok: true, year: year, start: next, rows: rows.length, v: 5 });
+    return text_({ ok: true, year: year, start: next, rows: rows.length, v: 6 });
   } catch (err) {
-    return text_({ ok: false, error: String(err), v: 5 });
+    return text_({ ok: false, error: String(err), v: 6 });
   }
 }
