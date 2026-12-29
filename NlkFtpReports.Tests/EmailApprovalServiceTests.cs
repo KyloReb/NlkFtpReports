@@ -102,6 +102,34 @@ public class EmailApprovalServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ApproveNormalizesPastedIdentifiersToDigits()
+    {
+        await _db.InsertEmailSubmissionAsync(new EmailSubmissionRecord
+        {
+            MessageId = "<approve-4>", Sender = "client@example.com",
+            Status = "AwaitingReview", MerchantName = "DCCCO",
+            DerivedJson = System.Text.Json.JsonSerializer.Serialize(new TicketSubmitItem
+            {
+                CardNumber = "6029 1491 6417 7809",
+                AccountNo = "999888 777666",
+                TraceNo = "999 999",
+                Date = new DateTime(2026, 12, 15),
+                Amount = "1,250.00",
+                MerchantName = "DCCCO"
+            }),
+            CreatedUtc = DateTime.UtcNow, UpdatedUtc = DateTime.UtcNow
+        });
+
+        var result = await _approval.ApproveAsync("<approve-4>");
+
+        Assert.True(result.Ok, result.Error);
+        var ticket = await _db.GetAsync(result.TicketId!.Value);
+        Assert.Equal("6029149164177809", ticket!.CardEntered);
+        Assert.Equal("999888777666", ticket.AccountEntered);
+        Assert.Equal("999999", ticket.TraceEntered);
+    }
+
+    [Fact]
     public async Task RejectRecordsNoteAndCreatesNoTicket()
     {
         await SeedSubmission();
