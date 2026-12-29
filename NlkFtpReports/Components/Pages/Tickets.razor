@@ -176,6 +176,26 @@
                         }
                         @ClassificationBadge(_selected)
                         @if (_selected.BssProcessed) { <span class="tk-badge processed">Processed</span> }
+                        <div class="tk-evidence-title-actions">
+                            <button type="button" class="tk-btn ghost" @onclick="ToggleProcessedAsync">
+                                @(_selected.BssProcessed ? "Reopen in overlay" : "Mark processed")
+                            </button>
+                            <button type="button" class="tk-btn cta" @onclick="ShowOverlayAsync">Show overlay</button>
+                            <div class="tk-row-menu">
+                                <button type="button" class="tk-btn ghost tk-menu-btn" title="More actions"
+                                        aria-label="More ticket actions" aria-haspopup="menu" aria-expanded="@_detailMenuOpen"
+                                        @onclick="() => _detailMenuOpen = !_detailMenuOpen">&#x22EE;</button>
+                                @if (_detailMenuOpen)
+                                {
+                                    <div class="tk-row-menu-pop tk-detail-menu-pop" role="menu" @onclick="() => _detailMenuOpen = false">
+                                        <button type="button" role="menuitem" @onclick="() => _showContext = !_showContext">
+                                            @(_showContext ? "Hide context" : "Show context")
+                                        </button>
+                                        <button type="button" role="menuitem" @onclick="ReprocessAsync" disabled="@_busy">Reprocess</button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
                     </div>
                     <span class="tk-evidence-sub">
                         @_selected.MatchBasis · @_selected.Confidence · @_selected.Status
@@ -219,26 +239,6 @@
                             }
                         </div>
                     }
-                </div>
-                <div class="tk-evidence-title-actions">
-                    <button type="button" class="tk-btn ghost" @onclick="ToggleProcessedAsync">
-                        @(_selected.BssProcessed ? "Reopen in overlay" : "Mark processed")
-                    </button>
-                    <button type="button" class="tk-btn cta" @onclick="ShowOverlayAsync">Show overlay</button>
-                    <div class="tk-row-menu">
-                        <button type="button" class="tk-btn ghost tk-menu-btn" title="More actions"
-                                aria-label="More ticket actions" aria-haspopup="menu" aria-expanded="@_detailMenuOpen"
-                                @onclick="() => _detailMenuOpen = !_detailMenuOpen">&#x22EE;</button>
-                        @if (_detailMenuOpen)
-                        {
-                            <div class="tk-row-menu-pop tk-detail-menu-pop" role="menu" @onclick="() => _detailMenuOpen = false">
-                                <button type="button" role="menuitem" @onclick="() => _showContext = !_showContext">
-                                    @(_showContext ? "Hide context" : "Show context")
-                                </button>
-                                <button type="button" role="menuitem" @onclick="ReprocessAsync" disabled="@_busy">Reprocess</button>
-                            </div>
-                        }
-                    </div>
                 </div>
             </div>
             <div class="tk-detail-sections">
