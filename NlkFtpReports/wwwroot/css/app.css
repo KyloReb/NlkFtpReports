@@ -3030,6 +3030,11 @@ span.ln.evidence-hit {
   flex-wrap: wrap;
 }
 
+.tk-evidence-title-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
 .tk-detail-title-line {
   display: flex;
   align-items: center;
