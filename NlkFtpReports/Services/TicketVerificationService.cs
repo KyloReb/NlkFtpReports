@@ -222,8 +222,7 @@ public class TicketVerificationService
             .ThenBy(m => m.Candidate.LineNumber)
             .ToList();
 
-        var best = ordered[0];
-        var evidences = ordered.Select(m => new TicketEvidence
+        var evidences = TicketEvidencePresenter.Order(ordered.Select(m => new TicketEvidence
         {
             LineNumber = m.Candidate.LineNumber,
             MatchedLine = m.Candidate.Line,
@@ -235,9 +234,18 @@ public class TicketVerificationService
             EntryHash = m.Candidate.Hash,
             Kind = status.ToString(),
             ReviewReason = m.Reason,
-            IsPrimary = ReferenceEquals(m, best),
             IsDefault = AutoOpenPatternMatcher.IsDefault(m.Candidate.EntryKey, patterns)
-        }).ToList();
+        }));
+
+        // Use the same primary row the ticket detail UI selects so the table,
+        // expanded evidence and complaint sheet all agree.
+        var primary = TicketEvidencePresenter.PrimaryEvidence(evidences)!;
+        foreach (var e in evidences) e.IsPrimary = ReferenceEquals(e, primary);
+        var best = ordered.FirstOrDefault(m =>
+                       m.Candidate.Line == primary.MatchedLine &&
+                       m.Candidate.LineNumber == primary.LineNumber &&
+                       m.Candidate.EntryKey == primary.SourceEntry)
+                   ?? ordered[0];
 
         return new TicketVerificationResult
         {
@@ -245,14 +253,14 @@ public class TicketVerificationService
             MatchBasis = basis,
             Confidence = best.Confidence,
             ReviewReason = best.Reason,
-            MatchedLine = best.Candidate.Line,
-            LineNumber = best.Candidate.LineNumber,
-            HeaderLine = best.Candidate.Header,
-            ContextBefore = best.Candidate.Before,
-            ContextAfter = best.Candidate.After,
-            EntryHash = best.Candidate.Hash,
-            SourceArchive = best.Candidate.ArchivePath,
-            SourceEntry = best.Candidate.EntryKey,
+            MatchedLine = primary.MatchedLine,
+            LineNumber = primary.LineNumber,
+            HeaderLine = primary.HeaderLine,
+            ContextBefore = primary.ContextBefore,
+            ContextAfter = primary.ContextAfter,
+            EntryHash = primary.EntryHash,
+            SourceArchive = primary.SourceArchive,
+            SourceEntry = primary.SourceEntry,
             SearchedScopes = scope,
             Evidences = evidences
         };

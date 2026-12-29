@@ -1,0 +1,9 @@
+[
+  { "Email": "atmcentercards@dccco.coop", "Merchant": "DCCCO", "Enabled": true, "Notes": "DCCCO - ATM Center Cards" },
+  { "Email": "sundaemush25@gmail.com", "Merchant": "KENZO KEISHA BPRC", "Enabled": true },
+  { "Email": "smpc.latrinidad2018@gmail.com", "Merchant": "SMPCC", "Enabled": true },
+  { "Email": "lasernalovely@gmail.com", "Merchant": "RB JAMINDAN", "Enabled": true },
+  { "Email": "smpcbitalag@yahoo.com", "Merchant": "SUYO MPC BITALAG", "Enabled": true },
+  { "Email": "apluscavite@gmail.com", "Merchant": "RB DOLORES", "Enabled": true },
+  { "Email": "dnasrimah@gmail.com", "Merchant": "DJHARS REMITTANCE SER.", "Enabled": true, "Notes": "DJHARS REMITTANCE SER." }
+]

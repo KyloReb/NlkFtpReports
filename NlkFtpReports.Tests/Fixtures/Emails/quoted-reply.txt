@@ -1,0 +1,10 @@
+Good day, please check this debit.
+
+Date: December 16, 2026
+Card number: 1111 2222 3333 4444
+Amount: 500.00
+
+On Mon, 28 Dec 2026 09:10:00 +0800, Client wrote:
+> Date: November 1, 2026
+> Card number: 9999 8888 7777 6666
+> Amount: 9,999.00

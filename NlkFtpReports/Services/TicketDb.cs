@@ -44,7 +44,9 @@ public class TicketDb : IDisposable
         {
             Execute("PRAGMA journal_mode=WAL;");
             Execute("PRAGMA synchronous=NORMAL;");
+            Execute("PRAGMA busy_timeout=5000;");
             CreateSchema();
+            CreateEmailSchema();
             EnsureEvidenceColumns();
             EnsureDailyNumbers();
             EnsureIdentifiers();
@@ -129,6 +131,71 @@ public class TicketDb : IDisposable
                 IsDefault     INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS IX_Evidence_Ticket ON TicketEvidences(TicketId);
+        ");
+    }
+
+    /// <summary>Additive tables for review-first email intake; existing data untouched.</summary>
+    private void CreateEmailSchema()
+    {
+        Execute(@"
+            CREATE TABLE IF NOT EXISTS EmailSubmissions (
+                MessageId       TEXT PRIMARY KEY,
+                Sender          TEXT NOT NULL,
+                Subject         TEXT,
+                ReceivedUtc     TEXT,
+                BodyText        TEXT,
+                BodyHash        TEXT,
+                Status          TEXT NOT NULL,
+                MerchantName    TEXT,
+                DerivedJson     TEXT,
+                ParseWarning    TEXT,
+                ReviewNote      TEXT,
+                ReviewedAtUtc   TEXT,
+                TicketId        INTEGER,
+                ReplySentUtc    TEXT,
+                ReplyTemplate   TEXT,
+                ReplyMessageId  TEXT,
+                ReplyTo         TEXT,
+                CreatedUtc      TEXT NOT NULL,
+                UpdatedUtc      TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_EmailSubmissions_Status ON EmailSubmissions(Status);
+
+            CREATE TABLE IF NOT EXISTS EmailAttachments (
+                Id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                MessageId     TEXT NOT NULL,
+                FileName      TEXT NOT NULL,
+                ContentType   TEXT NOT NULL DEFAULT '',
+                Bytes         INTEGER NOT NULL DEFAULT 0,
+                StoredPath    TEXT NOT NULL,
+                Sha256        TEXT NOT NULL DEFAULT '',
+                IsImage       INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS IX_EmailAttachments_Message ON EmailAttachments(MessageId);
+
+            CREATE TABLE IF NOT EXISTS EmailPollRuns (
+                StartedUtc    TEXT NOT NULL,
+                FinishedUtc   TEXT,
+                Polled        INTEGER NOT NULL DEFAULT 0,
+                New           INTEGER NOT NULL DEFAULT 0,
+                Duplicate     INTEGER NOT NULL DEFAULT 0,
+                Failed        INTEGER NOT NULL DEFAULT 0,
+                ErrorMessage  TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS EmailInboxDeadLetters (
+                Id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                MessageId     TEXT,
+                Reason        TEXT NOT NULL,
+                CapturedUtc   TEXT NOT NULL,
+                Replayable    INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS InboxLease (
+                Id            INTEGER PRIMARY KEY CHECK (Id = 1),
+                OwnerInstance TEXT NOT NULL,
+                ExpiresUtc    TEXT NOT NULL
+            );
         ");
     }
 
@@ -919,6 +986,124 @@ public class TicketDb : IDisposable
             var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             while (r.Read()) result[r.GetString(0)] = r.GetInt32(1);
             return result;
+        }
+    });
+
+    /// <summary>Inserts one email submission; returns false when Message-Id was already seen.</summary>
+    public Task<bool> InsertEmailSubmissionAsync(EmailSubmissionRecord record) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"INSERT OR IGNORE INTO EmailSubmissions (
+                MessageId, Sender, Subject, ReceivedUtc, BodyText, BodyHash, Status,
+                MerchantName, DerivedJson, ParseWarning, ReviewNote, ReviewedAtUtc,
+                TicketId, ReplySentUtc, ReplyTemplate, ReplyMessageId, ReplyTo,
+                CreatedUtc, UpdatedUtc) VALUES (
+                @MessageId, @Sender, @Subject, @ReceivedUtc, @BodyText, @BodyHash, @Status,
+                @MerchantName, @DerivedJson, @ParseWarning, @ReviewNote, @ReviewedAtUtc,
+                @TicketId, @ReplySentUtc, @ReplyTemplate, @ReplyMessageId, @ReplyTo,
+                @CreatedUtc, @UpdatedUtc)";
+            Add(cmd, "@MessageId", record.MessageId);
+            Add(cmd, "@Sender", record.Sender);
+            Add(cmd, "@Subject", record.Subject);
+            Add(cmd, "@ReceivedUtc", record.ReceivedUtc?.ToString("O"));
+            Add(cmd, "@BodyText", record.BodyText);
+            Add(cmd, "@BodyHash", record.BodyHash);
+            Add(cmd, "@Status", record.Status);
+            Add(cmd, "@MerchantName", record.MerchantName);
+            Add(cmd, "@DerivedJson", record.DerivedJson);
+            Add(cmd, "@ParseWarning", record.ParseWarning);
+            Add(cmd, "@ReviewNote", record.ReviewNote);
+            Add(cmd, "@ReviewedAtUtc", record.ReviewedAtUtc?.ToString("O"));
+            Add(cmd, "@TicketId", record.TicketId);
+            Add(cmd, "@ReplySentUtc", record.ReplySentUtc?.ToString("O"));
+            Add(cmd, "@ReplyTemplate", record.ReplyTemplate);
+            Add(cmd, "@ReplyMessageId", record.ReplyMessageId);
+            Add(cmd, "@ReplyTo", record.ReplyTo);
+            Add(cmd, "@CreatedUtc", record.CreatedUtc.ToString("O"));
+            Add(cmd, "@UpdatedUtc", record.UpdatedUtc.ToString("O"));
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    });
+
+    public Task<EmailSubmissionRecord?> GetEmailSubmissionAsync(string messageId) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM EmailSubmissions WHERE MessageId=@MessageId";
+            Add(cmd, "@MessageId", messageId);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+            return new EmailSubmissionRecord
+            {
+                MessageId = Str(r, "MessageId"),
+                Sender = Str(r, "Sender"),
+                Subject = NullableStr(r, "Subject"),
+                ReceivedUtc = DateTime.TryParse(Str(r, "ReceivedUtc"), out var received) ? received : null,
+                BodyText = NullableStr(r, "BodyText"),
+                BodyHash = NullableStr(r, "BodyHash"),
+                Status = Str(r, "Status"),
+                MerchantName = NullableStr(r, "MerchantName"),
+                DerivedJson = NullableStr(r, "DerivedJson"),
+                ParseWarning = NullableStr(r, "ParseWarning"),
+                ReviewNote = NullableStr(r, "ReviewNote"),
+                ReviewedAtUtc = DateTime.TryParse(Str(r, "ReviewedAtUtc"), out var reviewed) ? reviewed : null,
+                TicketId = r.IsDBNull(r.GetOrdinal("TicketId")) ? null : r.GetInt64(r.GetOrdinal("TicketId")),
+                ReplySentUtc = DateTime.TryParse(Str(r, "ReplySentUtc"), out var replied) ? replied : null,
+                ReplyTemplate = NullableStr(r, "ReplyTemplate"),
+                ReplyMessageId = NullableStr(r, "ReplyMessageId"),
+                ReplyTo = NullableStr(r, "ReplyTo"),
+                CreatedUtc = ReadDate(r, "CreatedUtc"),
+                UpdatedUtc = ReadDate(r, "UpdatedUtc")
+            };
+        }
+    });
+
+    public Task InsertEmailAttachmentAsync(EmailAttachmentRecord record) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"INSERT INTO EmailAttachments
+                (MessageId, FileName, ContentType, Bytes, StoredPath, Sha256, IsImage)
+                VALUES (@MessageId, @FileName, @ContentType, @Bytes, @StoredPath, @Sha256, @IsImage)";
+            Add(cmd, "@MessageId", record.MessageId);
+            Add(cmd, "@FileName", record.FileName);
+            Add(cmd, "@ContentType", record.ContentType);
+            Add(cmd, "@Bytes", record.Bytes);
+            Add(cmd, "@StoredPath", record.StoredPath);
+            Add(cmd, "@Sha256", record.Sha256);
+            Add(cmd, "@IsImage", record.IsImage ? 1 : 0);
+            cmd.ExecuteNonQuery();
+        }
+    });
+
+    public Task<List<EmailAttachmentRecord>> ListEmailAttachmentsAsync(string messageId) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM EmailAttachments WHERE MessageId=@MessageId ORDER BY Id";
+            Add(cmd, "@MessageId", messageId);
+            using var r = cmd.ExecuteReader();
+            var list = new List<EmailAttachmentRecord>();
+            while (r.Read())
+            {
+                list.Add(new EmailAttachmentRecord
+                {
+                    Id = r.GetInt64(r.GetOrdinal("Id")),
+                    MessageId = Str(r, "MessageId"),
+                    FileName = Str(r, "FileName"),
+                    ContentType = Str(r, "ContentType"),
+                    Bytes = r.GetInt64(r.GetOrdinal("Bytes")),
+                    StoredPath = Str(r, "StoredPath"),
+                    Sha256 = Str(r, "Sha256"),
+                    IsImage = r.GetInt32(r.GetOrdinal("IsImage")) == 1
+                });
+            }
+            return list;
         }
     });
 

@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.Options;
 using NlkFtpReports.Models;
 using NlkFtpReports.Services;
 
@@ -8,6 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Bind NlkFtpSettings from appsettings.json section
 builder.Services.Configure<NlkFtpSettings>(
     builder.Configuration.GetSection("NlkFtpSettings"));
+builder.Services.Configure<EmailInboxOptions>(
+    builder.Configuration.GetSection("EmailInbox"));
 
 // ── DI Registration ──
 builder.Services.AddScoped<IArchiveService, ArchiveService>();
@@ -31,6 +34,21 @@ builder.Services.AddRazorComponents()
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+// ── Email intake startup validation (fail-closed: invalid config stops only intake) ──
+var emailOptions = app.Services.GetRequiredService<IOptions<EmailInboxOptions>>().Value;
+var emailErrors = emailOptions.Validate();
+if (emailErrors.Count > 0)
+{
+    emailOptions.Enabled = false;
+    app.Services.GetRequiredService<ILogger<Program>>()
+        .LogWarning("Email intake disabled by startup validation: {Errors}", string.Join("; ", emailErrors));
+}
+else if (emailOptions.Enabled)
+{
+    app.Services.GetRequiredService<ILogger<Program>>()
+        .LogInformation("Email intake enabled for {Host}:{Port}", emailOptions.Host, emailOptions.Port);
+}
 
 // ── Request logging (client IP + duration) ──
 app.Use(async (ctx, next) =>

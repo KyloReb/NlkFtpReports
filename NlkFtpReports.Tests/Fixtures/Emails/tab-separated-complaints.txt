@@ -1,0 +1,2 @@
+Card number	Account number	Date	Amount	Merchant	Acct name	Trace
+4895 0416 0185 6812	003400555554	December 15, 2026	1,250.00	BODY MERCHANT	REDACTED CARDHOLDER	001234

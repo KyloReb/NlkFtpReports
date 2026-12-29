@@ -36,22 +36,26 @@ public static class ComplaintSheetRow
     }
 
     /// <summary>
-    /// Aligns the entered card/account with the evidence: fills blanks and
-    /// replaces wrong or masked values. Leading-zero-only differences on
-    /// accounts are left alone; placeholder values like "0" are ignored.
+    /// Aligns the entered card/account/trace with the evidence: fills blanks and
+    /// replaces wrong or masked values. The resolved primary row is authoritative;
+    /// other evidence rows are only a fallback when it lacks a plausible value.
+    /// Leading-zero-only differences are left alone; placeholders like "0" are ignored.
     /// </summary>
     public static void ReconcileIdentifiers(TicketRecord ticket)
     {
-        // Prefer the primary row, but skip placeholders such as "0"; fall
-        // back to the other evidence rows in their stored order.
         var rows = new List<TransactionRow>();
-        var primaryLine = TicketEvidencePresenter.PrimaryLine(ticket.Evidences)
+        var ordered = TicketEvidencePresenter.Order(ticket.Evidences);
+        var primaryLine = TicketEvidencePresenter.PrimaryLine(ordered)
                           ?? ticket.MatchedLine;
+        TransactionRow? primary = null;
         if (!string.IsNullOrWhiteSpace(primaryLine) &&
-            TransactionRowParser.TryParse(primaryLine, out var primaryRow))
-            rows.Add(primaryRow);
+            TransactionRowParser.TryParse(primaryLine, out var parsedPrimary))
+        {
+            primary = parsedPrimary;
+            rows.Add(primary);
+        }
 
-        foreach (var evidence in ticket.Evidences)
+        foreach (var evidence in ordered)
         {
             if (string.IsNullOrWhiteSpace(evidence.MatchedLine)) continue;
             if (TransactionRowParser.TryParse(evidence.MatchedLine, out var row))
@@ -60,8 +64,9 @@ public static class ComplaintSheetRow
 
         if (rows.Count == 0) return;
 
-        var card = rows.Select(r => r.Card).Where(IsPlausible)
-            .OrderByDescending(v => v.Length).FirstOrDefault();
+        var card = Plausible(primary?.Card)
+            ?? rows.Select(r => r.Card).Where(IsPlausible)
+                .OrderByDescending(v => v.Length).FirstOrDefault();
         if (card != null)
         {
             var entered = IdentifierNormalizer.Normalize(ticket.CardEntered);
@@ -74,8 +79,9 @@ public static class ComplaintSheetRow
             }
         }
 
-        var account = rows.Select(r => r.Account).Where(IsPlausible)
-            .OrderByDescending(v => v.Length).FirstOrDefault();
+        var account = Plausible(primary?.Account)
+            ?? rows.Select(r => r.Account).Where(IsPlausible)
+                .OrderByDescending(v => v.Length).FirstOrDefault();
         if (account != null)
         {
             var entered = IdentifierNormalizer.Normalize(ticket.AccountEntered);
@@ -87,7 +93,24 @@ public static class ComplaintSheetRow
                 ticket.AccountNormalized = IdentifierNormalizer.DigitsOnly(account);
             }
         }
+
+        var trace = PlausibleTrace(primary?.Trace)
+            ?? rows.Select(r => r.Trace).Where(IsPlausibleTrace)
+                .OrderByDescending(v => v.Length).FirstOrDefault();
+        if (trace != null)
+        {
+            var entered = IdentifierNormalizer.Normalize(ticket.TraceEntered);
+            var matches = entered.Digits.Length > 0 &&
+                          IdentifierNormalizer.MatchesIgnoringLeadingZeros(trace, entered);
+            if (!matches)
+            {
+                ticket.TraceEntered = trace;
+                ticket.TraceNormalized = IdentifierNormalizer.DigitsOnly(trace);
+            }
+        }
     }
+
+    private static string? Plausible(string? value) => IsPlausible(value) ? value : null;
 
     private static bool IsPlausible(string? value)
     {
@@ -97,6 +120,15 @@ public static class ComplaintSheetRow
         if (IdentifierNormalizer.Normalize(value).IsMasked) return false;
         var digits = IdentifierNormalizer.DigitsOnly(value);
         return digits.Length >= 4 && digits.Any(c => c != '0');
+    }
+
+    private static string? PlausibleTrace(string? value) => IsPlausibleTrace(value) ? value : null;
+
+    private static bool IsPlausibleTrace(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var digits = IdentifierNormalizer.DigitsOnly(value);
+        return digits.Length >= 3 && digits.Any(c => c != '0');
     }
 
     /// <summary>Builds the 10-cell row written by the Apps Script doPost.</summary>
