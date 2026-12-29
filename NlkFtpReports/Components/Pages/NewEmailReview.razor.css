@@ -1,5 +1,10 @@
 .er-page { width: 100%; height: 100%; overflow-y: auto; box-sizing: border-box; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 12px; }
 .er-notice, .er-error { padding: 8px 12px; border-radius: var(--radius-sm); font-size: var(--body, 0.78rem); }
+.er-inline-feedback { display: flex; flex-direction: column; gap: 6px; }
+.er-inline-feedback .er-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.er-dismiss { background: transparent; border: none; color: inherit; font-size: var(--body, 0.78rem); cursor: pointer; padding: 0 2px; }
+.er-dismiss-label { display: flex; flex-direction: column; gap: 6px; font-size: var(--control, 0.68rem); color: var(--text-secondary); margin: 10px 0; }
+.er-loading { display: flex; align-items: center; gap: 10px; padding: 16px 12px; color: var(--text-secondary); font-size: var(--body, 0.78rem); }
 .er-notice { color: var(--success); background: var(--success-bg); border: 1px solid var(--success); }
 .er-error { color: var(--error); background: var(--error-bg); border: 1px solid var(--error); }
 .er-tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 6px; }

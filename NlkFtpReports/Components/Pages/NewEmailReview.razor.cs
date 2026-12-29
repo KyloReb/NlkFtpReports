@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Options;
 using NlkFtpReports.Models;
 using NlkFtpReports.Services;
@@ -39,6 +40,10 @@ public partial class NewEmailReview
     private string? _error;
     private string? _notice;
     private bool _busy;
+    private bool _loading = true;
+    private string _loadingLabel = "Loading Gmail inbox…";
+    private bool _rejectDialogOpen;
+    private string? _registryNotice;
     private bool _registryOpen;
     private List<SenderEntry> _registryEntries = new();
     private string _newSenderEmail = "";
@@ -65,30 +70,41 @@ public partial class NewEmailReview
 
     private async Task LoadAsync()
     {
-        if (_tab == "Inbox")
+        _loading = true;
+        _loadingLabel = _tab == "Inbox" ? "Loading Gmail inbox…" : $"Loading {TabLabel(_tab).ToLowerInvariant()}…";
+        StateHasChanged();
+        try
         {
-            try
+            if (_tab == "Inbox")
             {
-                _inboxItems = (await Preview.GetRecentAsync(50)).ToList();
-                _inboxError = null;
+                try
+                {
+                    _inboxItems = (await Preview.GetRecentAsync(50)).ToList();
+                    _inboxError = null;
+                }
+                catch (Exception ex)
+                {
+                    _inboxError = $"Cannot open Gmail inbox: {ex.Message}";
+                }
+                return;
             }
-            catch (Exception ex)
-            {
-                _inboxError = $"Cannot open Gmail inbox: {ex.Message}";
-            }
-            return;
-        }
 
-        _counts = await Store.EmailStatusCountsAsync();
-        _deadLetters = await Store.ListEmailDeadLettersAsync();
-        _items = _tab == "DeadLetter"
-            ? new()
-            : await Store.ListEmailSubmissionsAsync(_tab);
-        if (_selectedMessageId != null && !_items.Any(x => x.MessageId == _selectedMessageId))
-            _selectedMessageId = null;
-        if (_selectedMessageId != null)
-            await SelectAsync(_selectedMessageId, reload: false);
-        if (_registryOpen) _registryEntries = Senders.Load().ToList();
+            _counts = await Store.EmailStatusCountsAsync();
+            _deadLetters = await Store.ListEmailDeadLettersAsync();
+            _items = _tab == "DeadLetter"
+                ? new()
+                : await Store.ListEmailSubmissionsAsync(_tab);
+            if (_selectedMessageId != null && !_items.Any(x => x.MessageId == _selectedMessageId))
+                _selectedMessageId = null;
+            if (_selectedMessageId != null)
+                await SelectAsync(_selectedMessageId, reload: false);
+            if (_registryOpen) _registryEntries = Senders.Load().ToList();
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
     }
 
     private async Task SetTabAsync(string tab)
@@ -100,7 +116,6 @@ public partial class NewEmailReview
         _inboxWarning = null;
         _attachments.Clear();
         _error = null;
-        _notice = null;
         await LoadAsync();
     }
 
@@ -108,7 +123,6 @@ public partial class NewEmailReview
     {
         _selectedMessageId = messageId;
         _error = null;
-        _notice = null;
         _fullImageUrl = null;
         if (reload) await LoadAsync();
         var submission = await Store.GetEmailSubmissionAsync(messageId);
@@ -159,18 +173,39 @@ public partial class NewEmailReview
         }
     }
 
-    private async Task RejectAsync()
+    private void DismissNotice() => _notice = null;
+
+    private void OpenRejectDialog()
     {
         if (Selected == null || _busy) return;
+        _error = null;
+        _rejectDialogOpen = true;
+        StateHasChanged();
+    }
+
+    private void CloseRejectDialog()
+    {
+        if (_busy) return;
+        _rejectDialogOpen = false;
+    }
+
+    private void OnRejectKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") CloseRejectDialog();
+    }
+
+    private async Task ConfirmRejectAsync()
+    {
+        if (!_rejectDialogOpen || Selected == null || _busy) return;
         _busy = true;
         _error = null;
-        _notice = null;
         StateHasChanged();
         try
         {
             var result = await Approval.RejectAsync(Selected.MessageId, _reviewNote);
             if (result.Ok)
             {
+                _rejectDialogOpen = false;
                 _notice = "Rejected; no ticket was created.";
                 await LoadAsync();
             }
@@ -325,7 +360,7 @@ public partial class NewEmailReview
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(rows,
             new JsonSerializerOptions { WriteIndented = true }));
         _registryEntries = Senders.Load().ToList();
-        _notice = "Sender registry saved; changes apply on the next poll.";
+        _registryNotice = "Sender registry saved; changes apply on the next poll.";
     }
 
     private static string AttachmentUrl(string messageId, long id) =>
