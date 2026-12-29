@@ -91,17 +91,18 @@ public class MerchantHoverCssTests
     }
 
     [Fact]
-    public void RemarksCellReservesPillSpaceSoHoverStaysInsideTheColumn()
+    public void TablePinsRemarksWidthSoThePillGapNeverStretches()
     {
-        var css = ReadAppCss();
-        var cell = Rule(css, ".tk-review-cell");
-        var minWidth = Regex.Match(cell, @"min-width:\s*(\d+)px");
+        var css = Normalized(ReadAppCss());
 
-        Assert.True(minWidth.Success && int.Parse(minWidth.Groups[1].Value) >= 220,
-            "Remarks column must reserve room for badges and the pill without shifting the row");
+        Assert.Contains("min-width: 1044px;", Rule(css, ".tk-table"));
+        Assert.DoesNotContain("table-layout: fixed;", Rule(css, ".tk-table"));
+        Assert.Contains(".tk-table th:nth-child(3), .tk-table td:nth-child(3) { width: calc((100% - 370px)", css);
+        Assert.Contains(".tk-table th:nth-child(10), .tk-table td.tk-review-cell { width: 240px; }", css);
+        Assert.Contains(".tk-table th:nth-child(11), .tk-table td:last-child { width: 46px; }", css);
+        Assert.DoesNotContain(".tk-review-cell { min-width:", css);
         Assert.DoesNotContain("justify-content: flex-end;", Rule(css, ".tk-review-inner"));
         Assert.Contains("z-index: 1;", Rule(css, ".tk-row-menu"));
-        Assert.Contains("background: var(--bg-elevated);", Rule(css,
-            " .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-row-menu .tk-menu-btn"));
+        Assert.DoesNotContain(".tk-row-menu .tk-menu-btn", css);
     }
 }

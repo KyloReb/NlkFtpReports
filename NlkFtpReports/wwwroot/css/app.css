@@ -2792,7 +2792,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 
 @media (max-width: 900px) {
   .tk-scroll-hint { display: block; }
-  .tk-table { min-width: 760px; }
+  .tk-table { min-width: 1044px; }
 }
 
 @media (max-width: 700px) {
@@ -2806,9 +2806,23 @@ mark.fmc-line.fmc-active mark.fmc-match {
 
 .tk-table {
   width: 100%;
+  min-width: 1044px;
   border-collapse: collapse;
   font-size: 0.67rem;
 }
+
+/* Fixed-width chevron, #, Remarks and actions columns; only the data columns absorb wide-screen slack. */
+.tk-table th:nth-child(1), .tk-table td.tk-chevron { width: 28px; }
+.tk-table th:nth-child(2), .tk-table td.tk-col-num { width: 56px; }
+.tk-table th:nth-child(3), .tk-table td:nth-child(3) { width: calc((100% - 370px) * 0.172); }
+.tk-table th:nth-child(4), .tk-table td:nth-child(4) { width: calc((100% - 370px) * 0.185); }
+.tk-table th:nth-child(5), .tk-table td:nth-child(5) { width: calc((100% - 370px) * 0.185); }
+.tk-table th:nth-child(6), .tk-table td:nth-child(6) { width: calc((100% - 370px) * 0.129); }
+.tk-table th:nth-child(7), .tk-table td:nth-child(7) { width: calc((100% - 370px) * 0.086); }
+.tk-table th:nth-child(8), .tk-table td:nth-child(8) { width: calc((100% - 370px) * 0.142); }
+.tk-table th:nth-child(9), .tk-table td:nth-child(9) { width: calc((100% - 370px) * 0.101); }
+.tk-table th:nth-child(10), .tk-table td.tk-review-cell { width: 240px; }
+.tk-table th:nth-child(11), .tk-table td:last-child { width: 46px; }
 
 .tk-table th,
 .tk-table td {
@@ -2895,8 +2909,6 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
-.tk-review-cell { min-width: 240px; }
-
 .tk-review-inner {
   display: flex;
   align-items: center;
@@ -2911,7 +2923,6 @@ mark.fmc-line.fmc-active mark.fmc-match {
   align-items: center;
   gap: 4px;
   flex: none;
-  transition: transform var(--transition-fast);
 }
 
 .tk-merchant-hint {
@@ -2942,15 +2953,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
   pointer-events: auto;
 }
 
-/* The pill fits inside the reserved Remarks width; for the 120px cap it may sit under the actions button. */
-.tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-row-menu .tk-menu-btn {
-  background: var(--bg-elevated);
-}
-
-.tk-col-num {
-  width: 56px;
-  text-align: center;
-}
+.tk-col-num { text-align: center; }
 
 .tk-sort {
   display: inline-flex;
