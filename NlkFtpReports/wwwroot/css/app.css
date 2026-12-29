@@ -2894,6 +2894,8 @@ mark.fmc-line.fmc-active mark.fmc-match {
   border: 1px solid var(--border-accent);
 }
 
+.tk-review-cell { position: relative; }
+
 .tk-review-inner {
   display: flex;
   align-items: center;
@@ -2907,12 +2909,16 @@ mark.fmc-line.fmc-active mark.fmc-match {
   align-items: center;
   gap: 4px;
   flex: none;
+  transition: transform var(--transition-fast);
 }
 
 .tk-merchant-hint {
-  display: none;
-  flex: none;
-  margin-left: auto;
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translate(12px, -50%);
+  opacity: 0;
+  pointer-events: none;
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2924,21 +2930,26 @@ mark.fmc-line.fmc-active mark.fmc-match {
   color: var(--accent-ink);
   font-size: 0.6rem;
   font-weight: 700;
-  opacity: 0;
-  transform: translateX(12px);
-}
-
-@keyframes tk-merchant-in {
-  from { opacity: 0; transform: translateX(12px); }
-  to { opacity: 1; transform: translateX(0); }
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .tk-table tbody tr:hover .tk-merchant-hint,
 .tk-table tbody tr:focus-within .tk-merchant-hint {
-  display: inline-block;
   opacity: 1;
-  transform: translateX(0);
-  animation: tk-merchant-in var(--transition-fast) cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform: translate(0, -50%);
+}
+
+/* Only the hovered row shifts left, clearing 120px for the pill without changing any column width. */
+.tk-table tbody tr > td:not(.tk-review-cell):not(:last-child) {
+  transition: transform var(--transition-fast);
+}
+
+.tk-table tbody tr:hover > td:not(.tk-review-cell):not(:last-child) {
+  transform: translateX(-128px);
+}
+
+.tk-table tbody tr:hover .tk-review-badges {
+  transform: translateX(-128px);
 }
 
 .tk-col-num {
@@ -3689,10 +3700,13 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tk-merchant-hint { transform: none; }
+  .tk-merchant-hint {
+    transform: translate(0, -50%);
+    transition: opacity var(--transition-fast);
+  }
 
-  .tk-table tbody tr:hover .tk-merchant-hint,
-  .tk-table tbody tr:focus-within .tk-merchant-hint { animation: none; }
+  .tk-table tbody tr > td:not(.tk-review-cell):not(:last-child),
+  .tk-review-badges { transition: none; }
 
   .entry-list,
   .skeleton,
