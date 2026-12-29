@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using NlkFtpReports.Models;
+
 namespace NlkFtpReports.Services;
 
 public static class DiagnosticsEndpoint
@@ -9,12 +13,18 @@ public static class DiagnosticsEndpoint
             return Results.Content(PageHtml, "text/html");
         });
 
-        app.MapGet("/diagnostics/stats", () =>
+        app.MapGet("/diagnostics/stats", async (
+            [FromServices] IEmailSubmissionStore emailStore,
+            [FromServices] IOptions<EmailInboxOptions> inbox,
+            [FromServices] TicketDb db) =>
         {
             var mem = GC.GetTotalMemory(false);
             var proc = System.Diagnostics.Process.GetCurrentProcess();
             var memMb = (int)(mem / 1024 / 1024);
             var wsMb = (int)(proc.WorkingSet64 / 1024 / 1024);
+            var counts = await emailStore.EmailStatusCountsAsync();
+            var lastRun = await db.GetLastEmailPollRunAsync();
+            var deadLetters = await emailStore.ListEmailDeadLettersAsync(5);
 
             return Results.Json(new
             {
@@ -30,7 +40,15 @@ public static class DiagnosticsEndpoint
                 cpu = $"{proc.TotalProcessorTime.TotalSeconds:F1}",
                 threads = proc.Threads.Count,
                 uptime = $"{(DateTime.Now - proc.StartTime):dd\\d\\ hh\\:mm\\:ss}",
-                dotnet = Environment.Version.ToString()
+                dotnet = Environment.Version.ToString(),
+                intakeEnabled = inbox.Value.Enabled,
+                lastEmailPollUtc = lastRun?.FinishedUtc,
+                lastEmailPollError = lastRun?.ErrorMessage,
+                awaitingEmail = counts.GetValueOrDefault("AwaitingReview", 0),
+                approvedEmail = counts.GetValueOrDefault("Approved", 0),
+                rejectedEmail = counts.GetValueOrDefault("Rejected", 0),
+                deadLetterEmail = counts.GetValueOrDefault("DeadLetter", 0),
+                deadLetterReasons = deadLetters.Select(d => d.Reason).ToArray()
             });
         });
     }

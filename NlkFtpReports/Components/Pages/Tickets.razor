@@ -180,6 +180,12 @@
                             <button type="button" class="tk-btn ghost" @onclick="ToggleProcessedAsync">
                                 @(_selected.BssProcessed ? "Reopen in overlay" : "Mark processed")
                             </button>
+                            @if (_linkedEmail != null)
+                            {
+                                <button type="button" class="tk-btn ghost" @onclick="OpenReplyDialogAsync">
+                                    @(_linkedEmail.ReplySentUtc.HasValue ? "Reply sent · Send again" : "Reply to sender")
+                                </button>
+                            }
                             <button type="button" class="tk-btn cta" @onclick="ShowOverlayAsync">Show overlay</button>
                             <div class="tk-row-menu">
                                 <button type="button" class="tk-btn ghost tk-menu-btn" title="More actions"
@@ -704,5 +710,35 @@
                 </div>
             </div>
         }
+    </div>
+}
+
+@if (_replyTicket != null && _linkedEmail != null)
+{
+    <div class="tk-backdrop" @onclick="CloseReplyDialog"></div>
+    <div class="tk-dialog" role="dialog" aria-modal="true" aria-label="Reply to sender">
+        <div class="tk-head">
+            <h2>Reply to sender — Ticket #@_replyTicket.DailyNumber</h2>
+            <button class="tk-close" @onclick="CloseReplyDialog" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <p class="tk-intro">
+            To <code>@_linkedEmail.Sender</code> · Subject <code>@EmailReplyTemplates.Subject(_linkedEmail.Subject)</code> · threaded to <code>@_linkedEmail.MessageId</code>
+        </p>
+        @if (_linkedEmail.ReplySentUtc.HasValue)
+        {
+            <p class="tk-intro">A reply was already sent on @_linkedEmail.ReplySentUtc.Value.ToLocalTime().ToString("MM/dd/yyyy HH:mm").</p>
+            <label class="tk-reply-override"><input type="checkbox" @bind="_replyAllowResend" /> Send again</label>
+        }
+        <textarea class="tk-reply-body" rows="8" @bind="_replyBody" aria-label="Editable reply body"></textarea>
+        @if (_replyError != null)
+        {
+            <div class="tk-reply-error" role="alert">@_replyError</div>
+        }
+        <div class="tk-dialog-actions">
+            <button type="button" class="tk-btn ghost" @onclick="CloseReplyDialog" disabled="@_replyBusy">Cancel</button>
+            <button type="button" class="tk-btn primary" @onclick="SendReplyAsync" disabled="@(_replyBusy || (!_replyAllowResend && _linkedEmail.ReplySentUtc.HasValue))">
+                @(_replyBusy ? "Sending…" : "Send reply")
+            </button>
+        </div>
     </div>
 }

@@ -18,6 +18,8 @@ public partial class Tickets
     [Inject] private BinService Bins { get; set; } = null!;
     [Inject] private BssCompareState CompareState { get; set; } = null!;
     [Inject] private IOptions<NlkFtpSettings> AppSettings { get; set; } = null!;
+    [Inject] private IEmailSubmissionStore EmailStore { get; set; } = null!;
+    [Inject] private EmailReplyService Replies { get; set; } = null!;
 
     private IEnumerable<QuickLink> QuickLinks =>
         AppSettings.Value.QuickLinks ?? Enumerable.Empty<QuickLink>();
@@ -63,6 +65,13 @@ public partial class Tickets
     private BssScreenshotStore.PosdwdFile? SelectedAttachFile =>
         _attachFiles.FirstOrDefault(f => f.Name == _attachSelected);
     private Dictionary<long, decimal?> _displayAmounts = new();
+    private EmailSubmissionRecord? _linkedEmail;
+    private TicketRecord? _replyTicket;
+    private string? _replyBody;
+    private string? _replyTemplateKey;
+    private string? _replyError;
+    private bool _replyBusy;
+    private bool _replyAllowResend;
 
     private decimal? EffectiveAmountForSelected =>
         _selected == null ? null : TicketEvidencePresenter.EffectiveAmount(_selected, _evidences);
@@ -350,6 +359,7 @@ public partial class Tickets
         _selectedNumber = ticket?.DailyNumber ?? 0;
         _expandedTicketId = ticket?.Id;
         _evidences = ticket == null ? new() : await TicketSvc.GetEvidencesAsync(ticket.Id);
+        _linkedEmail = ticket == null ? null : await EmailStore.GetEmailSubmissionByTicketIdAsync(ticket.Id);
         CompareState.Set(ticket, SelectedRow);
         _expandedRawLines.Clear();
         _openSnippets.Clear();
@@ -475,6 +485,8 @@ public partial class Tickets
             ? "" : ticket.ReviewReason;
         if (!ticket.BssProcessed && reason == "AccountConflict")
             sb.Append("<span class=\"tk-badge warn\">AccountConflict</span>");
+        else if (reason == "AwaitingReports")
+            sb.Append("<span class=\"tk-badge warn\">For next-day report</span>");
         else if (reason.Length > 0 && reason != "AccountConflict")
             sb.Append(WebUtility.HtmlEncode(reason));
         var badge = ClassificationBadge(ticket).Value;
@@ -507,7 +519,9 @@ public partial class Tickets
         // they are not review warnings to repeat beside Processed.
         var reason = string.IsNullOrWhiteSpace(ticket.ReviewReason) ||
                      ticket.ReviewReason is "AccountBased" or "TraceMismatch"
-            ? "—" : ticket.ReviewReason;
+            ? "—"
+            : ticket.ReviewReason == "AwaitingReports" ? "For next-day report"
+            : ticket.ReviewReason;
         if (!ticket.HasReversal) return reason;
         return reason == "—" ? "Reversal" : reason + " · Reversal";
     }
@@ -795,6 +809,60 @@ public partial class Tickets
         finally
         {
             _attachBusy = false;
+        }
+    }
+
+    private async Task OpenReplyDialogAsync()
+    {
+        if (_selected == null) return;
+        _linkedEmail = await EmailStore.GetEmailSubmissionByTicketIdAsync(_selected.Id);
+        if (_linkedEmail == null) return;
+        var suggestion = await Replies.GetSuggestedTemplateAsync(_selected.Id);
+        _replyTemplateKey = suggestion?.TemplateKey;
+        _replyBody = suggestion?.Body ?? "";
+        _replyAllowResend = false;
+        _replyError = null;
+        _replyTicket = _selected;
+        StateHasChanged();
+    }
+
+    private void CloseReplyDialog()
+    {
+        _replyTicket = null;
+        _replyError = null;
+    }
+
+    private async Task SendReplyAsync()
+    {
+        if (_replyTicket == null || _replyBusy) return;
+        _replyBusy = true;
+        _replyError = null;
+        StateHasChanged();
+        try
+        {
+            var ticketId = _replyTicket.Id;
+            var result = await Replies.SendAsync(
+                ticketId, _replyBody ?? "", _replyTemplateKey, _replyAllowResend);
+            if (result.Ok)
+            {
+                _linkedEmail = await EmailStore.GetEmailSubmissionByTicketIdAsync(ticketId);
+                CloseReplyDialog();
+                await LoadAsync();
+                await SelectAsync(_tickets.FirstOrDefault(t => t.Id == ticketId), toggle: false);
+            }
+            else
+            {
+                _replyError = result.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            _replyError = $"Reply failed: {ex.Message}";
+        }
+        finally
+        {
+            _replyBusy = false;
+            StateHasChanged();
         }
     }
 

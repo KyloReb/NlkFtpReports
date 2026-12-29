@@ -1,0 +1,184 @@
+@page "/new-email-review"
+
+<div class="er-page">
+    <div class="tk-page-head">
+        <div>
+            <h1>Email Review</h1>
+            <p class="tk-page-sub">Inspect each email and its attachments before creating a ticket. No ticket is created automatically.</p>
+        </div>
+        <div class="tk-page-actions">
+            <button type="button" class="tk-btn ghost" @onclick="ToggleRegistry">Sender registry</button>
+            <button type="button" class="tk-btn ghost" @onclick="LoadAsync">&#x21BB; Refresh</button>
+            <a href="/tickets" class="tk-btn ghost">Tickets</a>
+        </div>
+    </div>
+
+    @if (_notice != null)
+    {
+        <div class="er-notice" role="status">@_notice</div>
+    }
+    @if (_error != null)
+    {
+        <div class="er-error" role="alert">@_error</div>
+    }
+
+    <div class="er-tabs" role="tablist">
+        @foreach (var tab in _tabs)
+        {
+            <button type="button" role="tab" aria-selected="@(_tab == tab)"
+                    class="er-tab @(_tab == tab ? "active" : "")" @onclick="@(() => SetTabAsync(tab))">
+                @TabLabel(tab) <span class="er-tab-count">@TabCount(tab)</span>
+            </button>
+        }
+    </div>
+
+    @if (_registryOpen)
+    {
+        <section class="er-registry" aria-label="Sender registry">
+            <div class="er-registry-head">Operator-editable sender allowlist (<code>@Senders.RegistryPath</code>) — hot-reloads on the next poll.</div>
+            <div class="er-registry-add">
+                <input type="text" placeholder="sender@example.com" @bind="_newSenderEmail" aria-label="Sender email" />
+                <input type="text" placeholder="Merchant name" @bind="_newSenderMerchant" aria-label="Merchant name" />
+                <button type="button" class="tk-btn ghost" @onclick="AddRegistryEntry">Add</button>
+                <button type="button" class="tk-btn primary" @onclick="SaveRegistryAsync">Save</button>
+            </div>
+            <ul class="er-registry-list">
+                @foreach (var entry in _registryEntries)
+                {
+                    <li><span class="tk-mono">@entry.Email</span><span class="er-arrow">&#x2192;</span>@entry.Merchant
+                        <button type="button" class="tk-btn ghost" @onclick="@(() => RemoveRegistryEntry(entry))">Remove</button>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <div class="er-layout">
+        <div class="er-list" role="list">
+            @if (_tab == "DeadLetter")
+            {
+                @if (_deadLetters.Count == 0)
+                {
+                    <p class="er-empty">No mailbox or attachment failures recorded.</p>
+                }
+                @foreach (var dead in _deadLetters)
+                {
+                    <div class="er-list-item">
+                        <div class="er-item-top"><span class="tk-badge fail">DeadLetter</span><span class="er-muted">@dead.CapturedUtc.ToLocalTime().ToString("MM/dd/yyyy HH:mm")</span></div>
+                        <div class="er-item-subject">@(dead.MessageId ?? "Mailbox connection")</div>
+                        <div class="er-muted">@dead.Reason</div>
+                    </div>
+                }
+            }
+            else if (_items.Count == 0)
+            {
+                <p class="er-empty">No emails in @TabLabel(_tab).</p>
+            }
+            else
+            {
+                @foreach (var item in _items)
+                {
+                    <button type="button" role="listitem" class="er-list-item @(item.MessageId == _selectedMessageId ? "selected" : "")"
+                            @onclick="@(() => SelectAsync(item.MessageId))">
+                        <div class="er-item-top">
+                            <span class="tk-mono">@item.Sender</span>
+                            @if (!string.IsNullOrWhiteSpace(item.MerchantName))
+                            {
+                                <span class="tk-badge bank">@item.MerchantName</span>
+                            }
+                        </div>
+                        <div class="er-item-subject">@(string.IsNullOrWhiteSpace(item.Subject) ? "(no subject)" : item.Subject)</div>
+                        <div class="er-muted">@(item.ReceivedUtc?.ToLocalTime().ToString("MM/dd/yyyy HH:mm") ?? "") @if (item.ParseWarning != null) { <span class="tk-badge warn">Review fields</span> }</div>
+                    </button>
+                }
+            }
+        </div>
+
+        <section class="er-detail" aria-label="Email detail">
+            @if (Selected is not { } current)
+            {
+                <p class="er-empty">Select an email to inspect its body, attachments and extracted fields.</p>
+            }
+            else
+            {
+                <div class="er-detail-head">
+                    <div>
+                        <h2>@(string.IsNullOrWhiteSpace(current.Subject) ? "(no subject)" : current.Subject)</h2>
+                        <div class="er-meta">
+                            <span class="tk-mono">@current.Sender</span>
+                            @if (!string.IsNullOrWhiteSpace(current.MerchantName))
+                            {
+                                <span class="tk-badge bank">@current.MerchantName</span>
+                            }
+                            <span class="tk-badge @(current.Status == "Approved" ? "ok" : current.Status == "Rejected" ? "fail" : "pending")">@current.Status</span>
+                            @if (current.ReceivedUtc.HasValue)
+                            {
+                                <span class="er-muted">@current.ReceivedUtc.Value.ToLocalTime().ToString("MM/dd/yyyy HH:mm")</span>
+                            }
+                        </div>
+                    </div>
+                    @if (current.TicketId.HasValue)
+                    {
+                        <button type="button" class="tk-btn primary" @onclick="@(() => OpenTicket(current.TicketId.Value))">Open Ticket #@current.TicketId</button>
+                    }
+                </div>
+
+                @if (current.ParseWarning != null)
+                {
+                    <div class="er-warning" role="note">@current.ParseWarning</div>
+                }
+
+                <div class="er-section">
+                    <h3>Email body</h3>
+                    <div class="er-body">@(string.IsNullOrWhiteSpace(current.BodyText) ? "(empty body — inspect attached images)" : current.BodyText)</div>
+                </div>
+
+                @if (_attachments.Count > 0)
+                {
+                    <div class="er-section">
+                        <h3>Attached images (@_attachments.Count)</h3>
+                        <div class="er-gallery">
+                            @foreach (var attachment in _attachments)
+                            {
+                                var url = AttachmentUrl(current.MessageId, attachment.Id);
+                                <button type="button" class="er-thumb" title="Open @attachment.FileName full size" @onclick="@(() => OpenFullImage(url))">
+                                    <img src="@url" alt="@attachment.FileName" loading="lazy" />
+                                    <span>@attachment.FileName</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="er-section">
+                    <h3>Confirm ticket fields</h3>
+                    <div class="er-fields">
+                        <label>Card number<input type="text" @bind="_form.CardNumber" class="tk-mono" /></label>
+                        <label>Account number<input type="text" @bind="_form.AccountNo" class="tk-mono" /></label>
+                        <label>Transaction date<input type="date" @bind="_form.Date" /></label>
+                        <label>Trace number<input type="text" @bind="_form.TraceNo" class="tk-mono" /></label>
+                        <label>Amount<input type="text" @bind="_form.Amount" /></label>
+                        <label>Account name<input type="text" @bind="_form.AccountName" /></label>
+                        <label>Merchant<input type="text" @bind="_form.MerchantName" /></label>
+                        <label>Review note<textarea rows="2" @bind="_reviewNote"></textarea></label>
+                    </div>
+                </div>
+
+                <div class="er-actions">
+                    <button type="button" class="tk-btn primary" disabled="@(_busy || current.Status != "AwaitingReview")" @onclick="ApproveAsync">Approve &#x2192; Create Ticket</button>
+                    <button type="button" class="tk-btn ghost" disabled="@(_busy || current.Status != "AwaitingReview")" @onclick="RejectAsync">Reject</button>
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+@if (_fullImageUrl != null)
+{
+    <div class="er-image-backdrop" @onclick="CloseFullImage" role="dialog" aria-modal="true" aria-label="Attached image">
+        <div class="er-image-dialog" @onclick:stopPropagation="true">
+            <div class="er-image-head"><span>Attached image</span><button type="button" class="tk-btn ghost" @onclick="CloseFullImage">Close</button></div>
+            <img src="@_fullImageUrl" alt="Full-size attachment" />
+        </div>
+    </div>
+}

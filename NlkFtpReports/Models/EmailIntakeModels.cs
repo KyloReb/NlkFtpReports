@@ -36,3 +36,25 @@ public sealed class EmailAttachmentRecord
     public string Sha256 { get; set; } = "";
     public bool IsImage { get; set; }
 }
+
+/// <summary>One IMAP poll attempt; recorded even when the mailbox is unavailable.</summary>
+public sealed class EmailPollRunRecord
+{
+    public DateTime StartedUtc { get; set; }
+    public DateTime? FinishedUtc { get; set; }
+    public int Polled { get; set; }
+    public int New { get; set; }
+    public int Duplicate { get; set; }
+    public int Failed { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+/// <summary>Bounded record of a mailbox or attachment failure (never body content).</summary>
+public sealed class EmailDeadLetterRecord
+{
+    public long Id { get; set; }
+    public string? MessageId { get; set; }
+    public string Reason { get; set; } = "";
+    public DateTime CapturedUtc { get; set; }
+    public bool Replayable { get; set; }
+}

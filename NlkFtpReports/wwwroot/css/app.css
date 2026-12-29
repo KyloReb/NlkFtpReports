@@ -2846,7 +2846,8 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-table tbody tr.selected td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .tk-table code { color: var(--text-muted); }
 
-.tk-table td.tk-mono {
+.tk-table td.tk-mono,
+.tk-mono {
   font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
@@ -3727,3 +3728,18 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
     animation-duration: 1.8s !important;
   }
 }
+
+/* Operator email reply dialog */
+.tk-reply-body {
+  width: 100%;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  font: inherit;
+  resize: vertical;
+}
+.tk-reply-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tk-reply-override { display: flex; align-items: center; gap: 6px; font-size: var(--label, 0.6rem); color: var(--text-secondary); margin-bottom: 8px; }
+.tk-reply-error { color: var(--error); background: var(--error-bg); border: 1px solid var(--error); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 0.78rem; }

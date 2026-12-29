@@ -150,6 +150,7 @@ public static class ComplaintSheetRow
         // (Payable / Successful) goes into column I (Findings).
         var findings = isReversal ? "REVERSAL"
             : !string.IsNullOrWhiteSpace(ticket.Remarks) ? ticket.Remarks
+            : ticket.ReviewReason == "AwaitingReports" ? "for next-day report"
             : ticket.Status switch
             {
                 TicketStatus.NotFound => "not found",

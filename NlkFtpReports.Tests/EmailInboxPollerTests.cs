@@ -1,0 +1,227 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NlkFtpReports.Models;
+using NlkFtpReports.Services;
+
+namespace NlkFtpReports.Tests;
+
+public class EmailInboxPollerTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "nlk-poller-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dbPath;
+    private readonly TicketDb _db;
+    private readonly SenderRegistry _senders;
+
+    public EmailInboxPollerTests()
+    {
+        Directory.CreateDirectory(_dir);
+        _dbPath = Path.Combine(_dir, "tickets.db");
+        _db = new TicketDb(Options.Create(new NlkFtpSettings { TicketDbPath = _dbPath }));
+        var sendersPath = Path.Combine(_dir, "senders.json");
+        File.WriteAllText(sendersPath,
+            """[{ "Email": "client@example.com", "Merchant": "DCCCO", "Enabled": true }]""");
+        _senders = new SenderRegistry(sendersPath);
+    }
+
+    [Fact]
+    public async Task AllowlistedMessageEntersAwaitingReviewWithImageAndZeroTickets()
+    {
+        var client = new FakeClient(new[]
+        {
+            new EmailMessageEnvelope("<m1>", "client@example.com", "Disputed debit",
+                DateTime.UtcNow, EmailFixture.Read("plain-text-complaint.txt"), null, null,
+                [new EmailAttachmentCandidate("card.png", "image/png", Png)])
+        });
+        var poller = MakePoller(client);
+
+        var run = await poller.PollOnceAsync();
+
+        Assert.Equal(1, run.Polled);
+        Assert.Equal(1, run.New);
+        Assert.Equal(0, await _db.CountAsync());
+        Assert.Single(client.Seen);
+        var submission = await _db.GetEmailSubmissionAsync("<m1>");
+        Assert.NotNull(submission);
+        Assert.Equal("AwaitingReview", submission!.Status);
+        Assert.Equal("DCCCO", submission.MerchantName);
+        Assert.Contains("4895041601856812", submission.DerivedJson);
+        Assert.Contains("Attached images require operator inspection", submission.ParseWarning);
+        var attachments = await _db.ListEmailAttachmentsAsync("<m1>");
+        Assert.Single(attachments);
+        Assert.True(attachments[0].IsImage);
+        Assert.True(File.Exists(attachments[0].StoredPath));
+    }
+
+    [Fact]
+    public async Task ScreenshotOnlyMessageEntersReviewWithWarning()
+    {
+        var client = new FakeClient(new[]
+        {
+            new EmailMessageEnvelope("<m2>", "client@example.com", "See attached",
+                DateTime.UtcNow, EmailFixture.Read("screenshot-only.txt"), null, null,
+                [new EmailAttachmentCandidate("shot.png", "image/png", Png)])
+        });
+        var poller = MakePoller(client);
+
+        await poller.PollOnceAsync();
+
+        var submission = await _db.GetEmailSubmissionAsync("<m2>");
+        Assert.NotNull(submission);
+        Assert.Equal("AwaitingReview", submission!.Status);
+        Assert.Contains("screenshots attached", submission.ParseWarning);
+        Assert.Single(await _db.ListEmailAttachmentsAsync("<m2>"));
+        Assert.Equal(0, await _db.CountAsync());
+    }
+
+    [Fact]
+    public async Task NonAllowlistedSenderIsIgnored()
+    {
+        var client = new FakeClient(new[]
+        {
+            new EmailMessageEnvelope("<m3>", "stranger@example.com", "Hello",
+                DateTime.UtcNow, "Card number: 4895 0416 0185 6812", null, null, [])
+        });
+        var poller = MakePoller(client);
+
+        await poller.PollOnceAsync();
+
+        Assert.Null(await _db.GetEmailSubmissionAsync("<m3>"));
+        Assert.Single(client.Seen);
+    }
+
+    [Fact]
+    public async Task DuplicateMessageIdIsIdempotentAcrossRestarts()
+    {
+        var envelope = new EmailMessageEnvelope("<m4>", "client@example.com", "Debit",
+            DateTime.UtcNow, EmailFixture.Read("plain-text-complaint.txt"), null, null, []);
+        var poller = MakePoller(new FakeClient(new[] { envelope }));
+
+        var first = await poller.PollOnceAsync();
+        var second = await poller.PollOnceAsync();
+
+        Assert.Equal(1, first.New);
+        Assert.Equal(0, second.New);
+        Assert.Equal(1, second.Duplicate);
+        Assert.Single(await _db.ListEmailSubmissionsAsync());
+    }
+
+    [Fact]
+    public async Task UnsafeAttachmentIsQuarantinedWithoutDroppingEmail()
+    {
+        var client = new FakeClient(new[]
+        {
+            new EmailMessageEnvelope("<m5>", "client@example.com", "Debit",
+                DateTime.UtcNow, EmailFixture.Read("plain-text-complaint.txt"), null, null,
+                [new EmailAttachmentCandidate("payload.exe", "application/octet-stream", [0x4D, 0x5A, 1, 2])])
+        });
+        var poller = MakePoller(client);
+
+        await poller.PollOnceAsync();
+
+        Assert.NotNull(await _db.GetEmailSubmissionAsync("<m5>"));
+        Assert.Empty(await _db.ListEmailAttachmentsAsync("<m5>"));
+    }
+
+    [Fact]
+    public async Task MailboxFailureCreatesDeadLetter()
+    {
+        var client = new FakeClient(Array.Empty<EmailMessageEnvelope>())
+        {
+            FailOnFetch = true
+        };
+        var poller = MakePoller(client);
+
+        var run = await poller.PollOnceAsync();
+
+        Assert.Equal(1, run.Failed);
+        Assert.NotNull(run.ErrorMessage);
+        Assert.Single(await _db.ListEmailDeadLettersAsync());
+        Assert.Equal(0, await _db.CountAsync());
+    }
+
+    [Fact]
+    public async Task LeaseContentionPreventsConcurrentPoll()
+    {
+        var client = new FakeClient(new[]
+        {
+            new EmailMessageEnvelope("<m6>", "client@example.com", "Debit",
+                DateTime.UtcNow, EmailFixture.Read("plain-text-complaint.txt"), null, null, [])
+        });
+        var poller = MakePoller(client);
+        Assert.True(await _db.TryAcquireInboxLeaseAsync("other-instance", TimeSpan.FromMinutes(5)));
+
+        await poller.PollOnceAsync();
+
+        Assert.Null(await _db.GetEmailSubmissionAsync("<m6>"));
+        Assert.Empty(client.Seen);
+    }
+
+    [Fact]
+    public async Task MissingMessageIdUsesDeterministicFallback()
+    {
+        var envelope = new EmailMessageEnvelope("", "client@example.com", "Debit",
+            new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Utc),
+            EmailFixture.Read("plain-text-complaint.txt"), null, null, []);
+        var poller = MakePoller(new FakeClient(new[] { envelope }));
+
+        await poller.PollOnceAsync();
+        await poller.PollOnceAsync();
+
+        var submissions = await _db.ListEmailSubmissionsAsync();
+        Assert.Single(submissions);
+        var expected = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            "client@example.com|2026-12-29T10:00:00.0000000Z|Debit")))[..32];
+        Assert.Equal(expected.ToLowerInvariant(), submissions[0].MessageId);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+    }
+
+    private static readonly byte[] Png =
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+
+    private EmailInboxPoller MakePoller(IEmailClientFactory factory) => new(
+        factory,
+        _db,
+        _senders,
+        new AttachmentStore(Options.Create(new EmailInboxOptions()), Path.Combine(_dir, "attachments")),
+        Options.Create(new EmailInboxOptions()),
+        NullLogger<EmailInboxPoller>.Instance);
+
+    private sealed class FakeClient : IEmailClientFactory, IEmailInboxClient
+    {
+        private readonly IReadOnlyList<EmailMessageEnvelope> _messages;
+        public List<int> Seen { get; } = new();
+        public bool FailOnFetch { get; set; }
+
+        public FakeClient(IReadOnlyList<EmailMessageEnvelope> messages) => _messages = messages;
+
+        public Task<IEmailInboxClient> OpenAsync(EmailInboxOptions options, CancellationToken ct = default) =>
+            Task.FromResult<IEmailInboxClient>(this);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public Task<int> GetMessageCountAsync(CancellationToken ct = default)
+        {
+            if (FailOnFetch) throw new IOException("Simulated mailbox disconnect.");
+            return Task.FromResult(_messages.Count);
+        }
+
+        public Task<EmailMessageEnvelope?> GetMessageAsync(int index, CancellationToken ct = default)
+        {
+            if (FailOnFetch) throw new IOException("Simulated mailbox disconnect.");
+            return Task.FromResult(index < _messages.Count ? _messages[index] : null);
+        }
+
+        public Task MarkSeenAsync(int index, CancellationToken ct = default)
+        {
+            Seen.Add(index);
+            return Task.CompletedTask;
+        }
+    }
+}

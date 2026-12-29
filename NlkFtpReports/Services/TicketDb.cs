@@ -10,7 +10,7 @@ namespace NlkFtpReports.Services;
 /// All access is serialized through one lock; this is a small single-user
 /// LAN tool, so a shared connection is simpler and safe.
 /// </summary>
-public class TicketDb : IDisposable
+public class TicketDb : IDisposable, IEmailSubmissionStore
 {
     private readonly string _connectionString;
     private readonly string _dbPath;
@@ -1035,29 +1035,7 @@ public class TicketDb : IDisposable
             cmd.CommandText = "SELECT * FROM EmailSubmissions WHERE MessageId=@MessageId";
             Add(cmd, "@MessageId", messageId);
             using var r = cmd.ExecuteReader();
-            if (!r.Read()) return null;
-            return new EmailSubmissionRecord
-            {
-                MessageId = Str(r, "MessageId"),
-                Sender = Str(r, "Sender"),
-                Subject = NullableStr(r, "Subject"),
-                ReceivedUtc = DateTime.TryParse(Str(r, "ReceivedUtc"), out var received) ? received : null,
-                BodyText = NullableStr(r, "BodyText"),
-                BodyHash = NullableStr(r, "BodyHash"),
-                Status = Str(r, "Status"),
-                MerchantName = NullableStr(r, "MerchantName"),
-                DerivedJson = NullableStr(r, "DerivedJson"),
-                ParseWarning = NullableStr(r, "ParseWarning"),
-                ReviewNote = NullableStr(r, "ReviewNote"),
-                ReviewedAtUtc = DateTime.TryParse(Str(r, "ReviewedAtUtc"), out var reviewed) ? reviewed : null,
-                TicketId = r.IsDBNull(r.GetOrdinal("TicketId")) ? null : r.GetInt64(r.GetOrdinal("TicketId")),
-                ReplySentUtc = DateTime.TryParse(Str(r, "ReplySentUtc"), out var replied) ? replied : null,
-                ReplyTemplate = NullableStr(r, "ReplyTemplate"),
-                ReplyMessageId = NullableStr(r, "ReplyMessageId"),
-                ReplyTo = NullableStr(r, "ReplyTo"),
-                CreatedUtc = ReadDate(r, "CreatedUtc"),
-                UpdatedUtc = ReadDate(r, "UpdatedUtc")
-            };
+            return r.Read() ? ReadEmailSubmission(r) : null;
         }
     });
 
@@ -1103,6 +1081,304 @@ public class TicketDb : IDisposable
                     IsImage = r.GetInt32(r.GetOrdinal("IsImage")) == 1
                 });
             }
+            return list;
+        }
+    });
+
+    public Task<bool> HasEmailSubmissionAsync(string messageId) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT COUNT(1) FROM EmailSubmissions WHERE MessageId=@MessageId";
+            Add(cmd, "@MessageId", messageId);
+            return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
+        }
+    });
+
+    /// <summary>Commits the submission and its attachment metadata atomically.</summary>
+    public Task<bool> SaveEmailSubmissionWithAttachmentsAsync(
+        EmailSubmissionRecord submission, IReadOnlyList<EmailAttachmentRecord> attachments) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var tx = _connection.BeginTransaction();
+            using (var cmd = _connection.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = @"INSERT OR IGNORE INTO EmailSubmissions (
+                    MessageId, Sender, Subject, ReceivedUtc, BodyText, BodyHash, Status,
+                    MerchantName, DerivedJson, ParseWarning, ReviewNote, ReviewedAtUtc,
+                    TicketId, ReplySentUtc, ReplyTemplate, ReplyMessageId, ReplyTo,
+                    CreatedUtc, UpdatedUtc) VALUES (
+                    @MessageId, @Sender, @Subject, @ReceivedUtc, @BodyText, @BodyHash, @Status,
+                    @MerchantName, @DerivedJson, @ParseWarning, @ReviewNote, @ReviewedAtUtc,
+                    @TicketId, @ReplySentUtc, @ReplyTemplate, @ReplyMessageId, @ReplyTo,
+                    @CreatedUtc, @UpdatedUtc)";
+                Add(cmd, "@MessageId", submission.MessageId);
+                Add(cmd, "@Sender", submission.Sender);
+                Add(cmd, "@Subject", submission.Subject);
+                Add(cmd, "@ReceivedUtc", submission.ReceivedUtc?.ToString("O"));
+                Add(cmd, "@BodyText", submission.BodyText);
+                Add(cmd, "@BodyHash", submission.BodyHash);
+                Add(cmd, "@Status", submission.Status);
+                Add(cmd, "@MerchantName", submission.MerchantName);
+                Add(cmd, "@DerivedJson", submission.DerivedJson);
+                Add(cmd, "@ParseWarning", submission.ParseWarning);
+                Add(cmd, "@ReviewNote", submission.ReviewNote);
+                Add(cmd, "@ReviewedAtUtc", submission.ReviewedAtUtc?.ToString("O"));
+                Add(cmd, "@TicketId", submission.TicketId);
+                Add(cmd, "@ReplySentUtc", submission.ReplySentUtc?.ToString("O"));
+                Add(cmd, "@ReplyTemplate", submission.ReplyTemplate);
+                Add(cmd, "@ReplyMessageId", submission.ReplyMessageId);
+                Add(cmd, "@ReplyTo", submission.ReplyTo);
+                Add(cmd, "@CreatedUtc", submission.CreatedUtc.ToString("O"));
+                Add(cmd, "@UpdatedUtc", submission.UpdatedUtc.ToString("O"));
+                if (cmd.ExecuteNonQuery() == 0)
+                {
+                    tx.Rollback();
+                    return false;
+                }
+            }
+
+            foreach (var a in attachments)
+            {
+                using var insert = _connection.CreateCommand();
+                insert.Transaction = tx;
+                insert.CommandText = @"INSERT INTO EmailAttachments
+                    (MessageId, FileName, ContentType, Bytes, StoredPath, Sha256, IsImage)
+                    VALUES (@MessageId, @FileName, @ContentType, @Bytes, @StoredPath, @Sha256, @IsImage)";
+                Add(insert, "@MessageId", submission.MessageId);
+                Add(insert, "@FileName", a.FileName);
+                Add(insert, "@ContentType", a.ContentType);
+                Add(insert, "@Bytes", a.Bytes);
+                Add(insert, "@StoredPath", a.StoredPath);
+                Add(insert, "@Sha256", a.Sha256);
+                Add(insert, "@IsImage", a.IsImage ? 1 : 0);
+                insert.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+            return true;
+        }
+    });
+
+    public Task UpdateEmailSubmissionAsync(EmailSubmissionRecord submission) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"UPDATE EmailSubmissions SET Status=@Status, ReviewNote=@ReviewNote,
+                ReviewedAtUtc=@ReviewedAtUtc, TicketId=@TicketId, ParseWarning=@ParseWarning,
+                MerchantName=@MerchantName, DerivedJson=@DerivedJson, ReplySentUtc=@ReplySentUtc,
+                ReplyTemplate=@ReplyTemplate, ReplyMessageId=@ReplyMessageId, ReplyTo=@ReplyTo,
+                UpdatedUtc=@UpdatedUtc WHERE MessageId=@MessageId";
+            Add(cmd, "@MessageId", submission.MessageId);
+            Add(cmd, "@Status", submission.Status);
+            Add(cmd, "@ReviewNote", submission.ReviewNote);
+            Add(cmd, "@ReviewedAtUtc", submission.ReviewedAtUtc?.ToString("O"));
+            Add(cmd, "@TicketId", submission.TicketId);
+            Add(cmd, "@ParseWarning", submission.ParseWarning);
+            Add(cmd, "@MerchantName", submission.MerchantName);
+            Add(cmd, "@DerivedJson", submission.DerivedJson);
+            Add(cmd, "@ReplySentUtc", submission.ReplySentUtc?.ToString("O"));
+            Add(cmd, "@ReplyTemplate", submission.ReplyTemplate);
+            Add(cmd, "@ReplyMessageId", submission.ReplyMessageId);
+            Add(cmd, "@ReplyTo", submission.ReplyTo);
+            Add(cmd, "@UpdatedUtc", submission.UpdatedUtc.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    });
+
+    public Task<EmailSubmissionRecord?> GetEmailSubmissionByTicketIdAsync(long ticketId) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM EmailSubmissions WHERE TicketId=@TicketId LIMIT 1";
+            Add(cmd, "@TicketId", ticketId);
+            using var r = cmd.ExecuteReader();
+            return r.Read() ? ReadEmailSubmission(r) : null;
+        }
+    });
+
+    public Task<List<EmailSubmissionRecord>> ListEmailSubmissionsAsync(string? status = null) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = string.IsNullOrWhiteSpace(status)
+                ? "SELECT * FROM EmailSubmissions ORDER BY ReceivedUtc DESC, CreatedUtc DESC LIMIT 1000"
+                : "SELECT * FROM EmailSubmissions WHERE Status=@Status ORDER BY ReceivedUtc DESC, CreatedUtc DESC LIMIT 1000";
+            if (!string.IsNullOrWhiteSpace(status)) Add(cmd, "@Status", status);
+            using var r = cmd.ExecuteReader();
+            var list = new List<EmailSubmissionRecord>();
+            while (r.Read()) list.Add(ReadEmailSubmission(r));
+            return list;
+        }
+    });
+
+    public Task<Dictionary<string, int>> EmailStatusCountsAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Status, COUNT(1) FROM EmailSubmissions GROUP BY Status";
+            using var r = cmd.ExecuteReader();
+            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            while (r.Read()) result[r.GetString(0)] = r.GetInt32(1);
+            return result;
+        }
+    });
+
+    public Task RecordEmailPollRunAsync(EmailPollRunRecord run) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"INSERT INTO EmailPollRuns
+                (StartedUtc, FinishedUtc, Polled, New, Duplicate, Failed, ErrorMessage)
+                VALUES (@StartedUtc, @FinishedUtc, @Polled, @New, @Duplicate, @Failed, @ErrorMessage)";
+            Add(cmd, "@StartedUtc", run.StartedUtc.ToString("O"));
+            Add(cmd, "@FinishedUtc", run.FinishedUtc?.ToString("O"));
+            Add(cmd, "@Polled", run.Polled);
+            Add(cmd, "@New", run.New);
+            Add(cmd, "@Duplicate", run.Duplicate);
+            Add(cmd, "@Failed", run.Failed);
+            Add(cmd, "@ErrorMessage", run.ErrorMessage);
+            cmd.ExecuteNonQuery();
+        }
+    });
+
+    public Task<EmailPollRunRecord?> GetLastEmailPollRunAsync() => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM EmailPollRuns ORDER BY rowid DESC LIMIT 1";
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+            return new EmailPollRunRecord
+            {
+                StartedUtc = ReadDate(r, "StartedUtc"),
+                FinishedUtc = DateTime.TryParse(Str(r, "FinishedUtc"), out var f) ? f : null,
+                Polled = r.GetInt32(r.GetOrdinal("Polled")),
+                New = r.GetInt32(r.GetOrdinal("New")),
+                Duplicate = r.GetInt32(r.GetOrdinal("Duplicate")),
+                Failed = r.GetInt32(r.GetOrdinal("Failed")),
+                ErrorMessage = NullableStr(r, "ErrorMessage")
+            };
+        }
+    });
+
+    public Task RecordEmailDeadLetterAsync(EmailDeadLetterRecord deadLetter) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"INSERT INTO EmailInboxDeadLetters
+                (MessageId, Reason, CapturedUtc, Replayable) VALUES (@MessageId, @Reason, @CapturedUtc, @Replayable)";
+            Add(cmd, "@MessageId", deadLetter.MessageId);
+            Add(cmd, "@Reason", deadLetter.Reason);
+            Add(cmd, "@CapturedUtc", deadLetter.CapturedUtc.ToString("O"));
+            Add(cmd, "@Replayable", deadLetter.Replayable ? 1 : 0);
+            cmd.ExecuteNonQuery();
+        }
+    });
+
+    public Task<List<EmailDeadLetterRecord>> ListEmailDeadLettersAsync(int limit = 50) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT * FROM EmailInboxDeadLetters ORDER BY Id DESC LIMIT @Limit";
+            Add(cmd, "@Limit", limit);
+            using var r = cmd.ExecuteReader();
+            var list = new List<EmailDeadLetterRecord>();
+            while (r.Read())
+            {
+                list.Add(new EmailDeadLetterRecord
+                {
+                    Id = r.GetInt64(r.GetOrdinal("Id")),
+                    MessageId = NullableStr(r, "MessageId"),
+                    Reason = Str(r, "Reason"),
+                    CapturedUtc = ReadDate(r, "CapturedUtc"),
+                    Replayable = r.GetInt32(r.GetOrdinal("Replayable")) == 1
+                });
+            }
+            return list;
+        }
+    });
+
+    public Task<bool> TryAcquireInboxLeaseAsync(string owner, TimeSpan duration) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            var now = DateTime.UtcNow;
+            using (var clear = _connection.CreateCommand())
+            {
+                clear.CommandText = "DELETE FROM InboxLease WHERE ExpiresUtc < @Now";
+                Add(clear, "@Now", now.ToString("O"));
+                clear.ExecuteNonQuery();
+            }
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"INSERT OR IGNORE INTO InboxLease (Id, OwnerInstance, ExpiresUtc)
+                VALUES (1, @Owner, @Expires)";
+            Add(cmd, "@Owner", owner);
+            Add(cmd, "@Expires", now.Add(duration).ToString("O"));
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    });
+
+    public Task ReleaseInboxLeaseAsync(string owner) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM InboxLease WHERE Id=1 AND OwnerInstance=@Owner";
+            Add(cmd, "@Owner", owner);
+            cmd.ExecuteNonQuery();
+        }
+    });
+
+    private static EmailSubmissionRecord ReadEmailSubmission(SqliteDataReader r) => new()
+    {
+        MessageId = Str(r, "MessageId"),
+        Sender = Str(r, "Sender"),
+        Subject = NullableStr(r, "Subject"),
+        ReceivedUtc = DateTime.TryParse(Str(r, "ReceivedUtc"), out var received) ? received : null,
+        BodyText = NullableStr(r, "BodyText"),
+        BodyHash = NullableStr(r, "BodyHash"),
+        Status = Str(r, "Status"),
+        MerchantName = NullableStr(r, "MerchantName"),
+        DerivedJson = NullableStr(r, "DerivedJson"),
+        ParseWarning = NullableStr(r, "ParseWarning"),
+        ReviewNote = NullableStr(r, "ReviewNote"),
+        ReviewedAtUtc = DateTime.TryParse(Str(r, "ReviewedAtUtc"), out var reviewed) ? reviewed : null,
+        TicketId = r.IsDBNull(r.GetOrdinal("TicketId")) ? null : r.GetInt64(r.GetOrdinal("TicketId")),
+        ReplySentUtc = DateTime.TryParse(Str(r, "ReplySentUtc"), out var replied) ? replied : null,
+        ReplyTemplate = NullableStr(r, "ReplyTemplate"),
+        ReplyMessageId = NullableStr(r, "ReplyMessageId"),
+        ReplyTo = NullableStr(r, "ReplyTo"),
+        CreatedUtc = ReadDate(r, "CreatedUtc"),
+        UpdatedUtc = ReadDate(r, "UpdatedUtc")
+    };
+
+    public Task AddTicketEventAsync(long ticketId, string message) => Task.Run(() =>
+    {
+        lock (_sync) AddEvent(ticketId, message);
+    });
+
+    public Task<List<string>> GetTicketEventsAsync(long ticketId) => Task.Run(() =>
+    {
+        lock (_sync)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Message FROM TicketEvents WHERE TicketId=@Id ORDER BY Id";
+            Add(cmd, "@Id", ticketId);
+            using var r = cmd.ExecuteReader();
+            var list = new List<string>();
+            while (r.Read()) list.Add(r.GetString(0));
             return list;
         }
     });

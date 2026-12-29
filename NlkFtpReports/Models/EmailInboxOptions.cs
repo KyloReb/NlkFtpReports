@@ -59,3 +59,30 @@ public class EmailInboxOptions
         return errors;
     }
 }
+
+/// <summary>
+/// Non-secret SMTP defaults for manual, operator-triggered replies.
+/// Password is read only from NLK_EMAIL_SMTP_PASSWORD.
+/// </summary>
+public class EmailSmtpOptions
+{
+    public string Host { get; set; } = "";
+    public int Port { get; set; } = 587;
+    public bool UseSsl { get; set; } = true;
+    public string Username { get; set; } = "";
+    public string From { get; set; } = "";
+
+    public static bool HasCredentials() =>
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NLK_EMAIL_SMTP_PASSWORD"));
+
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(Host)) errors.Add("EmailSmtp:Host is required.");
+        if (Port < 1 || Port > 65535) errors.Add("EmailSmtp:Port must be between 1 and 65535.");
+        if (!UseSsl) errors.Add("EmailSmtp:UseSsl must be true (TLS 1.2+).");
+        if (string.IsNullOrWhiteSpace(From)) errors.Add("EmailSmtp:From is required.");
+        if (!HasCredentials()) errors.Add("SMTP password is missing: set NLK_EMAIL_SMTP_PASSWORD.");
+        return errors;
+    }
+}

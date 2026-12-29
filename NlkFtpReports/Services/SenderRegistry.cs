@@ -29,6 +29,8 @@ public sealed class SenderRegistry
         _logger = logger;
     }
 
+    public string RegistryPath => _path;
+
     /// <summary>Warnings from the most recent reload (skipped rows, caps, parse errors).</summary>
     public IReadOnlyList<string> LastWarnings
     {

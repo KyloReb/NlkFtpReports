@@ -193,15 +193,18 @@ public class TicketVerificationService
                     finalScope, patterns);
         }
 
-        _logger.LogInformation("No transaction found for ticket date {Date} (window ±{Window}d)",
-            ticketDate.ToString("yyyy-MM-dd"), window);
+        var awaitingReports = ticketDate == DateTime.Today;
+        _logger.LogInformation("No transaction found for ticket date {Date} (window ±{Window}d){Note}",
+            ticketDate.ToString("yyyy-MM-dd"), window,
+            awaitingReports ? "; today's reports are published tomorrow" : "");
 
         return new TicketVerificationResult
         {
             Status = TicketStatus.NotFound,
             MatchBasis = MatchBasis.None,
             Confidence = Confidence.Low,
-            ReviewReason = card.Digits.Length > 0 ? "CardNotFound" : "NotFound",
+            ReviewReason = awaitingReports ? "AwaitingReports"
+                : card.Digits.Length > 0 ? "CardNotFound" : "NotFound",
             SearchedScopes = finalScope
         };
     }

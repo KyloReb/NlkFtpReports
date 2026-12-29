@@ -238,6 +238,10 @@ A 36×28px pill in the header that swaps between dark and light. It has a hover 
 
 A compact hairline-separated row on the Compare page exposing Date (From/To, `MM/dd/yyyy`), Card, Account and Trace as monospace values with per-field Copy buttons, plus the **Mark processed** action. Missing values show `—` with their copy buttons disabled; feedback is an inline "Copied" label. Ticket details use the overlay action in their header instead of this strip.
 
+### Email review
+
+`/new-email-review` uses the same console surface, hairline dividers, `.tk-btn` actions, `.tk-badge` chips and `--bg-secondary` plain-text body panel. Queue tabs and the selected list item use the gold wash/full hairline border (never a side-tab stripe); attached image thumbnails and the full-size dialog use `--bg-surface` with `--border-subtle`. Editable ticket fields share the input style and mono stack for identifiers. The reply-to-sender dialog on `/tickets` reuses the standard dialog with a full-width editable textarea (`tk-reply-body`) and explicit Send/Cancel actions.
+
 ## Do's and Don'ts
 
 ### Do:

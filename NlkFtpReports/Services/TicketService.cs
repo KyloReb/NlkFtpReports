@@ -58,6 +58,8 @@ public class TicketService
 
     public Task<List<TicketRecord>> ListAsync() => _db.ListAsync();
 
+    public Task<TicketRecord?> GetAsync(long id) => _db.GetAsync(id);
+
     /// <summary>Effective display amount per ticket, including evidence-row amounts.</summary>
     public async Task<Dictionary<long, decimal?>> GetDisplayAmountsAsync(IEnumerable<TicketRecord> tickets)
     {
@@ -449,9 +451,11 @@ public class TicketService
         ComplaintSheetRow.ReconcileIdentifiers(record);
         record.HasReversal = result.Evidences.Any(e =>
             TransactionRowParser.TryParse(e.MatchedLine, out var row) && row.IsReversal);
-        record.FailureReason = result.Status == TicketStatus.NotFound
-            ? $"No matching transaction ({result.ReviewReason}). Searched {result.SearchedScopes}."
-            : null;
+        record.FailureReason = result.ReviewReason == "AwaitingReports"
+            ? "Today's reports are published tomorrow; reprocess this ticket tomorrow."
+            : result.Status == TicketStatus.NotFound
+                ? $"No matching transaction ({result.ReviewReason}). Searched {result.SearchedScopes}."
+                : null;
     }
 
     private async Task VerifyAndApplyAsync(

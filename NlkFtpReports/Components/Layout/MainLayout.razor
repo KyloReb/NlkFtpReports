@@ -1,6 +1,7 @@
 ﻿@inherits LayoutComponentBase
 @inject IJSRuntime JS
 @inject TicketService Tickets
+@inject IEmailSubmissionStore EmailStore
 @inject BssCompareState CompareState
 @inject NavigationManager Nav
 @implements IDisposable
@@ -24,6 +25,12 @@
                 <span class="nav-badge">@_unprocessedCount</span>
             }
         </a>
+        <a href="/new-email-review" class="diag-btn" title="@EmailReviewTooltip">Email review
+            @if (_awaitingEmailCount > 0)
+            {
+                <span class="nav-badge">@_awaitingEmailCount</span>
+            }
+        </a>
         <a href="/diagnostics" class="diag-btn" title="Diagnostics">Diag</a>
         <span class="header-subtitle">Nationlink / INFOSERVE</span>
     </header>
@@ -37,6 +44,9 @@
     private int _unprocessedCount;
     private int _processedCount;
     private int _totalCount;
+    private int _awaitingEmailCount;
+
+    private string EmailReviewTooltip => $"Email review: {_awaitingEmailCount} awaiting operator approval";
 
     private string TicketsTooltip =>
         $"Tickets: {_unprocessedCount} unprocessed ({_processedCount} processed of {_totalCount} total" +
@@ -57,8 +67,10 @@
             _unprocessedCount = await Tickets.UnprocessedCountAsync(CompareState.ShowNotFound);
             _processedCount = await Tickets.ProcessedCountAsync();
             _totalCount = await Tickets.CountAsync();
+            var counts = await EmailStore.EmailStatusCountsAsync();
+            _awaitingEmailCount = counts.GetValueOrDefault("AwaitingReview", 0);
         }
-        catch { _unprocessedCount = 0; _processedCount = 0; _totalCount = 0; }
+        catch { _unprocessedCount = 0; _processedCount = 0; _totalCount = 0; _awaitingEmailCount = 0; }
     }
 
     private async void OnShowNotFoundChanged(bool show)

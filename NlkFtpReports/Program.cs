@@ -11,6 +11,24 @@ builder.Services.Configure<NlkFtpSettings>(
     builder.Configuration.GetSection("NlkFtpSettings"));
 builder.Services.Configure<EmailInboxOptions>(
     builder.Configuration.GetSection("EmailInbox"));
+builder.Services.Configure<EmailSmtpOptions>(
+    builder.Configuration.GetSection("EmailSmtp"));
+
+var emailStartupOptions = builder.Configuration.GetSection("EmailInbox").Get<EmailInboxOptions>() ?? new();
+var emailStartupErrors = emailStartupOptions.Validate();
+if (emailStartupErrors.Count > 0)
+    builder.Services.PostConfigure<EmailInboxOptions>(o => o.Enabled = false);
+
+builder.Services.AddSingleton<SenderRegistry>(sp => new SenderRegistry(
+    sp.GetRequiredService<IOptions<EmailInboxOptions>>().Value.SenderRegistryPath,
+    sp.GetRequiredService<ILogger<SenderRegistry>>()));
+builder.Services.AddSingleton<IAttachmentStore, AttachmentStore>();
+builder.Services.AddSingleton<IEmailClientFactory, MailKitEmailClientFactory>();
+builder.Services.AddSingleton<IEmailSmtpSender, MailKitSmtpSender>();
+builder.Services.AddScoped<EmailApprovalService>();
+builder.Services.AddScoped<EmailReplyService>();
+if (emailStartupErrors.Count == 0 && emailStartupOptions.Enabled)
+    builder.Services.AddHostedService<EmailInboxPoller>();
 
 // ── DI Registration ──
 builder.Services.AddScoped<IArchiveService, ArchiveService>();
@@ -21,6 +39,7 @@ builder.Services.AddSingleton<BinService>();
 
 // ── Ticket verification / persistence ──
 builder.Services.AddSingleton<TicketDb>();
+builder.Services.AddSingleton<IEmailSubmissionStore>(sp => sp.GetRequiredService<TicketDb>());
 builder.Services.AddScoped<TicketVerificationService>();
 builder.Services.AddScoped<TicketService>();
 builder.Services.AddSingleton<ComplaintSheetService>();
@@ -36,19 +55,33 @@ builder.Services.AddHealthChecks();
 var app = builder.Build();
 
 // ── Email intake startup validation (fail-closed: invalid config stops only intake) ──
-var emailOptions = app.Services.GetRequiredService<IOptions<EmailInboxOptions>>().Value;
-var emailErrors = emailOptions.Validate();
-if (emailErrors.Count > 0)
-{
-    emailOptions.Enabled = false;
-    app.Services.GetRequiredService<ILogger<Program>>()
-        .LogWarning("Email intake disabled by startup validation: {Errors}", string.Join("; ", emailErrors));
-}
-else if (emailOptions.Enabled)
+if (emailStartupErrors.Count > 0)
 {
     app.Services.GetRequiredService<ILogger<Program>>()
-        .LogInformation("Email intake enabled for {Host}:{Port}", emailOptions.Host, emailOptions.Port);
+        .LogWarning("Email intake disabled by startup validation: {Errors}", string.Join("; ", emailStartupErrors));
 }
+else if (emailStartupOptions.Enabled)
+{
+    app.Services.GetRequiredService<ILogger<Program>>()
+        .LogInformation("Email intake enabled for {Host}:{Port}", emailStartupOptions.Host, emailStartupOptions.Port);
+}
+
+// ── LAN-only image attachments for operator review (never a static path) ──
+app.MapGet("/api/email-attachments/{messageId}/{id:long}", async (
+    string messageId, long id, HttpContext ctx, TicketDb db) =>
+{
+    var row = (await db.ListEmailAttachmentsAsync(messageId))
+        .FirstOrDefault(a => a.Id == id && a.IsImage);
+    if (row == null) return Results.NotFound();
+    var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Data", "email-attachments"));
+    var full = Path.GetFullPath(row.StoredPath);
+    if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+        !File.Exists(full)) return Results.NotFound();
+    var contentType = row.ContentType is "image/png" or "image/jpeg" or "image/gif" or "image/webp"
+        ? row.ContentType : "application/octet-stream";
+    ctx.Response.Headers.CacheControl = "no-store";
+    return Results.File(full, contentType);
+});
 
 // ── Request logging (client IP + duration) ──
 app.Use(async (ctx, next) =>
