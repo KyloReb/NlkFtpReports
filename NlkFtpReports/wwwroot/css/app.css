@@ -2905,6 +2905,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 }
 
 .tk-review-badges {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2914,7 +2915,7 @@ mark.fmc-line.fmc-active mark.fmc-match {
 
 .tk-merchant-hint {
   position: absolute;
-  right: 8px;
+  left: calc(100% + 8px);
   top: 50%;
   transform: translate(12px, -50%);
   opacity: 0;
@@ -2940,17 +2941,17 @@ mark.fmc-line.fmc-active mark.fmc-match {
   pointer-events: auto;
 }
 
-/* Only the hovered/focused row with a pill shifts left, clearing 120px without changing any column width. */
+/* Only the hovered/focused row with a pill shifts left just enough to fit the pill before the actions button. */
 .tk-table tbody tr:has(.tk-merchant-hint) > td:not(.tk-review-cell):not(:last-child) {
   transition: transform var(--transition-fast);
 }
 
 .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) > td:not(.tk-review-cell):not(:last-child) {
-  transform: translateX(-128px);
+  transform: translateX(-56px);
 }
 
 .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-review-badges {
-  transform: translateX(-128px);
+  transform: translateX(-56px);
 }
 
 .tk-col-num {

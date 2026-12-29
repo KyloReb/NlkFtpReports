@@ -130,14 +130,14 @@
                                 <div class="tk-review-inner">
                                     <span class="tk-review-badges">
                                         @ReviewMarkup(t) @if (t.BssProcessed) { <span class="tk-badge processed">Processed</span> }
+                                        @{
+                                            var merchantWord = MerchantFirstWord(t.MerchantName);
+                                        }
+                                        @if (merchantWord != null)
+                                        {
+                                            <span class="tk-merchant-hint" title="@t.MerchantName">@merchantWord</span>
+                                        }
                                     </span>
-                                    @{
-                                        var merchantWord = MerchantFirstWord(t.MerchantName);
-                                    }
-                                    @if (merchantWord != null)
-                                    {
-                                        <span class="tk-merchant-hint" title="@t.MerchantName">@merchantWord</span>
-                                    }
                                 </div>
                             </td>
                             <td>
