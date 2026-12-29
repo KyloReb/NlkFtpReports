@@ -51,10 +51,17 @@ public sealed class MailKitEmailClientFactory : IEmailClientFactory
             _options = options;
         }
 
-        public async Task<IReadOnlyList<long>> GetUnseenUidsAsync(CancellationToken ct = default)
+        public async Task<IReadOnlyList<long>> GetCandidateUidsAsync(
+            IReadOnlyCollection<string> allowedSenders, bool includeSeen, CancellationToken ct = default)
         {
-            var uids = await _inbox.SearchAsync(SearchQuery.NotSeen, ct);
-            return uids.Select(u => (long)u.Id).ToList();
+            // Gmail SEARCH FROM is a substring filter; the poller re-checks exact addresses.
+            var query = includeSeen && allowedSenders.Count > 0
+                ? allowedSenders.Select(s => (SearchQuery)SearchQuery.FromContains(s))
+                    .Aggregate((a, b) => a.Or(b))
+                : SearchQuery.NotSeen;
+            var uids = await _inbox.SearchAsync(query, ct);
+            var ids = uids.Select(u => (long)u.Id).ToList();
+            return includeSeen ? ids.OrderDescending().ToList() : ids;
         }
 
         public async Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default)

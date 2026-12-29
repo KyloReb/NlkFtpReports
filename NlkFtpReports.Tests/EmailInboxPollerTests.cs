@@ -185,6 +185,28 @@ public class EmailInboxPollerTests : IDisposable
     private static readonly byte[] Png =
         [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
 
+    [Fact]
+    public async Task IncludeSeenCapturesAlreadyReadAllowlistedMessages()
+    {
+        var client = new FakeClient(new[]
+        {
+            new EmailMessageEnvelope("<read-1>", "client@example.com", "Older complaint",
+                DateTime.UtcNow.AddDays(-2), EmailFixture.Read("plain-text-complaint.txt"), null, null, [])
+        });
+        client.SeenUids.Add(1);
+        var options = Options.Create(new EmailInboxOptions { IncludeSeen = true });
+
+        var poller = new EmailInboxPoller(client, _db, _senders,
+            new AttachmentStore(options, Path.Combine(_dir, "attachments")),
+            options, NullLogger<EmailInboxPoller>.Instance);
+
+        var run = await poller.PollOnceAsync();
+
+        Assert.Equal(1, run.New);
+        Assert.NotNull(await _db.GetEmailSubmissionAsync("<read-1>"));
+        Assert.Equal(0, await _db.CountAsync());
+    }
+
     private EmailInboxPoller MakePoller(IEmailClientFactory factory) => new(
         factory,
         _db,
@@ -197,6 +219,7 @@ public class EmailInboxPollerTests : IDisposable
     {
         private readonly Dictionary<long, EmailMessageEnvelope> _messages = new();
         public List<long> Seen { get; } = new();
+        public HashSet<long> SeenUids { get; } = new();
         public bool FailOnFetch { get; set; }
 
         public FakeClient(IReadOnlyList<EmailMessageEnvelope> messages)
@@ -209,10 +232,15 @@ public class EmailInboxPollerTests : IDisposable
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-        public Task<IReadOnlyList<long>> GetUnseenUidsAsync(CancellationToken ct = default)
+        public Task<IReadOnlyList<long>> GetCandidateUidsAsync(
+            IReadOnlyCollection<string> allowedSenders, bool includeSeen, CancellationToken ct = default)
         {
             if (FailOnFetch) throw new IOException("Simulated mailbox disconnect.");
-            return Task.FromResult<IReadOnlyList<long>>(_messages.Keys.ToList());
+            var uids = includeSeen
+                ? _messages.Where(kv => allowedSenders.Contains(
+                    kv.Value.Sender.Trim().ToLowerInvariant())).Select(kv => kv.Key)
+                : _messages.Keys.Where(uid => !SeenUids.Contains(uid));
+            return Task.FromResult<IReadOnlyList<long>>(uids.ToList());
         }
 
         public Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default)

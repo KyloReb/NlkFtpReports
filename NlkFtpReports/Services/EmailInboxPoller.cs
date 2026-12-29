@@ -79,7 +79,8 @@ public sealed class EmailInboxPoller : BackgroundService
         try
         {
             await using var client = await _clientFactory.OpenAsync(_options, ct);
-            var uids = await client.GetUnseenUidsAsync(ct);
+            var allowedSenders = _senders.Load().Select(e => e.Email).ToArray();
+            var uids = await client.GetCandidateUidsAsync(allowedSenders, _options.IncludeSeen, ct);
             var limit = Math.Min(uids.Count, Math.Max(1, _options.MaxMessagesPerPoll));
             for (var i = 0; i < limit; i++)
             {

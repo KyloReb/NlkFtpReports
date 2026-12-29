@@ -16,7 +16,8 @@ public sealed record EmailMessageEnvelope(
 /// <summary>Short-lived IMAP connection for one poll.</summary>
 public interface IEmailInboxClient : IAsyncDisposable
 {
-    Task<IReadOnlyList<long>> GetUnseenUidsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<long>> GetCandidateUidsAsync(
+        IReadOnlyCollection<string> allowedSenders, bool includeSeen, CancellationToken ct = default);
     Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default);
     Task MarkSeenAsync(long uid, CancellationToken ct = default);
 }

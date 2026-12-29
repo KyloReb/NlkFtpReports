@@ -23,6 +23,8 @@ public class EmailInboxOptions
     public int MaxAttempts { get; set; } = 5;
     public bool RequireAuthenticatedSender { get; set; }
     public bool MarkAsRead { get; set; } = true;
+    /// <summary>One-time backfill: include already-read mail from allowlisted senders.</summary>
+    public bool IncludeSeen { get; set; } = false;
     public string SenderMerchantConflictPolicy { get; set; } = "PreferSender";
     public int? AttachmentRetentionDays { get; set; }
     public string SenderRegistryPath { get; set; } = Path.Combine("Data", "senders.json");
