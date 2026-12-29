@@ -35,7 +35,11 @@
     @if (_registryOpen)
     {
         <section class="er-registry" aria-label="Sender registry">
-            <div class="er-registry-head">Operator-editable sender allowlist (<code>@Senders.RegistryPath</code>) — hot-reloads on the next poll.</div>
+            <div class="er-registry-head">
+                <span>Sender allowlist</span>
+                <span class="er-muted">@_registryEntries.Count senders · hot-reloads on the next poll</span>
+                <code class="tk-mono">@Senders.RegistryPath</code>
+            </div>
             <div class="er-registry-add">
                 <input type="text" placeholder="sender@example.com" @bind="_newSenderEmail" aria-label="Sender email" />
                 <input type="text" placeholder="Merchant name" @bind="_newSenderMerchant" aria-label="Merchant name" />
@@ -45,7 +49,9 @@
             <ul class="er-registry-list">
                 @foreach (var entry in _registryEntries)
                 {
-                    <li><span class="tk-mono">@entry.Email</span><span class="er-arrow">&#x2192;</span>@entry.Merchant
+                    <li>
+                        <span class="tk-mono">@entry.Email</span>
+                        <span>@entry.Merchant</span>
                         <button type="button" class="tk-btn ghost" @onclick="@(() => RemoveRegistryEntry(entry))">Remove</button>
                     </li>
                 }

@@ -15,8 +15,7 @@ public sealed class MailKitEmailClientFactory : IEmailClientFactory
 {
     public async Task<IEmailInboxClient> OpenAsync(EmailInboxOptions options, CancellationToken ct = default)
     {
-        var password = Environment.GetEnvironmentVariable("NLK_EMAIL_PASSWORD")
-                       ?? Environment.GetEnvironmentVariable("NLK_EMAIL_CLIENT_SECRET");
+        var password = EmailCredentialStore.ResolveInboxPassword();
         if (string.IsNullOrWhiteSpace(password))
             throw new InvalidOperationException("Email inbox credentials are missing.");
 

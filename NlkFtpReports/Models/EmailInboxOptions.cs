@@ -27,9 +27,7 @@ public class EmailInboxOptions
     public int? AttachmentRetentionDays { get; set; }
     public string SenderRegistryPath { get; set; } = Path.Combine("Data", "senders.json");
 
-    public static bool HasCredentials() =>
-        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NLK_EMAIL_PASSWORD")) ||
-        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NLK_EMAIL_CLIENT_SECRET"));
+    public static bool HasCredentials() => Services.EmailCredentialStore.HasCredential();
 
     /// <summary>Validation errors when enabled; empty when disabled or fully configured.</summary>
     public IReadOnlyList<string> Validate()
@@ -72,8 +70,7 @@ public class EmailSmtpOptions
     public string Username { get; set; } = "";
     public string From { get; set; } = "";
 
-    public static bool HasCredentials() =>
-        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NLK_EMAIL_SMTP_PASSWORD"));
+    public static bool HasCredentials() => Services.EmailCredentialStore.ResolveSmtpPassword() != null;
 
     public IReadOnlyList<string> Validate()
     {

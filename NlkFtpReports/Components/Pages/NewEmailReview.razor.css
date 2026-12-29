@@ -16,7 +16,6 @@
 .er-item-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--label, 0.6rem); }
 .er-item-subject { font-weight: 600; font-size: var(--body, 0.78rem); }
 .er-muted { color: var(--text-muted); font-size: var(--label, 0.6rem); }
-.er-arrow { color: var(--text-muted); }
 .er-detail { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px; display: flex; flex-direction: column; gap: 14px; }
 .er-detail-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; }
 .er-detail-head h2 { font-size: var(--headline, 0.95rem); margin-bottom: 6px; }
@@ -33,12 +32,17 @@
 .er-fields input, .er-fields textarea, .er-registry-add input { background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-medium); border-radius: var(--radius-sm); padding: 6px 8px; font-size: var(--control, 0.68rem); }
 .er-actions { display: flex; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 10px; }
 .er-empty { color: var(--text-muted); font-size: var(--body, 0.78rem); padding: 12px; }
-.er-registry { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.er-registry-head { font-size: var(--body, 0.78rem); color: var(--text-secondary); }
-.er-registry-add { display: flex; gap: 8px; flex-wrap: wrap; }
-.er-registry-list { list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
-.er-registry-list li { display: flex; gap: 8px; align-items: center; font-size: var(--control, 0.68rem); }
-.er-registry-list li .tk-btn { margin-left: auto; }
+.er-registry { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.er-registry-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: var(--title, 0.85rem); color: var(--text-primary); }
+.er-registry-head code { font-size: var(--label, 0.6rem); color: var(--text-muted); }
+.er-registry-head .er-muted { font-size: var(--label, 0.6rem); }
+.er-registry-add { display: grid; grid-template-columns: minmax(200px, 1.2fr) minmax(160px, 1fr) auto auto; gap: 8px; max-width: 820px; }
+.er-registry-list { list-style: none; display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); max-width: 820px; }
+.er-registry-list li { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(160px, 1fr) auto; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); font-size: var(--control, 0.68rem); }
+.er-registry-list li:last-child { border-bottom: none; }
+.er-registry-list li:hover { background: var(--bg-surface-hover); }
+.er-registry-list li .tk-btn { padding: 3px 10px; }
+@media (max-width: 760px) { .er-registry-add { grid-template-columns: 1fr; } .er-registry-list li { grid-template-columns: 1fr; gap: 4px; } .er-registry-list li .tk-btn { justify-self: end; } }
 .er-image-backdrop { position: fixed; inset: 0; background: var(--bg-primary); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .er-image-dialog { background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-md); max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; }
 .er-image-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); font-size: var(--body, 0.78rem); }

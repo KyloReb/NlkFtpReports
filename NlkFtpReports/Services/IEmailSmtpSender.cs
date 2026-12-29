@@ -17,7 +17,7 @@ public sealed class MailKitSmtpSender : IEmailSmtpSender
     public async Task<string> SendAsync(
         MimeMessage message, EmailSmtpOptions options, CancellationToken ct = default)
     {
-        var password = Environment.GetEnvironmentVariable("NLK_EMAIL_SMTP_PASSWORD");
+        var password = EmailCredentialStore.ResolveSmtpPassword();
         if (string.IsNullOrWhiteSpace(password))
             throw new InvalidOperationException("SMTP password is missing.");
         var errors = options.Validate();
