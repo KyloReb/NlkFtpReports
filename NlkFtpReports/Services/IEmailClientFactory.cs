@@ -13,11 +13,18 @@ public sealed record EmailMessageEnvelope(
     string? AuthenticationResults,
     IReadOnlyList<EmailAttachmentCandidate> Attachments);
 
-/// <summary>Short-lived IMAP connection for one poll.</summary>
+/// <summary>Header-only summary of one mailbox message (read-only).</summary>
+public sealed record EmailMessageHeader(
+    long Uid, string? MessageId, string Sender, string? Subject,
+    DateTime? ReceivedUtc, bool IsSeen);
+
+/// <summary>Short-lived IMAP connection for one poll or inbox preview.</summary>
 public interface IEmailInboxClient : IAsyncDisposable
 {
     Task<IReadOnlyList<long>> GetCandidateUidsAsync(
         IReadOnlyCollection<string> allowedSenders, bool includeSeen, CancellationToken ct = default);
+    Task<IReadOnlyList<EmailMessageHeader>> GetRecentHeadersAsync(
+        int limit, CancellationToken ct = default);
     Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default);
     Task MarkSeenAsync(long uid, CancellationToken ct = default);
 }

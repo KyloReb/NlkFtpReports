@@ -243,6 +243,10 @@ public class EmailInboxPollerTests : IDisposable
             return Task.FromResult<IReadOnlyList<long>>(uids.ToList());
         }
 
+        public Task<IReadOnlyList<EmailMessageHeader>> GetRecentHeadersAsync(
+            int limit, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<EmailMessageHeader>>(Array.Empty<EmailMessageHeader>());
+
         public Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default)
         {
             if (FailOnFetch) throw new IOException("Simulated mailbox disconnect.");

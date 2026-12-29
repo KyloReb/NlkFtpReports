@@ -11,7 +11,7 @@ Quick lookup index for this repository. Grep this file first when looking for a 
 | Main page | `Components/Pages/Dashboard.razor` | `@page "/"` |
 | Processed tickets | `Components/Pages/Tickets.razor` | `@page "/tickets"`; table, filters, evidence, "Open in viewer" deep link, BSS compare strip, BSS screenshot in processed detail |
 | Compare for BSS | `Components/Pages/Compare.razor` | `@page "/tickets/compare?ticket=<id>"`; compact pop-out window with copy fields and Prev/Next |
-| Email review | `Components/Pages/NewEmailReview.razor(.cs,.css)` | `@page "/new-email-review"`; review-first queue (AwaitingReview/Approved/Rejected/DeadLetter), body + attached image gallery, editable ticket fields, Approve/Reject, sender registry editor |
+| Email review | `Components/Pages/NewEmailReview.razor(.cs,.css)` | `@page "/new-email-review"`; default **Gmail inbox** tab (50 most recent messages across all senders, read-only header/body/image preview, Capture for review / Add to sender registry) plus review-first queue (AwaitingReview/Approved/Rejected/DeadLetter), editable ticket fields, Approve/Reject, sender registry editor |
 | Attachment images | `Program.cs` | `GET /api/email-attachments/{messageId}/{id}` serves validated LAN-only review images (`no-store`) |
 | Diagnostics | `Services/DiagnosticsEndpoint.cs` | `/diagnostics` and `/diagnostics/stats` (includes intake enabled, last poll, queue and dead-letter counts) |
 | Render mode | `Components/App.razor` | `Routes @rendermode="RenderMode.InteractiveServer"` |

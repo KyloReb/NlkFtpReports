@@ -61,7 +61,32 @@
 
     <div class="er-layout">
         <div class="er-list" role="list">
-            @if (_tab == "DeadLetter")
+            @if (_tab == "Inbox")
+            {
+                @if (_inboxError != null)
+                {
+                    <div class="er-error" role="alert">@_inboxError</div>
+                }
+                @if (_inboxItems.Count == 0)
+                {
+                    <p class="er-empty">No recent Gmail messages available.</p>
+                }
+                @foreach (var item in _inboxItems)
+                {
+                    <button type="button" role="listitem"
+                            class="er-list-item @(_selectedInbox?.Uid == item.Uid ? "selected" : "")"
+                            @onclick="@(() => SelectInboxAsync(item))">
+                        <div class="er-item-top">
+                            <span class="tk-mono">@(string.IsNullOrWhiteSpace(item.Sender) ? "(unknown sender)" : item.Sender)</span>
+                            @if (!item.IsSeen) { <span class="tk-badge payable">Unread</span> }
+                            @if (item.MerchantName != null) { <span class="tk-badge bank">@item.MerchantName</span> }
+                        </div>
+                        <div class="er-item-subject">@(string.IsNullOrWhiteSpace(item.Subject) ? "(no subject)" : item.Subject)</div>
+                        <div class="er-muted">@(item.ReceivedUtc?.ToLocalTime().ToString("MM/dd/yyyy HH:mm") ?? "")</div>
+                    </button>
+                }
+            }
+            else if (_tab == "DeadLetter")
             {
                 @if (_deadLetters.Count == 0)
                 {
@@ -101,7 +126,74 @@
         </div>
 
         <section class="er-detail" aria-label="Email detail">
-            @if (Selected is not { } current)
+            @if (_tab == "Inbox")
+            {
+                @if (_selectedInbox is not { } inbox)
+                {
+                    <p class="er-empty">Select a recent Gmail message to read its body and attachments.</p>
+                }
+                else
+                {
+                    <div class="er-detail-head">
+                        <div>
+                            <h2>@(string.IsNullOrWhiteSpace(inbox.Subject) ? "(no subject)" : inbox.Subject)</h2>
+                            <div class="er-meta">
+                                <span class="tk-mono">@(string.IsNullOrWhiteSpace(inbox.Sender) ? "(unknown sender)" : inbox.Sender)</span>
+                                @if (inbox.MerchantName != null) { <span class="tk-badge bank">@inbox.MerchantName</span> }
+                                else { <span class="tk-badge pending">Outside allowlist</span> }
+                                @if (!inbox.IsSeen) { <span class="tk-badge payable">Unread</span> }
+                                @if (inbox.ReceivedUtc.HasValue)
+                                {
+                                    <span class="er-muted">@inbox.ReceivedUtc.Value.ToLocalTime().ToString("MM/dd/yyyy HH:mm")</span>
+                                }
+                            </div>
+                        </div>
+                        @if (inbox.IsAllowlisted)
+                        {
+                            <button type="button" class="tk-btn primary" disabled="@_inboxBusy"
+                                    @onclick="@(() => CaptureInboxAsync(inbox))">Capture for review</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="tk-btn ghost"
+                                    @onclick="@(() => AddSenderFromInbox(inbox.Sender))">Add to sender registry</button>
+                        }
+                    </div>
+
+                    @if (_inboxError != null)
+                    {
+                        <div class="er-error" role="alert">@_inboxError</div>
+                    }
+                    @if (_inboxWarning != null)
+                    {
+                        <div class="er-warning" role="note">@_inboxWarning</div>
+                    }
+
+                    <div class="er-section">
+                        <h3>Message body</h3>
+                        <div class="er-body">@(string.IsNullOrWhiteSpace(_inboxBody) ? "(empty body — inspect attached images)" : _inboxBody)</div>
+                    </div>
+
+                    @if (_attachments.Count > 0)
+                    {
+                        <div class="er-section">
+                            <h3>Attached images (@_attachments.Count)</h3>
+                            <div class="er-gallery">
+                                @foreach (var attachment in _attachments)
+                                {
+                                    var url = AttachmentUrl(attachment.MessageId, attachment.Id);
+                                    <button type="button" class="er-thumb" title="Open @attachment.FileName full size"
+                                            @onclick="@(() => OpenFullImage(url))">
+                                        <img src="@url" alt="@attachment.FileName" loading="lazy" />
+                                        <span>@attachment.FileName</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            }
+            else if (Selected is not { } current)
             {
                 <p class="er-empty">Select an email to inspect its body, attachments and extracted fields.</p>
             }

@@ -64,6 +64,41 @@ public sealed class MailKitEmailClientFactory : IEmailClientFactory
             return includeSeen ? ids.OrderDescending().ToList() : ids;
         }
 
+        public async Task<IReadOnlyList<EmailMessageHeader>> GetRecentHeadersAsync(
+            int limit, CancellationToken ct = default)
+        {
+            var all = await _inbox.SearchAsync(SearchQuery.All, ct);
+            var selected = all.OrderDescending().Take(Math.Max(1, limit))
+                .Select(u => new UniqueId(u.Id)).ToList();
+            if (selected.Count == 0) return Array.Empty<EmailMessageHeader>();
+
+            var summaries = await _inbox.FetchAsync(selected,
+                MessageSummaryItems.UniqueId | MessageSummaryItems.Flags | MessageSummaryItems.Headers, ct);
+            var result = new List<EmailMessageHeader>();
+            foreach (var s in summaries)
+            {
+                var headers = s.Headers;
+                var sender = "";
+                var from = headers?["From"];
+                if (!string.IsNullOrWhiteSpace(from))
+                    sender = InternetAddressList.Parse(from).Mailboxes.FirstOrDefault()?.Address ?? "";
+                var date = headers?["Date"];
+                DateTime? received = null;
+                if (!string.IsNullOrWhiteSpace(date) &&
+                    DateTimeOffset.TryParse(date, System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed))
+                    received = parsed.UtcDateTime;
+                result.Add(new EmailMessageHeader(
+                    s.UniqueId.Id,
+                    headers?["Message-ID"],
+                    sender,
+                    headers?["Subject"],
+                    received,
+                    s.Flags?.HasFlag(MessageFlags.Seen) ?? false));
+            }
+            return result.OrderByDescending(r => r.Uid).ToList();
+        }
+
         public async Task<EmailMessageEnvelope?> GetMessageAsync(long uid, CancellationToken ct = default)
         {
             var message = await _inbox.GetMessageAsync(new UniqueId((uint)uid), ct);

@@ -24,6 +24,7 @@ builder.Services.AddSingleton<SenderRegistry>(sp => new SenderRegistry(
     sp.GetRequiredService<ILogger<SenderRegistry>>()));
 builder.Services.AddSingleton<IAttachmentStore, AttachmentStore>();
 builder.Services.AddSingleton<IEmailClientFactory, MailKitEmailClientFactory>();
+builder.Services.AddScoped<EmailInboxPreviewService>();
 builder.Services.AddSingleton<IEmailSmtpSender, MailKitSmtpSender>();
 builder.Services.AddScoped<EmailApprovalService>();
 builder.Services.AddScoped<EmailReplyService>();

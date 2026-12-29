@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Options;
 using NlkFtpReports.Models;
 using NlkFtpReports.Services;
 
@@ -8,13 +9,23 @@ namespace NlkFtpReports.Components.Pages;
 public partial class NewEmailReview
 {
     [Inject] private IEmailSubmissionStore Store { get; set; } = null!;
+    [Inject] private EmailInboxPreviewService Preview { get; set; } = null!;
+    [Inject] private IEmailClientFactory ClientFactory { get; set; } = null!;
+    [Inject] private IAttachmentStore AttachmentStore { get; set; } = null!;
+    [Inject] private IOptions<EmailInboxOptions> InboxOptions { get; set; } = null!;
     [Inject] private EmailApprovalService Approval { get; set; } = null!;
     [Inject] private TicketService Tickets { get; set; } = null!;
     [Inject] private SenderRegistry Senders { get; set; } = null!;
     [Inject] private NavigationManager Nav { get; set; } = null!;
 
-    private readonly string[] _tabs = { "AwaitingReview", "Approved", "Rejected", "DeadLetter" };
-    private string _tab = "AwaitingReview";
+    private readonly string[] _tabs = { "Inbox", "AwaitingReview", "Approved", "Rejected", "DeadLetter" };
+    private string _tab = "Inbox";
+    private List<EmailInboxPreviewItem> _inboxItems = new();
+    private EmailInboxPreviewItem? _selectedInbox;
+    private string? _inboxBody;
+    private string? _inboxWarning;
+    private string? _inboxError;
+    private bool _inboxBusy;
     private List<EmailSubmissionRecord> _items = new();
     private List<EmailDeadLetterRecord> _deadLetters = new();
     private Dictionary<string, int> _counts = new();
@@ -33,12 +44,16 @@ public partial class NewEmailReview
     private string _newSenderMerchant = "";
     private string? _fullImageUrl;
 
-    private int TabCount(string tab) => tab == "DeadLetter"
-        ? _deadLetters.Count
-        : _counts.GetValueOrDefault(tab, 0);
+    private int TabCount(string tab) => tab switch
+    {
+        "Inbox" => _inboxItems.Count,
+        "DeadLetter" => _deadLetters.Count,
+        _ => _counts.GetValueOrDefault(tab, 0)
+    };
 
     private static string TabLabel(string tab) => tab switch
     {
+        "Inbox" => "Gmail inbox",
         "AwaitingReview" => "Awaiting review",
         "Approved" => "Approved",
         "Rejected" => "Rejected",
@@ -49,6 +64,20 @@ public partial class NewEmailReview
 
     private async Task LoadAsync()
     {
+        if (_tab == "Inbox")
+        {
+            try
+            {
+                _inboxItems = (await Preview.GetRecentAsync(50)).ToList();
+                _inboxError = null;
+            }
+            catch (Exception ex)
+            {
+                _inboxError = $"Cannot open Gmail inbox: {ex.Message}";
+            }
+            return;
+        }
+
         _counts = await Store.EmailStatusCountsAsync();
         _deadLetters = await Store.ListEmailDeadLettersAsync();
         _items = _tab == "DeadLetter"
@@ -65,6 +94,9 @@ public partial class NewEmailReview
     {
         _tab = tab;
         _selectedMessageId = null;
+        _selectedInbox = null;
+        _inboxBody = null;
+        _inboxWarning = null;
         _attachments.Clear();
         _error = null;
         _notice = null;
@@ -148,6 +180,141 @@ public partial class NewEmailReview
             _busy = false;
             StateHasChanged();
         }
+    }
+
+    private async Task SelectInboxAsync(EmailInboxPreviewItem item)
+    {
+        if (_inboxBusy) return;
+        _selectedInbox = item;
+        _inboxBody = null;
+        _inboxWarning = null;
+        _inboxError = null;
+        _attachments.Clear();
+        _inboxBusy = true;
+        StateHasChanged();
+        try
+        {
+            await using var client = await ClientFactory.OpenAsync(InboxOptions.Value);
+            var message = await client.GetMessageAsync(item.Uid);
+            if (message == null)
+            {
+                _inboxError = "This message is no longer in the mailbox.";
+                return;
+            }
+            _inboxBody = EmailContentNormalizer.Normalize(
+                message.BodyText, message.BodyHtml, InboxOptions.Value.MaxBodyChars);
+            var messageId = string.IsNullOrWhiteSpace(message.MessageId)
+                ? "inbox-" + item.Uid
+                : message.MessageId;
+            var saved = await AttachmentStore.SaveAsync(messageId, message.Attachments);
+            foreach (var a in saved.Saved)
+            {
+                await Store.InsertEmailAttachmentAsync(new EmailAttachmentRecord
+                {
+                    MessageId = messageId,
+                    FileName = a.FileName,
+                    ContentType = a.ContentType,
+                    Bytes = a.Bytes,
+                    StoredPath = a.StoredPath,
+                    Sha256 = a.Sha256,
+                    IsImage = a.IsImage
+                });
+            }
+            _attachments = await Store.ListEmailAttachmentsAsync(messageId);
+            _inboxWarning = string.Join(" ", new[] { parsedWarning(message, saved.Saved.Count) }
+                .Concat(saved.Warnings).Where(w => !string.IsNullOrWhiteSpace(w)));
+        }
+        catch (Exception ex)
+        {
+            _inboxError = $"Cannot load message: {ex.Message}";
+        }
+        finally
+        {
+            _inboxBusy = false;
+            StateHasChanged();
+        }
+
+        string? parsedWarning(EmailMessageEnvelope envelope, int images)
+        {
+            var parsed = EmailComplaintParser.Parse(envelope.BodyText, envelope.BodyHtml,
+                Senders, envelope.Sender, InboxOptions.Value.SenderMerchantConflictPolicy,
+                InboxOptions.Value.MaxBodyChars, images);
+            return parsed.ParseWarning;
+        }
+    }
+
+    private async Task CaptureInboxAsync(EmailInboxPreviewItem item)
+    {
+        if (_inboxBusy || !item.IsAllowlisted) return;
+        _inboxBusy = true;
+        _inboxError = null;
+        StateHasChanged();
+        try
+        {
+            await using var client = await ClientFactory.OpenAsync(InboxOptions.Value);
+            var message = await client.GetMessageAsync(item.Uid);
+            if (message == null) { _inboxError = "Message no longer in mailbox."; return; }
+            var messageId = string.IsNullOrWhiteSpace(message.MessageId)
+                ? "inbox-" + item.Uid : message.MessageId;
+            if (await Store.HasEmailSubmissionAsync(messageId))
+            {
+                _notice = "Already in the review queue.";
+                await SetTabAsync("AwaitingReview");
+                await SelectAsync(messageId);
+                return;
+            }
+            var saved = await AttachmentStore.SaveAsync(messageId, message.Attachments);
+            var body = EmailContentNormalizer.Normalize(
+                message.BodyText, message.BodyHtml, InboxOptions.Value.MaxBodyChars);
+            var parsed = EmailComplaintParser.Parse(message.BodyText, message.BodyHtml,
+                Senders, message.Sender, InboxOptions.Value.SenderMerchantConflictPolicy,
+                InboxOptions.Value.MaxBodyChars, saved.Saved.Count);
+            var now = DateTime.UtcNow;
+            var submission = new EmailSubmissionRecord
+            {
+                MessageId = messageId,
+                Sender = item.Sender,
+                Subject = item.Subject,
+                ReceivedUtc = item.ReceivedUtc,
+                BodyText = body,
+                BodyHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(body))),
+                Status = "AwaitingReview",
+                MerchantName = parsed.Item.MerchantName,
+                DerivedJson = JsonSerializer.Serialize(parsed.Item),
+                ParseWarning = string.Join(" ", new[] { parsed.ParseWarning }
+                    .Concat(saved.Warnings).Where(w => !string.IsNullOrWhiteSpace(w))),
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+            var rows = saved.Saved.Select(a => new EmailAttachmentRecord
+            {
+                MessageId = messageId, FileName = a.FileName, ContentType = a.ContentType,
+                Bytes = a.Bytes, StoredPath = a.StoredPath, Sha256 = a.Sha256, IsImage = a.IsImage
+            }).ToList();
+            await Store.SaveEmailSubmissionWithAttachmentsAsync(submission, rows);
+            _notice = "Captured for review. No ticket created until you approve.";
+            await SetTabAsync("AwaitingReview");
+            await SelectAsync(messageId);
+        }
+        catch (Exception ex)
+        {
+            _inboxError = $"Capture failed: {ex.Message}";
+        }
+        finally
+        {
+            _inboxBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private void AddSenderFromInbox(string sender)
+    {
+        _registryOpen = true;
+        _newSenderEmail = sender;
+        _newSenderMerchant = "";
+        _registryEntries = Senders.Load().ToList();
+        StateHasChanged();
     }
 
     private void ToggleRegistry()
