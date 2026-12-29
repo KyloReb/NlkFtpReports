@@ -47,6 +47,7 @@ public class MerchantHoverCssTests
 
         Assert.Contains("opacity: 1;", hover);
         Assert.Contains("transform: translate(0, -50%);", hover);
+        Assert.Contains("pointer-events: auto;", hover);
         Assert.DoesNotContain("width:", hover);
         Assert.DoesNotContain("padding:", hover);
     }
@@ -56,8 +57,9 @@ public class MerchantHoverCssTests
     {
         var css = ReadAppCss();
         var shift = Rule(css,
-            " .tk-table tbody tr:hover > td:not(.tk-review-cell):not(:last-child)");
-        var badges = Rule(css, " .tk-table tbody tr:hover .tk-review-badges");
+            " .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) > td:not(.tk-review-cell):not(:last-child)");
+        var badges = Rule(css,
+            " .tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-review-badges");
 
         Assert.Contains("transform: translateX(-128px);", shift);
         Assert.Contains("transform: translateX(-128px);", badges);

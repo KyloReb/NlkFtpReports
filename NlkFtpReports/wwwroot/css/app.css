@@ -2937,18 +2937,19 @@ mark.fmc-line.fmc-active mark.fmc-match {
 .tk-table tbody tr:focus-within .tk-merchant-hint {
   opacity: 1;
   transform: translate(0, -50%);
+  pointer-events: auto;
 }
 
-/* Only the hovered row shifts left, clearing 120px for the pill without changing any column width. */
-.tk-table tbody tr > td:not(.tk-review-cell):not(:last-child) {
+/* Only the hovered/focused row with a pill shifts left, clearing 120px without changing any column width. */
+.tk-table tbody tr:has(.tk-merchant-hint) > td:not(.tk-review-cell):not(:last-child) {
   transition: transform var(--transition-fast);
 }
 
-.tk-table tbody tr:hover > td:not(.tk-review-cell):not(:last-child) {
+.tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) > td:not(.tk-review-cell):not(:last-child) {
   transform: translateX(-128px);
 }
 
-.tk-table tbody tr:hover .tk-review-badges {
+.tk-table tbody tr:has(.tk-merchant-hint):is(:hover, :focus-within) .tk-review-badges {
   transform: translateX(-128px);
 }
 
@@ -3705,7 +3706,7 @@ button.tk-detail-hint:hover { text-decoration: underline; color: var(--text-prim
     transition: opacity var(--transition-fast);
   }
 
-  .tk-table tbody tr > td:not(.tk-review-cell):not(:last-child),
+  .tk-table tbody tr:has(.tk-merchant-hint) > td:not(.tk-review-cell):not(:last-child),
   .tk-review-badges { transition: none; }
 
   .entry-list,
