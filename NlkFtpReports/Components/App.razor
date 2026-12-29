@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <link rel="stylesheet" href="css/app.css?v=@CssVersion" />
-    <link rel="stylesheet" href="NlkFtpReports.styles.css" />
+    <link rel="stylesheet" href="NlkFtpReports.styles.css?v=@CssVersion" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <HeadOutlet />
     <script>
@@ -264,11 +264,15 @@
         var paths = new[]
         {
             Path.Combine(AppContext.BaseDirectory, "wwwroot", "css", "app.css"),
-            Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "css", "app.css")
+            Path.Combine(AppContext.BaseDirectory, "wwwroot", "NlkFtpReports.styles.css"),
+            Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "css", "app.css"),
+            Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "NlkFtpReports.styles.css")
         };
+        long version = 0;
         foreach (var path in paths)
             if (File.Exists(path))
-                return File.GetLastWriteTimeUtc(path).Ticks.ToString("x");
+                version = Math.Max(version, File.GetLastWriteTimeUtc(path).Ticks);
+        if (version > 0) return version.ToString("x");
         return "1";
     }
 }
